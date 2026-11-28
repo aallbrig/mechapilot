@@ -7,7 +7,9 @@ extends RefCounted
 ## - a MultiMesh or CPUParticles3D costs one draw per mesh surface, whatever
 ##   its instance count (the GPU instances it);
 ## - a sky background costs one draw, and glow costs two per enabled level
-##   plus a composite pass.
+##   plus a composite pass;
+## - a material that reads the screen texture makes the renderer copy the frame
+##   once (SCREEN_COPY_DRAWS), however many objects read it.
 ## It fails closed. A geometry type it does not know, a shadow-casting light, or
 ## an omni or spot light (each would add a pass per lit object in this renderer)
 ## is listed in problems(), and the budget test fails on any problem.
@@ -17,16 +19,21 @@ const SKY_DRAWS: int = 1
 const GLOW_DRAWS_PER_LEVEL: int = 2
 const GLOW_COMPOSITE_DRAWS: int = 1
 const GLOW_LEVELS: int = 7
+const SCREEN_COPY_DRAWS: int = 1
 
 var _total: int = 0
 var _problems: PackedStringArray = PackedStringArray()
+var _screen_read: bool = false
 
 
 ## Estimate the draw calls of everything visible under root.
 func measure(root: Node) -> int:
 	_total = 0
 	_problems.clear()
+	_screen_read = false
 	_walk(root)
+	if _screen_read:
+		_total += SCREEN_COPY_DRAWS
 	return _total
 
 
@@ -84,6 +91,11 @@ func _mesh_draws(mesh: Mesh, override: Material) -> int:
 		if material == null:
 			material = mesh.surface_get_material(surface)
 		draws += 1 + _next_passes(material)
+		var shader_material: ShaderMaterial = material as ShaderMaterial
+		if shader_material != null and shader_material.shader != null:
+			_screen_read = (
+				_screen_read or shader_material.shader.code.contains("hint_screen_texture")
+			)
 	return draws
 
 

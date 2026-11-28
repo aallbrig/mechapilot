@@ -4,8 +4,9 @@ extends RefCounted
 ## looks in front of a Level's sky in ReadabilityCapture's frames (#135): the
 ## model scenes and their kit (baker, pieces, materials, shaders), the skies
 ## (scenes, shaders, clouds, weather), the gameplay camera, the enemy look and
-## sizes, the player mech's model and size, the project's render settings and
-## the capture tool itself. The captures store the fingerprint they were made
+## sizes, the player mech's model and size, the project's render settings, the
+## Level data that picks each Level's sky, the enemy kinds, the engine version
+## and the capture tool and its encoder. The captures store the fingerprint they were made
 ## from, so changing any of these makes them stale until captured again.
 ## Each path is a literal, as godot-safe-api requires of every FileAccess call.
 
@@ -16,6 +17,16 @@ static func compute() -> String:
 	var files: Array[FileAccess] = [
 		FileAccess.open("res://project.godot", FileAccess.READ),
 		FileAccess.open("res://tests/visuals/readability/readability_capture.gd", FileAccess.READ),
+		FileAccess.open("res://tests/visuals/readability/readability_frames.gd", FileAccess.READ),
+		FileAccess.open("res://game/level_library.gd", FileAccess.READ),
+		FileAccess.open("res://core/level_definition.gd", FileAccess.READ),
+		FileAccess.open("res://levels/level_1.json", FileAccess.READ),
+		FileAccess.open("res://levels/level_2.json", FileAccess.READ),
+		FileAccess.open("res://levels/level_3.json", FileAccess.READ),
+		FileAccess.open("res://levels/level_4.json", FileAccess.READ),
+		FileAccess.open("res://levels/level_5.json", FileAccess.READ),
+		FileAccess.open("res://levels/level_6.json", FileAccess.READ),
+		FileAccess.open("res://types/enemy_kind.gd", FileAccess.READ),
 		FileAccess.open("res://game/camera_rig/camera_rig.gd", FileAccess.READ),
 		FileAccess.open("res://game/camera_rig/lazy_follow.gd", FileAccess.READ),
 		FileAccess.open("res://game/enemies/enemy_look.gd", FileAccess.READ),
@@ -62,6 +73,8 @@ static func compute() -> String:
 	]
 	var digest: HashingContext = HashingContext.new()
 	var _started: Error = digest.start(HashingContext.HASH_SHA256)
+	# The engine renders the frames too: another Godot makes them stale.
+	var _engine: Error = digest.update(VisualLibrary.engine_version().to_utf8_buffer())
 	for file: FileAccess in files:
 		if file == null:
 			return "missing"

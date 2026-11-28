@@ -3,23 +3,18 @@ extends GdUnitTestSuite
 ## rendered frames: ReadabilityCapture renders each enemy kind and the player
 ## mech in front of each Level's sky with the game's renderer, lighting, fog,
 ## glow and gameplay camera, at three heights on a phone's portrait screen, and
-## these tests measure those frames (ReadabilityFrames). The frames must be the
+## these tests measure those frames (ReadabilityFrames, whose low_contrast() and
+## alike() the ci check's re-render also has to pass). The frames must be the
 ## current visuals' (ReadabilityFingerprint): after a change to a model, a
 ## material, a sky or the camera, run `task godot:capture:readability` and
 ## commit the new captures.
-
-## WCAG's minimum contrast for large graphical objects.
-const MIN_CONTRAST: float = 3.0
-## The player and an enemy differ by this much hue, or this much luminance.
-const MIN_HUE_GAP: float = 60.0
-const MIN_PLAYER_CONTRAST: float = 3.0
 
 
 func test_every_enemy_reads_against_every_level_sky() -> void:
 	var frames: ReadabilityFrames = ReadabilityFrames.committed()
 	var _current: GdUnitAssert = assert_array(_capture_problems(frames)).is_empty()
 	var _readable: GdUnitAssert = (
-		assert_array(_low_contrast(frames, ReadabilityFrames.Vision.NORMAL)).is_empty()
+		assert_array(frames.low_contrast(ReadabilityFrames.Vision.NORMAL)).is_empty()
 	)
 
 
@@ -27,46 +22,25 @@ func test_enemy_contrast_survives_colour_blind_simulation() -> void:
 	var frames: ReadabilityFrames = ReadabilityFrames.committed()
 	var _current: GdUnitAssert = assert_array(_capture_problems(frames)).is_empty()
 	var _deuteranopia: GdUnitAssert = (
-		assert_array(_low_contrast(frames, ReadabilityFrames.Vision.DEUTERANOPIA)).is_empty()
+		assert_array(frames.low_contrast(ReadabilityFrames.Vision.DEUTERANOPIA)).is_empty()
 	)
 	var _protanopia: GdUnitAssert = (
-		assert_array(_low_contrast(frames, ReadabilityFrames.Vision.PROTANOPIA)).is_empty()
+		assert_array(frames.low_contrast(ReadabilityFrames.Vision.PROTANOPIA)).is_empty()
 	)
 
 
 func test_player_and_enemies_stay_distinct() -> void:
 	var frames: ReadabilityFrames = ReadabilityFrames.committed()
 	var _current: GdUnitAssert = assert_array(_capture_problems(frames)).is_empty()
-	# Compared spot by spot: the player and an enemy at the same height on
-	# screen are in front of the same sky, as they are in play.
-	var alike: Array[String] = []
-	var pairs: int = 0
-	for level: LevelDefinition in _levels():
-		for player: ReadabilityFrames.Sample in frames.of_level(
-			level.number, ReadabilityFrames.PLAYER
-		):
-			var player_hue: float = ReadabilityFrames.dominant_hue(player.silhouette)
-			var player_luminance: float = ReadabilityFrames.mean_luminance(player.silhouette)
-			for enemy: ReadabilityFrames.Sample in frames.of_level(level.number):
-				if enemy.is_player() or enemy.spot != player.spot:
-					continue
-				pairs += 1
-				var enemy_hue: float = ReadabilityFrames.dominant_hue(enemy.silhouette)
-				var hue_gap: float = -1.0
-				if player_hue >= 0.0 and enemy_hue >= 0.0:
-					hue_gap = ReadabilityFrames.hue_distance(player_hue, enemy_hue)
-				var ratio: float = ReadabilityFrames.contrast_ratio(
-					player_luminance, ReadabilityFrames.mean_luminance(enemy.silhouette)
-				)
-				if hue_gap < MIN_HUE_GAP and ratio < MIN_PLAYER_CONTRAST:
-					alike.append(
-						(
-							"%s: player hue %.0f, enemy hue %.0f (gap %.0f), luminance %.2f:1"
-							% [enemy.label(), player_hue, enemy_hue, hue_gap, ratio]
-						)
-					)
+	var alike: Array[String] = frames.alike()
+	var pairs: int = frames.player_enemy_pairs()
 	var _all_pairs: GdUnitAssert = assert_int(pairs).is_equal(
-		6 * EnemyKind.IDS.size() * ReadabilityCapture.SPOTS.size()
+		(
+			6
+			* EnemyKind.IDS.size()
+			* ReadabilityCapture.ALTITUDES.size()
+			* ReadabilityCapture.SPOTS.size()
+		)
 	)
 	var _distinct: GdUnitAssert = assert_array(alike).is_empty()
 
@@ -74,7 +48,7 @@ func test_player_and_enemies_stay_distinct() -> void:
 func test_enemies_wear_the_hostile_material_matched_to_the_followed_sky() -> void:
 	# The captures only vouch for play if the game wires the same look: every
 	# enemy (and only enemies) wears the shared hostile material, a flash
-	# restores it, and the sky being followed sets its gradient and accent.
+	# restores it, and the sky being followed sets its accent.
 	var wrong: Array[String] = []
 	var hostile: ShaderMaterial = VisualPiece.HOSTILE_MATERIAL
 	for sky_id: StringName in SkyLibrary.ids():
@@ -83,16 +57,15 @@ func test_enemies_wear_the_hostile_material_matched_to_the_followed_sky() -> voi
 		sky.follow(Vector3.ZERO)
 		if not sky.hostiles_match():
 			wrong.append("%s: following it does not match the hostiles" % sky_id)
-		for param: StringName in SkyEnvironment.GRADIENT_PARAMS:
-			var want: Variant = sky.sky_material().get_shader_parameter(param)
-			var have: Variant = hostile.get_shader_parameter(param)
-			if want != have:
-				wrong.append("%s: hostile %s is %s, sky has %s" % [sky_id, param, have, want])
 		if hostile.get_shader_parameter(&"hostile_accent") != sky.hostile_accent:
 			wrong.append("%s: hostile accent not the sky's" % sky_id)
-		if hostile.get_shader_parameter(&"dark_above") != sky.hostile_dark_above:
-			wrong.append("%s: dark_above not the sky's" % sky_id)
 		sky.free()
+	# A freed sky's id never matches the next one's.
+	var next: SkyEnvironment = SkyLibrary.instantiate(&"dawn")
+	add_child(next)
+	if next.hostiles_match():
+		wrong.append("a new sky matches before it is followed")
+	next.free()
 	for enemy_id: StringName in EnemyKind.IDS:
 		var enemy: EnemyVisual = VisualLibrary.enemy(enemy_id)
 		add_child(enemy)
@@ -136,6 +109,10 @@ func test_readability_measures_contrast_hue_and_colour_blindness() -> void:
 	var _wrap: GdUnitAssert = (
 		assert_float(ReadabilityFrames.hue_distance(350.0, 20.0)).is_equal_approx(30.0, 0.001)
 	)
+	# Grey against grey never differs in hue; a hue against grey always does.
+	var _greys: GdUnitAssert = assert_float(ReadabilityFrames.colour_gap(-1.0, -1.0)).is_less(0.0)
+	var _one: GdUnitAssert = assert_float(ReadabilityFrames.colour_gap(-1.0, 40.0)).is_equal(180.0)
+	var _two: GdUnitAssert = assert_float(ReadabilityFrames.colour_gap(20.0, 40.0)).is_equal(20.0)
 	var pixels: PackedColorArray = PackedColorArray([Color8(1, 2, 3), Color8(250, 128, 0)])
 	var _round_trip: GdUnitAssert = (
 		assert_array(ReadabilityFrames.decode(ReadabilityFrames.encode(pixels))).is_equal(pixels)
@@ -160,43 +137,28 @@ func _capture_problems(frames: ReadabilityFrames) -> Array[String]:
 		)
 	for level: LevelDefinition in _levels():
 		for subject: StringName in ReadabilityCapture.subjects():
-			var spots: Array[int] = []
+			# Every camera altitude the sky scrolls through, every spot on screen.
+			var places: Array[Vector2i] = []
 			for sample: ReadabilityFrames.Sample in frames.of_level(level.number, subject):
 				if sample.theme != level.sky_theme:
 					problems.append(
 						"%s: Level %d's sky is %s" % [sample.label(), level.number, level.sky_theme]
 					)
-				spots.append(sample.spot)
-			spots.sort()
-			var want: Array[int] = []
-			for spot: int in ReadabilityCapture.SPOTS.size():
-				want.append(spot)
-			if spots != want:
+				places.append(Vector2i(sample.altitude, sample.spot))
+			places.sort()
+			var want: Array[Vector2i] = []
+			for altitude: int in ReadabilityCapture.ALTITUDES:
+				for spot: int in ReadabilityCapture.SPOTS.size():
+					want.append(Vector2i(altitude, spot))
+			want.sort()
+			if places != want:
 				problems.append(
 					(
-						"level %d %s: captured at spots %s, want %s"
-						% [level.number, subject, spots, want]
+						"level %d %s: captured at (altitude, spot) %s, want %s"
+						% [level.number, subject, places, want]
 					)
 				)
 	return problems
-
-
-## Every enemy sample under `vision` with less than MIN_CONTRAST against its sky.
-func _low_contrast(frames: ReadabilityFrames, vision: ReadabilityFrames.Vision) -> Array[String]:
-	var low: Array[String] = []
-	var enemies: int = 0
-	for sample: ReadabilityFrames.Sample in frames.samples:
-		if sample.is_player():
-			continue
-		enemies += 1
-		var ratio: float = sample.contrast(vision)
-		if ratio < MIN_CONTRAST:
-			low.append(
-				"%s: %.2f:1 (%s)" % [sample.label(), ratio, ReadabilityFrames.Vision.keys()[vision]]
-			)
-	if enemies == 0:
-		low.append("no enemy samples")
-	return low
 
 
 func _levels() -> Array[LevelDefinition]:

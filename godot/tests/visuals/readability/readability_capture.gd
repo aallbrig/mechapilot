@@ -14,10 +14,20 @@ extends Node
 ## scripts/godot-capture-readability (`task godot:capture:readability`), on a
 ## machine with a display. It writes user://readability_captures.json, a
 ## labelled contact sheet of the frames (worst contrast first) to
-## user://readability_contact_sheet.png, and user://readability_done.txt last.
+## user://readability_contact_sheet.png, its comparison with the committed
+## captures to user://readability_compare.txt, and user://readability_done.txt
+## last. Run with --fixed-fps, every frame advances the clock by the same step,
+## so the animated skies (clouds, rain, stars, searchlights) are rendered at
+## the same moments every time.
 
 ## The phone portrait viewport the frames are rendered at (9:19.5).
-const VIEW_SIZE: Vector2i = Vector2i(720, 1560)
+const VIEW_SIZE: Vector2i = Vector2i(540, 1170)
+## Camera altitudes (world units) the frames are rendered at. The sky scrolls
+## with the camera (sky_common.gdshaderinc's parallax) and flight is not bounded
+## vertically, so these span what the skies show from top to bottom: the zenith
+## above +280, and below -420 only Edge of Orbit's Earth (the deepest feature,
+## its limb's band at the spawn horizon) fills the screen.
+const ALTITUDES: Array[int] = [-420, -280, -140, 0, 140, 280]
 ## Where the subject sits on the play plane, relative to the camera's focus:
 ## high, level and low on screen (the sky's gradient runs top to bottom).
 const SPOTS: Array[Vector2] = [Vector2(0.0, 16.0), Vector2(0.0, 0.0), Vector2(0.0, -16.0)]
@@ -27,12 +37,13 @@ const SETTLE_FRAMES: int = 4
 const RING_INNER: int = 3
 const RING_OUTER: int = 14
 ## The most pixels kept of each silhouette and ring (evenly strided).
-const MAX_PIXELS: int = 400
+const MAX_PIXELS: int = 200
 ## A matte pixel at or above this alpha is part of the silhouette.
 const MATTE_ALPHA: int = 128
 ## Contact sheet: square crops this size, in this many columns.
 const TILE: int = 160
 const SHEET_COLUMNS: int = 9
+const SHEET_TILES: int = 162
 
 var _rows: Array[String] = []
 var _tiles: Array[Dictionary] = []
@@ -50,6 +61,7 @@ func _run() -> void:
 	for level: LevelDefinition in levels:
 		await _capture_level(level)
 	_write_captures()
+	_compare()
 	await _write_sheet()
 	_report()
 	var done: FileAccess = FileAccess.open("user://readability_done.txt", FileAccess.WRITE)
@@ -70,33 +82,35 @@ func _capture_level(level: LevelDefinition) -> void:
 	rig.process_mode = Node.PROCESS_MODE_DISABLED
 	scene.add_child(rig)
 	rig.set_view_aspect(float(VIEW_SIZE.x) / float(VIEW_SIZE.y))
-	rig.snap_to(Vector3.ZERO)
 	var camera: Camera3D = rig.camera()
 	camera.current = true
-	sky.follow(camera.global_position)
 	var matte_camera: Camera3D = Camera3D.new()
 	matte.add_child(matte_camera)
-	matte_camera.global_transform = camera.global_transform
 	matte_camera.fov = camera.fov
 	matte_camera.near = camera.near
 	matte_camera.far = camera.far
 	matte_camera.current = true
-	for spot: int in SPOTS.size():
-		for subject: StringName in subjects():
-			var shown: Node3D = _subject(subject)
-			var outline: Node3D = _subject(subject)
-			shown.position = Vector3(SPOTS[spot].x, SPOTS[spot].y, 0.0)
-			outline.position = shown.position
-			scene.add_child(shown)
-			matte.add_child(outline)
-			_flash(outline)
-			for _frame: int in SETTLE_FRAMES:
-				await RenderingServer.frame_post_draw
-			var frame: Image = scene.get_texture().get_image()
-			var mask: Image = matte.get_texture().get_image()
-			_keep(level, subject, spot, frame, mask)
-			shown.free()
-			outline.free()
+	for altitude: int in ALTITUDES:
+		var focus: Vector3 = Vector3(0.0, float(altitude), 0.0)
+		rig.snap_to(focus)
+		sky.follow(camera.global_position)
+		matte_camera.global_transform = camera.global_transform
+		for spot: int in SPOTS.size():
+			for subject: StringName in subjects():
+				var shown: Node3D = _subject(subject)
+				var outline: Node3D = _subject(subject)
+				shown.position = focus + Vector3(SPOTS[spot].x, SPOTS[spot].y, 0.0)
+				outline.position = shown.position
+				scene.add_child(shown)
+				matte.add_child(outline)
+				_flash(outline)
+				for _frame: int in SETTLE_FRAMES:
+					await RenderingServer.frame_post_draw
+				var frame: Image = scene.get_texture().get_image()
+				var mask: Image = matte.get_texture().get_image()
+				_keep(level, subject, altitude, spot, frame, mask)
+				shown.free()
+				outline.free()
 	scene.free()
 	matte.free()
 
@@ -142,7 +156,7 @@ func _flash(subject: Node3D) -> void:
 
 ## Measure one frame against its matte and keep the sample.
 func _keep(
-	level: LevelDefinition, subject: StringName, spot: int, frame: Image, mask: Image
+	level: LevelDefinition, subject: StringName, altitude: int, spot: int, frame: Image, mask: Image
 ) -> void:
 	frame.convert(Image.FORMAT_RGBA8)
 	mask.convert(Image.FORMAT_RGBA8)
@@ -172,6 +186,7 @@ func _keep(
 	sample.level = level.number
 	sample.theme = level.sky_theme
 	sample.subject = subject
+	sample.altitude = altitude
 	sample.spot = spot
 	sample.silhouette = _strided(silhouette)
 	sample.sky = _strided(sky)
@@ -179,6 +194,7 @@ func _keep(
 		"level": sample.level,
 		"theme": String(sample.theme),
 		"subject": String(sample.subject),
+		"altitude": sample.altitude,
 		"spot": sample.spot,
 		"silhouette": ReadabilityFrames.encode(sample.silhouette),
 		"sky": ReadabilityFrames.encode(sample.sky),
@@ -264,11 +280,36 @@ func _write_captures() -> void:
 	file.close()
 
 
-## The tiles, worst contrast (normal vision) first, each labelled.
+## Compare the frames just rendered with the committed captures and write the
+## verdict to user://readability_compare.txt: "match", or "mismatch" and one
+## difference per line. `godot-capture-readability compare` (run by CI) fails
+## on a mismatch, so committed captures that a real render does not reproduce
+## never pass.
+func _compare() -> void:
+	var rendered: ReadabilityFrames = ReadabilityFrames.new()
+	var file: FileAccess = FileAccess.open("user://readability_captures.json", FileAccess.READ)
+	if file == null:
+		rendered.errors.append("the rendered captures could not be read back")
+	else:
+		rendered.read_json(file.get_as_text())
+		file.close()
+	var found: Array[String] = ReadabilityFrames.committed().differences(rendered)
+	var verdict: String = "match" if found.is_empty() else "mismatch"
+	var report: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)
+	if report != null:
+		var lines: Array[String] = [verdict]
+		lines.append_array(found)
+		var _stored: bool = report.store_string("\n".join(lines) + "\n")
+		report.close()
+
+
+## The worst SHEET_TILES tiles, worst contrast (normal vision) first, each
+## labelled (every tile would exceed the largest texture).
 func _write_sheet() -> void:
 	_tiles.sort_custom(_worse_first)
+	var shown: int = mini(_tiles.size(), SHEET_TILES)
 	var viewport: SubViewport = SubViewport.new()
-	var rows: int = ceili(float(_tiles.size()) / float(SHEET_COLUMNS))
+	var rows: int = ceili(float(shown) / float(SHEET_COLUMNS))
 	viewport.size = Vector2i(SHEET_COLUMNS * (TILE + 4), rows * (TILE + 40))
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
@@ -277,7 +318,7 @@ func _write_sheet() -> void:
 	grid.add_theme_constant_override(&"h_separation", 4)
 	grid.add_theme_constant_override(&"v_separation", 0)
 	viewport.add_child(grid)
-	for tile: Dictionary in _tiles:
+	for tile: Dictionary in _tiles.slice(0, shown):
 		var sample: ReadabilityFrames.Sample = tile["sample"]
 		var cell: VBoxContainer = VBoxContainer.new()
 		cell.add_theme_constant_override(&"separation", 0)
@@ -290,11 +331,12 @@ func _write_sheet() -> void:
 		label.clip_text = true
 		label.add_theme_font_size_override(&"font_size", 12)
 		label.text = (
-			"L%d %s %s s%d\n%.2f:1 (d %.2f p %.2f)"
+			"L%d %s %s a%d s%d\n%.2f:1 (d %.2f p %.2f)"
 			% [
 				sample.level,
 				sample.theme,
 				sample.subject,
+				sample.altitude,
 				sample.spot,
 				sample.contrast(ReadabilityFrames.Vision.NORMAL),
 				sample.contrast(ReadabilityFrames.Vision.DEUTERANOPIA),
@@ -316,11 +358,12 @@ func _report() -> void:
 		var sample: ReadabilityFrames.Sample = tile["sample"]
 		print(
 			(
-				"readability: %d\t%s\t%s\t%d\t%.2f\t%.2f\t%.2f"
+				"readability: %d\t%s\t%s\t%d\t%d\t%.2f\t%.2f\t%.2f"
 				% [
 					sample.level,
 					sample.theme,
 					sample.subject,
+					sample.altitude,
 					sample.spot,
 					sample.contrast(ReadabilityFrames.Vision.NORMAL),
 					sample.contrast(ReadabilityFrames.Vision.DEUTERANOPIA),

@@ -1,21 +1,34 @@
 #!/bin/sh
 # Render the enemy readability captures (#135) with the pinned Godot's real
-# renderer and save them where the readability tests read them.
+# renderer, and either save them where the readability tests read them
+# (capture) or check that they reproduce the committed ones (compare).
 #
-# The headless test run has no GPU (Godot's dummy renderer), so the frames the
-# tests measure are rendered here, on a machine with a display: every enemy
-# kind and the player mech in front of every Level's sky, through the gameplay
-# camera (godot/tests/visuals/readability/readability_capture.gd). The captures
-# carry a fingerprint of their render inputs; the tests fail once any of those
-# inputs changes, until this is run again and the new captures are committed.
+# The GdUnit run is headless (Godot's dummy renderer, no frames), so the frames
+# the readability tests measure are rendered here: every enemy kind and the
+# player mech in front of every Level's sky, through the gameplay camera
+# (godot/tests/visuals/readability/readability_capture.gd). The tests only read
+# the committed captures, so CI runs `compare` (task godot:capture:verify): it
+# renders them again and fails unless every sample matches the committed one
+# within ReadabilityFrames' colour tolerance and the real render itself passes
+# the readability bar (every enemy 3:1 under every vision, the player distinct).
+# Committed captures that the real visuals do not produce (forged, or stale
+# with a hand-edited fingerprint) fail there.
+#
+# Where it renders:
+#   macOS   the desktop Compatibility renderer, in a window
+#   Linux   under scripts/godot-run (bubblewrap, required in CI), on a private
+#           Xvfb display started inside the sandbox, with Mesa's software
+#           OpenGL (llvmpipe); no host display or socket is reachable
+# Every run uses --fixed-fps, so the animated skies are rendered at the same
+# moments each time.
 #
 # Writes:
-#   godot/tests/visuals/readability/captures.json   (committed; the tests read it)
-#   build/readability/contact_sheet.png             (labelled frames, worst first)
-#   build/readability/contrast.tsv                  (level, sky, subject, spot,
-#                                                    normal, deuteranopia, protanopia)
+#   capture: godot/tests/visuals/readability/captures.json (committed)
+#   both:    build/readability/contact_sheet.png (labelled frames, worst first),
+#            build/readability/contrast.tsv (level, sky, subject, spot,
+#            normal, deuteranopia, protanopia) and build/readability/compare.txt
 #
-# Usage: scripts/godot-capture-readability [project-dir]   (default: godot)
+# Usage: scripts/godot-capture-readability [capture|compare] [project-dir]
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -23,19 +36,30 @@ here="$(cd "$(dirname "$0")" && pwd -P)"
 # shellcheck source=lib-godot
 . "${here}/lib-godot"
 
-project="${1:-godot}"
-timeout_secs="${CAPTURE_TIMEOUT:-300}"
+mode="${1:-capture}"
+project="${2:-godot}"
+timeout_secs="${CAPTURE_TIMEOUT:-900}"
 out_dir="build/readability"
 captures="${project}/tests/visuals/readability/captures.json"
 scene="res://tests/visuals/readability/readability_capture.tscn"
+fps=60
 
+case "${mode}" in
+  capture)
+    if [ -n "${CI:-}" ]; then
+      printf 'godot-capture-readability: CI only compares; capture locally and commit\n' >&2
+      exit 1
+    fi
+    ;;
+  compare) ;;
+  *)
+    printf 'usage: godot-capture-readability [capture|compare] [project-dir]\n' >&2
+    exit 64
+    ;;
+esac
 if [ ! -x "${godot_bin}" ]; then
   printf 'godot-capture-readability: pinned Godot %s is not installed (run: task setup)\n' "${godot_tag}" >&2
   exit 127
-fi
-if [ -n "${CI:-}" ]; then
-  printf 'godot-capture-readability: needs a display and a GPU; run it locally, not in CI\n' >&2
-  exit 1
 fi
 
 work="$(mktemp -d)"
@@ -51,20 +75,40 @@ trap cleanup EXIT
   exit 1
 }
 
-# user:// is under the self-contained install's editor_data (or the private
-# HOME when the install is not self-contained). Clear earlier results there.
+# user:// is under the install's editor_data (self-contained mode), which
+# godot-run binds to the box on Linux, or under the private HOME.
+box="${work}/box"
+mkdir -p "${box}"
 find_output() {
-  find "${godot_home}/editor_data" "${work}/home" -type f -name "$1" -path '*Mecha Fighter*' 2>/dev/null | head -n 1
+  find "${godot_home}/editor_data" "${work}" -type f -name "$1" -path '*Mecha Fighter*' 2>/dev/null | head -n 1
 }
-mkdir -p "${work}/home" "${work}/data" "${work}/config" "${work}/cache"
-for name in readability_done.txt readability_captures.json readability_contact_sheet.png; do
+for name in readability_done.txt readability_captures.json readability_contact_sheet.png readability_compare.txt; do
   old="$(find_output "${name}")"
   if [ -n "${old}" ]; then rm -f "${old}"; fi
 done
 
-HOME="${work}/home" XDG_DATA_HOME="${work}/data" XDG_CONFIG_HOME="${work}/config" \
-  XDG_CACHE_HOME="${work}/cache" \
-  "${godot_bin}" --path "${project}" --resolution 360x640 "${scene}" >"${work}/run.log" 2>&1 &
+if [ "${godot_os}" = Linux ]; then
+  if ! command -v xvfb-run >/dev/null 2>&1; then
+    printf 'godot-capture-readability: xvfb-run is needed on Linux (apt install xvfb xauth libgl1-mesa-dri)\n' >&2
+    exit 1
+  fi
+  # The box's project copy needs its own import cache.
+  "${here}/godot-run" "${box}" "${project}" -- --import >"${work}/box-import.log" 2>&1 || {
+    cat "${work}/box-import.log" >&2
+    exit 1
+  }
+  # The sandbox's own Xvfb (its /tmp and network namespace are private), and
+  # Mesa's software renderer, so every runner renders alike.
+  GODOT_RUN_TIMEOUT="${timeout_secs}" "${here}/godot-run" "${box}" "${project}" --exec -- \
+    /usr/bin/env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x1024x24' \
+    "${godot_bin}" --path "${box}/project" --fixed-fps "${fps}" --resolution 360x640 "${scene}" \
+    >"${work}/run.log" 2>&1 &
+else
+  HOME="${box}/home" XDG_DATA_HOME="${box}/data" XDG_CONFIG_HOME="${box}/config" \
+    XDG_CACHE_HOME="${box}/cache" \
+    "${godot_bin}" --path "${project}" --fixed-fps "${fps}" --resolution 360x640 "${scene}" \
+    >"${work}/run.log" 2>&1 &
+fi
 pid=$!
 
 waited=0
@@ -94,9 +138,24 @@ fi
 
 user_dir="$(dirname "${done_file}")"
 mkdir -p "${out_dir}"
-cp "${user_dir}/readability_captures.json" "${captures}"
 cp "${user_dir}/readability_contact_sheet.png" "${out_dir}/contact_sheet.png"
+cp "${user_dir}/readability_compare.txt" "${out_dir}/compare.txt"
+cp "${user_dir}/readability_captures.json" "${out_dir}/rendered.json"
 sed -n 's/^readability: //p' "${work}/run.log" >"${out_dir}/contrast.tsv"
 summary="$(cat "${done_file}")"
-printf 'godot-capture-readability: %s (%s)\n' "${captures}" "${summary}"
-printf 'godot-capture-readability: %s/contact_sheet.png, %s/contrast.tsv\n' "${out_dir}" "${out_dir}"
+verdict="$(head -n 1 "${out_dir}/compare.txt")"
+
+if [ "${mode}" = capture ]; then
+  cp "${user_dir}/readability_captures.json" "${captures}"
+  printf 'godot-capture-readability: %s (%s)\n' "${captures}" "${summary}"
+  printf 'godot-capture-readability: %s/contact_sheet.png, %s/contrast.tsv\n' "${out_dir}" "${out_dir}"
+  exit 0
+fi
+
+if [ "${verdict}" != match ]; then
+  sed -n '2,41p' "${out_dir}/compare.txt" >&2
+  printf 'godot-capture-readability: %s does not match a real render (%s); see %s/compare.txt\n' \
+    "${captures}" "${summary}" "${out_dir}" >&2
+  exit 1
+fi
+printf 'godot-capture-readability: %s matches a real render (%s)\n' "${captures}" "${summary}"

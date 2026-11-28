@@ -1,0 +1,45 @@
+#!/bin/sh
+# Tests for scripts/godot-capture-readability (#135): the readability tests
+# read committed captures, so the ci check renders them again and compares.
+
+# test_readability_compare_rejects_forged_captures replays the gate-bypass
+# review's forge on PR #137: paint every enemy the colour of the sky behind it,
+# recompute the captures' fingerprint headless and write it into the committed
+# captures.json, leaving every sample alone. The GdUnit suites pass on that,
+# since they only read the committed data; the re-render must not: it renders
+# the forged enemies and finds they fail the readability bar.
+test_readability_compare_rejects_forged_captures() {
+  repo="$(pwd -P)"
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  mkdir -p "${d}/box"
+  cp -R godot "${d}/godot"
+  rm -rf "${d}/godot/.godot"
+  shader="${d}/godot/game/visuals/kit/hostile.gdshader"
+  grep -q '^	ALBEDO = mix(to_srgb(body)' "${shader}" || return 1
+  sed 's/^	ALBEDO = mix(to_srgb(body).*$/	ALBEDO = textureLod(screen_texture, SCREEN_UV, 0.0).rgb;/' \
+    "${shader}" >"${d}/forged.gdshader"
+  mv "${d}/forged.gdshader" "${shader}"
+  # The forger's fingerprint: computed headless, no display or GPU needed.
+  printf 'extends SceneTree\n\n\nfunc _init() -> void:\n\tprint("fingerprint=%%s" %% ReadabilityFingerprint.compute())\n\tquit()\n' \
+    >"${d}/godot/fingerprint.gd"
+  scripts/godot-run "${d}/box" "${d}/godot" -- --import >"${d}/import.log" 2>&1 || return 1
+  scripts/godot-run "${d}/box" "${d}/godot" -- -s res://fingerprint.gd >"${d}/fp.log" 2>&1 || return 1
+  fp="$(sed -n 's/^fingerprint=\([0-9a-f]\{64\}\)$/\1/p' "${d}/fp.log")"
+  [ -n "${fp}" ] || return 1
+  captures="${d}/godot/tests/visuals/readability/captures.json"
+  sed "s/^\"fingerprint\": \"[0-9a-f]*\",\$/\"fingerprint\": \"${fp}\",/" "${captures}" >"${d}/forged.json"
+  grep -q "^\"fingerprint\": \"${fp}\",\$" "${d}/forged.json" || return 1
+  mv "${d}/forged.json" "${captures}"
+  rm -f "${d}/godot/fingerprint.gd"
+  # The re-render rejects it: not on the fingerprint (the forger fixed that)
+  # but because the enemies it really renders fall below 3:1.
+  if (cd "${d}" && "${repo}/scripts/godot-capture-readability" compare "${d}/godot") >"${d}/compare.log" 2>&1; then
+    return 1
+  fi
+  report="${d}/build/readability/compare.txt"
+  verdict="$(head -n 1 "${report}")" || return 1
+  [ "${verdict}" = mismatch ] || return 1
+  ! grep -q '^fingerprints differ' "${report}" || return 1
+  grep -q '^rendered: .*:1 (NORMAL)$' "${report}"
+}

@@ -260,7 +260,12 @@ tasks:
   godot:capture:readability:
     desc: "Render the enemy readability captures with a real renderer (needs a display; not CI) into godot/tests/visuals/readability/captures.json"
     cmds:
-      - scripts/godot-capture-readability
+      - scripts/godot-capture-readability capture
+
+  godot:capture:verify:
+    desc: "Render the readability captures again (Xvfb and Mesa on Linux) and fail unless the committed ones match"
+    cmds:
+      - scripts/godot-capture-readability compare
 
   godot:editor:
     desc: "Open the pinned Godot editor on this repo's own ports (see vars; `-- --dry-run` prints the command)"
@@ -471,6 +476,8 @@ tasks:
       # gitignored) that changed outside build/ and godot/.godot/ fails the gate.
       - task: ci:guard:begin
       - task: ci:fast
+      # The readability tests read committed captures: a real render must reproduce them.
+      - task: godot:capture:verify
       - task: site
       - task: e2e:web
       # The Pages artifact deploy-qa.yml would publish, from the builds above.
@@ -508,13 +515,14 @@ tasks:
       - task: ci:guard:end
 
   ci:part:godot:
-    desc: "CI only (one part of the ci check): the GdUnit4 suites"
+    desc: "CI only (one part of the ci check): the GdUnit4 suites and the readability captures' re-render"
     cmds:
       - task: ci:guard:begin
       - rm -rf build/test-results
       - mkdir -p build/test-results
       - task: godot:test
       - scripts/checks/test-results-clean
+      - task: godot:capture:verify
       - task: ci:guard:end
 
   ci:part:web:
