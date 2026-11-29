@@ -130,7 +130,7 @@
     "objective": "Three squadrons, back to back. Let none of them get away.",
     "description": "Three fighter squadrons dive in one after another. Down every fighter before any slips away.",
     "duration": 26,
-    "bonus": 8000,
+    "bonus": 12500,
     "quiet": false,
     "wing": {
       "kind": "fighter",

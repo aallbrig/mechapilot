@@ -154,7 +154,7 @@
     "objective": "Debris drifts down the flashing lanes. Come through untouched.",
     "description": "Wreckage drifts through in lanes: each lane flashes, then a chunk follows. It smashes enemies too.",
     "duration": 24,
-    "bonus": 7000,
+    "bonus": 15000,
     "quiet": false,
     "hazards": {
       "count": 12,

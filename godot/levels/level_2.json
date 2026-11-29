@@ -116,9 +116,9 @@
     "kind": "lightning",
     "name": "Lightning Storm",
     "objective": "Bolts strike where the sky flashes. Come through untouched.",
-    "description": "The storm breaks: bolts strike each flashing column, hitting friend and foe alike. Lure enemies under them.",
+    "description": "Bolts strike each flashing column, hitting friend and foe alike. Lure enemies under them: a bolt kill still scores.",
     "duration": 22,
-    "bonus": 4000,
+    "bonus": 5000,
     "quiet": false,
     "hazards": {
       "count": 10,

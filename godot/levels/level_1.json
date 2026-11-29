@@ -104,7 +104,7 @@
     "objective": "Shoot down all five transports before they cross the sky.",
     "description": "A slow line of armoured transports hauls supplies across the sky. Down every one; mind their bombs.",
     "duration": 28,
-    "bonus": 5000,
+    "bonus": 2500,
     "quiet": false,
     "wing": {
       "kind": "bomber",

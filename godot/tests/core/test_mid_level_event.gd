@@ -69,7 +69,8 @@ func test_mid_level_event_fires_once_at_half_gauge() -> void:
 	for index: int in _h.levels.size():
 		var level: LevelDefinition = _h.levels[index]
 		_advance(level.intro_duration + RunHarness.STEP)
-		var half: float = level.boss.threshold * RunRules.MID_EVENT_GAUGE_SHARE
+		# Half the gauge, pinned here rather than read from the rule under test.
+		var half: float = level.boss.threshold / 2.0
 		var staged_before: int = _started.size()
 		while float(_h.progression.gauge() + 100) < half:
 			_spaced_kill()
@@ -180,7 +181,11 @@ func test_mid_level_event_holds_the_boss_until_it_ends() -> void:
 	var _filled: bool = _h.progression.fill_boss_gauge()
 	var held: GameState.Phase = _h.machine.state()
 	_advance(event.duration + RunHarness.STEP)
+	# The result banner gets its beat before the Boss Warning takes the screen.
+	var beat: GameState.Phase = _h.machine.state()
+	_advance(RunRules.MID_EVENT_RESULT_BEAT)
 	var _held: GdUnitAssert = assert_int(held).is_equal(GameState.Phase.SKIRMISH)
+	var _beat: GdUnitAssert = assert_int(beat).is_equal(GameState.Phase.SKIRMISH)
 	var _gauge_full: GdUnitAssert = assert_int(_h.progression.gauge()).is_equal(
 		_h.levels[0].boss.threshold
 	)
@@ -244,6 +249,23 @@ func test_hazard_events_pay_only_when_untouched() -> void:
 	var _cost: GdUnitAssert = assert_int(_h.ledger.armor()).is_equal(
 		RunRules.MAX_ARMOR - RunRules.HAZARD_DAMAGE
 	)
+
+
+func test_hazard_kills_pay_base_points_without_combo_or_gauge() -> void:
+	_reach_event(2)
+	var score: int = _h.ledger.score()
+	var gauge: int = _h.progression.gauge()
+	var combo: int = _h.ledger.multiplier()
+	var kind: EnemyKind.Kind = EnemyKind.Kind.FIGHTER
+	for index: int in 2:
+		_h.bus.enemy.announce_enemy_destroyed(
+			900 + index, kind, Vector3.ZERO, DestroyCause.Cause.HAZARD
+		)
+	var _paid: GdUnitAssert = assert_int(_h.ledger.score() - score).is_equal(
+		2 * RunRules.kill_points(kind)
+	)
+	var _no_gauge: GdUnitAssert = assert_int(_h.progression.gauge()).is_equal(gauge)
+	var _no_combo: GdUnitAssert = assert_int(_h.ledger.multiplier()).is_equal(combo)
 
 
 func test_mid_level_event_clock_stops_while_the_player_is_down() -> void:

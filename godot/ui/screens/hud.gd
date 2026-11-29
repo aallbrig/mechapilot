@@ -38,7 +38,9 @@ const COMBO_BAR_SIZE: Vector2 = Vector2(140.0, 6.0)
 const COMBO_LOW_SHARE: float = 0.3
 const COMBO_LOW_COLOR: Color = Color(1.0, 0.35, 0.3)
 ## The mid-Level event's banner pops in, holds, then fades.
-const EVENT_POP: float = 0.25
+const EVENT_POP_TIME: float = 0.3
+## The banner's top edge, as a share of the screen height.
+const EVENT_BANNER_TOP: float = 0.24
 const EVENT_HOLD: float = 2.6
 const EVENT_FADE: float = 0.5
 const EVENT_RESULT_HOLD: float = 1.8
@@ -190,6 +192,11 @@ func boss_ratio() -> float:
 	return _boss_bar.ratio
 
 
+## The mid-Level event banner's two labels (title, line), in canvas coordinates.
+func event_banner_rects() -> Array[Rect2]:
+	return [_event_title.get_global_rect(), _event_line.get_global_rect()]
+
+
 ## The mid-Level event banner's lines ("" when it is not on show).
 func event_banner_text() -> String:
 	if not _event_banner.visible:
@@ -241,6 +248,7 @@ func _subscribe() -> void:
 			_bus.player.armor_changed.connect(_on_armor_changed),
 			_bus.player.lives_changed.connect(_on_lives_changed),
 			_bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
+			_bus.boss.boss_warning_started.connect(_on_boss_warning_started),
 			_bus.boss.boss_summoned.connect(_on_boss_summoned),
 			_bus.boss.boss_damaged.connect(_on_boss_damaged),
 			_bus.boss.boss_defeated.connect(_on_boss_defeated),
@@ -366,6 +374,12 @@ func _on_bonus_life_awarded(_lives_now: int) -> void:
 	TweenFx.fade(_one_up, 0.0, ONE_UP_FADE, ONE_UP_HOLD)
 
 
+## The Boss Warning takes the screen: an event's result banner, which has had
+## RunRules.MID_EVENT_RESULT_BEAT to be read, steps aside rather than stack.
+func _on_boss_warning_started(_name_shown: String, _warning_time: float) -> void:
+	_event_banner.visible = false
+
+
 func _on_boss_summoned(
 	_boss_id: StringName, boss_name: String, max_health: int, _phases: int
 ) -> void:
@@ -431,7 +445,7 @@ func _show_event_banner(title: String, line: String, color: Color, hold: float) 
 	_event_line.visible = not line.is_empty()
 	_event_banner.visible = true
 	_event_banner.modulate.a = 1.0
-	TweenFx.pop(_event_banner, EVENT_POP)
+	TweenFx.pop(_event_banner, TweenFx.POP_FROM, EVENT_POP_TIME)
 	TweenFx.fade(_event_banner, 0.0, EVENT_FADE, hold)
 
 
@@ -466,22 +480,31 @@ func _build_event_row() -> Control:
 
 
 ## The mid-Level event's banner: a title and one line, in the upper middle,
-## clear of the top row and of the Boss Gauge.
+## clear of the top row and of the Boss Gauge. It spans the screen inside the
+## screen margins and both lines wrap, so no objective runs off a phone.
 func _build_event_banner() -> Control:
 	_event_banner = UiBuild.column(4)
-	_event_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_event_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_event_banner.anchor_top = 0.24
-	_event_banner.anchor_bottom = 0.24
+	_event_banner.anchor_left = 0.0
+	_event_banner.anchor_right = 1.0
+	_event_banner.anchor_top = EVENT_BANNER_TOP
+	_event_banner.anchor_bottom = EVENT_BANNER_TOP
+	_event_banner.offset_left = UiBuild.SCREEN_MARGIN
+	_event_banner.offset_right = -UiBuild.SCREEN_MARGIN
 	_event_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_title = UiBuild.label("", &"HeaderLabel")
-	_event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_event_line = UiBuild.label("", &"HintLabel")
-	_event_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_title = _banner_label(&"HeaderLabel")
+	_event_line = _banner_label(&"HintLabel")
 	_event_banner.add_child(_event_title)
 	_event_banner.add_child(_event_line)
 	_event_banner.visible = false
 	return _event_banner
+
+
+func _banner_label(variation: StringName) -> Label:
+	var made: Label = UiBuild.label("", variation)
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	made.size_flags_horizontal = Control.SIZE_FILL
+	return made
 
 
 func _build_status() -> Control:

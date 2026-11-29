@@ -1,7 +1,8 @@
 extends GdUnitTestSuite
-## The Level data's `mid_event` block (#146): every Level has its event, and
-## the parser rejects a block that does not fit its kind, a telegraph below
-## RunRules.MIN_TELEGRAPH, or waves and strikes that overrun the duration.
+## The Level data's `mid_event` block (#146): every Level has its event, its
+## bonus is about half that Level's boss points, and the parser rejects a block
+## that does not fit its kind, a telegraph below RunRules.MIN_TELEGRAPH, or
+## waves and strikes that overrun the duration.
 
 
 func test_every_level_has_its_mid_level_event() -> void:
@@ -13,6 +14,12 @@ func test_every_level_has_its_mid_level_event() -> void:
 		kinds.append(event.kind)
 		if event.bonus <= 0 or event.display_name.is_empty() or event.objective.is_empty():
 			problems.append("L%d: no bonus or banner" % level.number)
+		# The bonus keeps pace with the Level: about half that Level's boss.
+		var boss: int = RunRules.boss_points(level.number)
+		if event.bonus * 10 < boss * 4 or event.bonus * 10 > boss * 7:
+			problems.append(
+				"L%d: bonus %d is not about half of %d" % [level.number, event.bonus, boss]
+			)
 		var blocks: int = (
 			int(event.wing != null) + int(event.hazards != null) + int(event.ace != null)
 		)

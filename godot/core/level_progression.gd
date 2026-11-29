@@ -45,6 +45,8 @@ var _respawn_left: float = 0.0
 var _game_over_left: float = 0.0
 var _game_over_pending: bool = false
 var _event_running: bool = false
+## Seconds before a waiting Boss Warning may start after an event's result.
+var _result_beat_left: float = 0.0
 
 
 func _init(
@@ -95,6 +97,11 @@ func tick(delta: float) -> void:
 			_phase_left -= delta
 			if _phase_left <= 0.0:
 				_summon_boss()
+		GameState.Phase.SKIRMISH:
+			if _result_beat_left > 0.0:
+				_result_beat_left -= delta
+				if _result_beat_left <= 0.0:
+					_warn_if_full()
 		_:
 			pass
 
@@ -187,9 +194,10 @@ func _raise_gauge(points: int) -> void:
 	_warn_if_full()
 
 
-## Starts the Boss Warning once the gauge is full, unless a mid-Level event runs.
+## Starts the Boss Warning once the gauge is full, unless a mid-Level event runs
+## or its result banner is still being read.
 func _warn_if_full() -> void:
-	if _event_running or _gauge < _level.boss.threshold:
+	if _event_running or _result_beat_left > 0.0 or _gauge < _level.boss.threshold:
 		return
 	if _machine.request(GameState.Phase.BOSS_WARNING):
 		_phase_left = RunRules.BOSS_WARNING_DURATION
@@ -207,7 +215,7 @@ func _on_mid_event_started(
 func _on_mid_event_ended(_kind: MidEvent.Kind, _succeeded: bool, _bonus: int) -> void:
 	_event_running = false
 	if _run_active and not _game_over_pending and _machine.state() == GameState.Phase.SKIRMISH:
-		_warn_if_full()
+		_result_beat_left = RunRules.MID_EVENT_RESULT_BEAT
 
 
 func _on_life_lost(lives_left: int) -> void:
@@ -246,6 +254,7 @@ func _enter_level(index: int) -> void:
 	_level = _levels[index]
 	_gauge = 0
 	_event_running = false
+	_result_beat_left = 0.0
 	_phase_left = _level.intro_duration
 	_boss_health.disarm()
 	if _ledger.is_down():
@@ -286,6 +295,7 @@ func _end_run(victory: bool) -> void:
 func _abandon() -> void:
 	_run_active = false
 	_event_running = false
+	_result_beat_left = 0.0
 	_game_over_pending = false
 	_respawn_left = 0.0
 	_boss_health.disarm()

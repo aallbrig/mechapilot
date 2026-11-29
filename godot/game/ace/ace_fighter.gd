@@ -7,8 +7,11 @@ extends Node3D
 ##   Entering  it swoops in from off screen; shots glance off.
 ##   Dueling   it circles the player, then stops and flashes its guns (its
 ##             AttackCycle telegraph, at least RunRules.MIN_TELEGRAPH), then
-##             fires a burst of aimed rounds; every DIVE_EVERY-th attack is a
-##             dive straight through where the player was instead.
+##             fires a burst of rounds, every one arced onto where the player
+##             will be (it leads a pilot who flies straight); every
+##             DIVE_EVERY-th attack is a dive instead, which bends toward the
+##             player at DIVE_TURN. A pilot who changes course once the guns
+##             fire slips the burst; one who turns hard slips the dive.
 ##   Leaving   its time is up: it climbs away and is gone.
 ##   Downed    shot down: it falls, spinning and flashing, and is gone.
 ##
@@ -45,6 +48,9 @@ const BURST_GAP: float = 0.12
 const DIVE_EVERY: int = 3
 const DIVE_SPEED: float = 26.0 * Pace.GAME_SPEED
 const DIVE_TIME: float = 0.8
+## How fast the dive bends toward the player (rad/s): it tracks a straight
+## flyer but not a hard turn.
+const DIVE_TURN: float = 1.6
 ## Leaving: it climbs away at this speed for this long.
 const LEAVE_SPEED: float = 30.0 * Pace.GAME_SPEED
 const LEAVE_TIME: float = 1.6
@@ -78,6 +84,7 @@ var _diving: bool = false
 var _dive_left: float = 0.0
 var _burst_left: int = 0
 var _burst_wait: float = 0.0
+var _burst_at: Vector3 = Vector3.ZERO
 var _sequence_left: float = 0.0
 var _flash_left: float = 0.0
 
@@ -209,6 +216,7 @@ func _step_duel(
 	var before: Vector3 = position
 	if _diving:
 		_dive_left -= delta
+		velocity = _steer(velocity, target.position() - position, DIVE_TURN * delta)
 		position += velocity * delta
 		_diving = _dive_left > 0.0
 		if not _diving:
@@ -233,7 +241,7 @@ func _step_duel(
 		if _burst_wait <= 0.0:
 			_burst_wait += BURST_GAP
 			_burst_left -= 1
-			_fire_round(target, shots, bullet_scale)
+			_fire_round(shots, bullet_scale)
 	match _cycle.tick(delta, alive and not _diving and _burst_left == 0):
 		AttackCycle.Step.TELEGRAPH:
 			_attacks += 1
@@ -242,10 +250,13 @@ func _step_duel(
 			if _attacks % DIVE_EVERY == 0:
 				_diving = true
 				_dive_left = DIVE_TIME
-				velocity = FiringSolution.aimed(position, target.position()) * DIVE_SPEED
+				velocity = (FiringSolution.aimed(position, _lead(target, DIVE_SPEED)) * DIVE_SPEED)
 			else:
 				_burst_left = definition.burst
 				_burst_wait = 0.0
+				# The burst's aim is set as the guns fire: the lead on the pilot's
+				# course right now, so a turn after this slips every round.
+				_burst_at = _lead(target, _spec.speed * bullet_scale)
 			fired.emit(self)
 		_:
 			pass
@@ -263,11 +274,27 @@ func _step_away(delta: float, pull: Vector3) -> void:
 		gone.emit(self)
 
 
-func _fire_round(target: CombatTarget, shots: EnemyShotPool, bullet_scale: float) -> void:
-	var dir: Vector3 = FiringSolution.aimed(position, target.position())
-	var muzzle: Vector3 = position + dir * RADIUS * 1.1
+func _fire_round(shots: EnemyShotPool, bullet_scale: float) -> void:
+	var muzzle: Vector3 = position + FiringSolution.aimed(position, _burst_at) * RADIUS * 1.1
+	var speed: float = _spec.speed * bullet_scale
+	var dir: Vector3 = FiringSolution.arc(muzzle, _burst_at, speed, _spec.gravity)
 	var _round: EnemyShot = shots.fire(_spec, muzzle, dir, bullet_scale, Vector3.ZERO)
 	fired.emit(self)
+
+
+## Where the player will be when something of `speed` from here reaches them.
+func _lead(target: CombatTarget, speed: float) -> Vector3:
+	return FiringSolution.lead(position, target.position(), target.velocity(), speed)
+
+
+## `heading` turned toward `toward` by at most `max_turn` radians, same speed.
+static func _steer(heading: Vector3, toward: Vector3, max_turn: float) -> Vector3:
+	var from_angle: float = atan2(heading.y, heading.x)
+	var turn: float = clampf(
+		angle_difference(from_angle, atan2(toward.y, toward.x)), -max_turn, max_turn
+	)
+	var angle: float = from_angle + turn
+	return Vector3(cos(angle), sin(angle), 0.0) * heading.length()
 
 
 func _touches(target: CombatTarget) -> bool:

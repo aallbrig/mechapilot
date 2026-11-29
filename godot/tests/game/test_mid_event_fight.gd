@@ -4,6 +4,9 @@ extends GdUnitTestSuite
 ## debris hits once per chunk; the Ace flies in, telegraphs before it fires,
 ## takes shots and leaves; wing members are placed and reported.
 
+## The Ace duel's length in these tests (Level 3's event lasts this long).
+const DUEL_TIME: float = 30.0
+
 var _h: FightHarness
 var _ace_hits: Array[int] = []
 var _members: Array[int] = []
@@ -57,7 +60,11 @@ func test_lightning_strikes_its_strip_only_when_struck() -> void:
 	var _armor: GdUnitAssert = assert_int(_h.run.ledger.armor()).is_equal(
 		RunRules.MAX_ARMOR - RunRules.HAZARD_DAMAGE
 	)
-	var _no_score: GdUnitAssert = assert_int(_h.run.ledger.score()).is_equal(0)
+	# The bolt's kill pays base points only: no Boss Gauge.
+	var _base_only: GdUnitAssert = assert_int(_h.run.ledger.score()).is_equal(
+		RunRules.kill_points(EnemyKind.Kind.HEAVY)
+	)
+	var _no_gauge: GdUnitAssert = assert_int(_h.run.progression.gauge()).is_equal(0)
 	_h.advance(HazardField.BOLT_TIME + FightHarness.STEP)
 	var _cleared: GdUnitAssert = assert_int(hazards.shown()).is_equal(0)
 
@@ -128,6 +135,54 @@ func test_ace_flies_in_telegraphs_takes_hits_and_leaves() -> void:
 	var _gone: GdUnitAssert = assert_object(duel.ace()).is_null()
 
 
+## Holding Up and Fire for the whole duel (no steering) gets the pilot hurt:
+## the Ace leads its bursts and bends its dives.
+func test_ace_hurts_a_pilot_who_flies_straight() -> void:
+	var ace: AceFighter = _summon_vesper()
+	var state: Array[int] = [1, 0, 0]
+	var _t: int = ace.telegraphed.connect(func(_a: AceFighter) -> void: _arm(state))
+	var course: PilotIntent = PilotIntent.new()
+	course.move = Vector2(0.0, 1.0)
+	course.firing = true
+	var hits: int = 0
+	var elapsed: float = 0.0
+	while elapsed < DUEL_TIME:
+		_h.advance(FightHarness.STEP, course)
+		elapsed += FightHarness.STEP
+	var rams: int = 0
+	for source: DamageSource.Source in _h.player_hits:
+		if source == DamageSource.Source.ENEMY_BULLET:
+			hits += 1
+		elif source == DamageSource.Source.ENEMY_COLLISION:
+			rams += 1
+	var attacks: int = state[2]
+	var bursts: int = attacks - floori(float(attacks) / AceFighter.DIVE_EVERY)
+	# At least every other burst lands (a hit grants HIT_INVULNERABILITY, so a
+	# burst counts once), and a dive rams home.
+	var _shot: GdUnitAssert = assert_int(hits * 2).is_greater_equal(bursts)
+	var _rammed: GdUnitAssert = assert_int(rams).is_greater(0)
+	var _still_dueling: GdUnitAssert = assert_int(ace.state()).is_equal(AceFighter.State.DUELING)
+
+
+## A pilot who reads the telegraph can slip every attack: circle the Ace, and
+## reverse the circle each time its guns fire or it starts a dive.
+func test_ace_attacks_can_all_be_dodged() -> void:
+	var ace: AceFighter = _summon_vesper()
+	var state: Array[int] = [1, 0, 0]
+	var _t: int = ace.telegraphed.connect(func(_a: AceFighter) -> void: _arm(state))
+	var _f: int = ace.fired.connect(func(_a: AceFighter) -> void: _reverse_on_fire(state))
+	var dodge: PilotIntent = PilotIntent.new()
+	var elapsed: float = 0.0
+	while elapsed < DUEL_TIME:
+		var away: Vector3 = _h.mech.position - ace.position
+		var side: Vector2 = Vector2(-away.y, away.x).normalized() * float(state[0])
+		dodge.move = side
+		_h.advance(FightHarness.STEP, dodge)
+		elapsed += FightHarness.STEP
+	var _many: GdUnitAssert = assert_int(state[2]).is_greater_equal(AceFighter.DIVE_EVERY * 2)
+	var _untouched: GdUnitAssert = assert_array(_h.player_hits).is_empty()
+
+
 func test_wing_members_are_placed_and_reported() -> void:
 	_h.reach_skirmish()
 	var order: SpawnOrder = SpawnOrder.new(EnemyKind.Kind.BOMBER, PI, 25.0, 0.3, 0.7, 1.0, false)
@@ -137,6 +192,28 @@ func test_wing_members_are_placed_and_reported() -> void:
 	var member: Enemy = _h.director.field().find_enemy(_members[0])
 	var _bomber: GdUnitAssert = assert_int(member.kind).is_equal(EnemyKind.Kind.BOMBER)
 	var _left_side: GdUnitAssert = assert_float(member.position.x).is_less(_h.mech.position.x)
+
+
+## Level 3's Ace in its duel, entered and ready.
+func _summon_vesper() -> AceFighter:
+	_reach_level_skirmish(3)
+	var ace_data: MidEventDefinition.Ace = _h.run.levels[2].mid_event.ace
+	_h.bus.mid_event.announce_ace_summoned(ace_data.display_name, ace_data.health, DUEL_TIME)
+	return _h.director.duel().ace()
+
+
+## A telegraph arms the dodger and counts an attack.
+static func _arm(state: Array[int]) -> void:
+	state[1] = 1
+	state[2] += 1
+
+
+## The dodger's state: [circle direction, armed, attacks seen]. The first
+## shot of an attack (or its dive) after a telegraph reverses the circle.
+static func _reverse_on_fire(state: Array[int]) -> void:
+	if state[1] == 1:
+		state[0] = -state[0]
+		state[1] = 0
 
 
 ## Starts the Run and skips to Level `number`'s Skirmish.

@@ -41,7 +41,7 @@ The one set-piece each Level stages when its Boss Gauge first crosses half, anno
 _Avoid_: mini-boss, random event, wave (a wave is a group of enemies spawned together)
 
 **Hazard**:
-A mid-Level event's telegraphed strip (a lightning bolt or a debris lane) that hits the player and enemies alike. It flashes for at least the minimum telegraph time before it strikes.
+A mid-Level event's telegraphed strip (a lightning bolt or a debris lane) that hits the player and enemies alike. It flashes for at least the minimum telegraph time before it strikes. An enemy it destroys pays its base points, with no combo and no Boss Gauge.
 _Avoid_: trap, environmental damage
 
 **Ace**:

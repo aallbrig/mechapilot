@@ -87,6 +87,9 @@ const MID_EVENT_GAUGE_SHARE: float = 0.5
 ## Seconds between the event's banner and its first wave or hazard warning, so
 ## the banner is read before anything arrives.
 const MID_EVENT_LEAD: float = 1.5
+## Seconds a waiting Boss Warning holds after a mid-Level event ends, so its
+## result banner is read before the warning takes the screen.
+const MID_EVENT_RESULT_BEAT: float = 1.5
 
 ## Seconds the Boss Warning lasts before the boss enters.
 const BOSS_WARNING_DURATION: float = 3.0

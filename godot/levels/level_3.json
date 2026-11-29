@@ -117,7 +117,7 @@
     "objective": "Shoot down the Ace Vesper before it breaks off.",
     "description": "Vesper, the Sunset Ace: it circles, its guns flash, then it fires a burst. Down it before it breaks off.",
     "duration": 30,
-    "bonus": 10000,
+    "bonus": 9000,
     "quiet": true,
     "ace": {
       "name": "Vesper",

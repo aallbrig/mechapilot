@@ -325,6 +325,10 @@ func _on_enemy_destroyed(
 	_range_enemy_id = -1
 	if cause != DestroyCause.Cause.SHOT or not GameState.is_timed(_phase) or _down:
 		_spoil_squadron(enemy_id)
+		# A hazard kill (#146) pays the enemy's base points, with no combo and
+		# no Boss Gauge (it announces no kill_scored), so luring is worth it.
+		if cause == DestroyCause.Cause.HAZARD and GameState.is_timed(_phase) and not _down:
+			_add_points(RunRules.kill_points(kind))
 		return
 	_run_kills += 1
 	_level_kills += 1

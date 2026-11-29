@@ -119,7 +119,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
-| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner, music crossfade, tutorial |
+| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner (the HUD drops an event result banner), music crossfade, tutorial |
 | `boss_summoned` | `boss_id: StringName, boss_name: String, max_health, phases: int` | `LevelProgression` | boss spawner, health bar; `IntelCodex` |
 | `boss_hit` | `damage: int, position: Vector3` | boss (*reported*) | `BossHealth`; `RunLedger` (accuracy) |
 | `boss_damaged` | `health, max_health: int` | `BossHealth` | boss health bar |
@@ -134,7 +134,7 @@ The mid-Level event (#146). The wing's members are ordinary enemies once placed,
 |---|---|---|---|
 | `mid_event_started` | `kind: MidEvent.Kind, event_name, objective: String, duration: float` | `MidLevelEvent` | HUD banner and event row, the sting; `LevelProgression` (the boss waits), `SpawnDirector` (holds for a quiet event), `IntelCodex` |
 | `mid_event_clock_changed` | `seconds_left: int, duration: float` (once per second) | `MidLevelEvent` | HUD event row |
-| `mid_event_ended` | `kind: MidEvent.Kind, succeeded: bool, bonus: int` | `MidLevelEvent` | HUD result banner, the clear or fail sound; `RunLedger` (scores the bonus), `LevelProgression` (a waiting Boss Warning starts), `SpawnDirector`; the Ace leaves, hazards clear |
+| `mid_event_ended` | `kind: MidEvent.Kind, succeeded: bool, bonus: int` | `MidLevelEvent` | HUD result banner, the clear or fail sound; `RunLedger` (scores the bonus), `LevelProgression` (a waiting Boss Warning starts after `MID_EVENT_RESULT_BEAT`), `SpawnDirector`; the Ace leaves, hazards clear |
 | `wing_member_ordered` | `order: SpawnOrder` | `MidLevelEvent` | enemy field (places it, reports `enemy_spawned`, then `wing_member_spawned`) |
 | `wing_member_spawned` | `enemy_id: int` | enemy field (*reported*) | `MidLevelEvent` |
 | `hazard_warned` | `order: HazardOrder` | `MidLevelEvent` | hazard field (fixes and flashes the strip), the warning whine |
