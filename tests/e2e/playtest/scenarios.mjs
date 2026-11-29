@@ -91,6 +91,13 @@ const consoleCommand = (id) => [
   TOGGLE_CONSOLE,
 ];
 
+// The end-of-Run screens (Game Over, Victory, Level Clear, the Scoreboard)
+// ignore any press in their first 0.4 s, and again whenever the initials, the
+// buttons or Continue appear (#149). Each press there waits past that guard.
+const END_SCREEN_GUARD_MS = 600;
+const guardedPresses = (key, times) =>
+  Array.from({ length: times }, () => [{ wait: END_SCREEN_GUARD_MS }, { press: key }]).flat();
+
 const boot = (startTap = "centre") => [
   { marker: BOOT_MARKER, timeoutMs: BOOT_TIMEOUT_MS },
   { wait: 1_000 },
@@ -167,7 +174,7 @@ function everyLevel() {
     const last = level === LEVEL_COUNT;
     steps.push(...consoleCommand("skip"), { wait: 1_500 }, { capture: last ? "victory" : `level-${level}-clear` });
     // Level Clear: the first confirm ends the count, the second continues.
-    if (!last) steps.push({ press: "Enter", times: 2 });
+    if (!last) steps.push(...guardedPresses("Enter", 2));
   }
   return steps;
 }
@@ -181,10 +188,10 @@ function gameOver() {
   }
   steps.push(
     // Initials: confirm the default letters, then the Scoreboard.
-    { press: "Enter", times: 4 },
+    ...guardedPresses("Enter", 4),
     { wait: 1_500 },
     { capture: "after-initials" },
-    { press: "Enter" },
+    ...guardedPresses("Enter", 1),
     { wait: 1_500 },
     { capture: "scoreboard" },
   );
