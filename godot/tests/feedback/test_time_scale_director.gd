@@ -119,6 +119,25 @@ func test_leaving_play_restores_the_time_scale_at_once() -> void:
 	var _title: GdUnitAssert = assert_float(_time.time_scale()).is_equal(1.0)
 
 
+func test_engine_factor_scales_the_engine_and_keeps_the_juice() -> void:
+	# A test that runs the engine faster than real time (GdUnit's time factor)
+	# keeps its speed-up through every effect: the engine runs at the factor
+	# times the juice's scale.
+	_time.engine_factor = 8.0
+	var at_rest: float = _time.engine_scale()
+	_kill()
+	var frozen: float = _time.engine_scale()
+	var juice_frozen: float = _time.time_scale()
+	_advance(TimeScaleDirector.HITSTOP_SECONDS * 2.0)
+	var resumed: float = _time.engine_scale()
+	var _fast: GdUnitAssert = assert_float(at_rest).is_equal(8.0)
+	var _frozen: GdUnitAssert = assert_float(frozen).is_equal_approx(
+		8.0 * TimeScaleDirector.HITSTOP_SCALE, 1e-6
+	)
+	var _juice: GdUnitAssert = assert_float(juice_frozen).is_equal(TimeScaleDirector.HITSTOP_SCALE)
+	var _resumed: GdUnitAssert = assert_float(resumed).is_equal(8.0)
+
+
 func test_hitstop_outlasts_the_frame_it_starts_in() -> void:
 	_time.drive_engine()
 	var killer: LiveKiller = LiveKiller.new()

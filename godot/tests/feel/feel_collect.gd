@@ -17,6 +17,12 @@ extends Node
 ## `repeat_seed` twice, from two fresh games, so the shell suite can check that
 ## a seed replays exactly (test_feel_run_is_deterministic). It writes
 ## user://feel_repeat_report.json and user://feel_repeat_done.txt.
+##
+## With `keep_alive` (feel_alive.tscn, `scripts/game-feel alive`, #142) it
+## plays every Level as a collection does, but the mech never loses Armor
+## (FeelRun.keep_alive): the Autopilot never dodges, so this measures each
+## Level's Skirmish and boss past its survival. Hits are still counted. It
+## writes user://feel_alive_report.json and user://feel_alive_done.txt.
 
 ## The seeds every Level is played with. Keep them when comparing two reports.
 const SEEDS: Array[int] = [8484, 1401, 2718, 3141, 5772]
@@ -29,6 +35,8 @@ const SETTLE_S: float = 0.05
 @export var repeat_level: int = 0
 ## The seed of both repeat Runs.
 @export var repeat_seed: int = 0
+## Play every Level with a mech that never loses Armor.
+@export var keep_alive: bool = false
 
 
 func _ready() -> void:
@@ -58,6 +66,9 @@ func _collect() -> void:
 	elif repeat_level > 0:
 		_write(FileAccess.open("user://feel_repeat_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_repeat_done.txt", FileAccess.WRITE), summary)
+	elif keep_alive:
+		_write(FileAccess.open("user://feel_alive_report.json", FileAccess.WRITE), text)
+		_write(FileAccess.open("user://feel_alive_done.txt", FileAccess.WRITE), summary)
 	else:
 		_write(FileAccess.open("user://feel_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_done.txt", FileAccess.WRITE), summary)
@@ -72,7 +83,7 @@ func _write(file: FileAccess, text: String) -> void:
 
 
 func _play(level: int, seed_value: int) -> FeelMetrics:
-	var run: FeelRun = FeelRun.new(level, seed_value)
+	var run: FeelRun = FeelRun.new(level, seed_value, FeelRun.LIMIT_S, keep_alive)
 	var view: SubViewportContainer = run.build()
 	add_child(view)
 	var metrics: FeelMetrics = await run.play()

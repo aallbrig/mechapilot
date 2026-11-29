@@ -450,6 +450,11 @@ tasks:
     cmds:
       - scripts/game-feel collect
 
+  game:feel:alive:
+    desc: "As game:feel, but the mech never loses Armor (the Autopilot never dodges) into build/feel/alive-report.json (local only: refuses CI)"
+    cmds:
+      - scripts/game-feel alive
+
   website:eval:
     desc: "Measure one page and score it (usage: task website:eval -- <site-dir | url>); remote URLs are for humans and the website-evaluation skill, never CI"
     cmds:

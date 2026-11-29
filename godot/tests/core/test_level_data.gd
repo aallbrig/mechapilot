@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 const NAMES: Array[String] = [
 	"Dawn Patrol", "Storm Front", "Sunset Strike", "Night Raid", "Stratosphere", "Edge of Orbit"
 ]
-const THRESHOLDS: Array[int] = [4000, 6000, 8000, 10000, 12000, 15000]
+const THRESHOLDS: Array[int] = [48000, 46000, 28000, 26000, 45000, 47000]
 const BOSSES: Array[StringName] = [
 	&"albatross", &"thunderhead", &"hornet", &"leviathan", &"crimson_lancer", &"ascendant"
 ]
@@ -60,8 +60,11 @@ func test_level_1_loads_parity_values() -> void:
 	)
 	var _death: GdUnitAssert = assert_float(level.game_over_delay).is_equal(2.0)
 	var _intro: GdUnitAssert = assert_float(level.intro_duration).is_equal(2.5)
-	var _threshold: GdUnitAssert = assert_int(level.boss.threshold).is_equal(4000)
-	var _fighters: GdUnitAssert = assert_array(_roster_ids(level.roster)).is_equal(["fighter"])
+	var _threshold: GdUnitAssert = assert_int(level.boss.threshold).is_equal(48000)
+	# Fighters, and the Heavy's slow aimed shot to teach a threat (#142).
+	var _roster: GdUnitAssert = assert_array(_roster_ids(level.roster)).is_equal(
+		["fighter", "heavy"]
+	)
 
 
 func test_all_six_levels_load_in_order() -> void:
@@ -93,7 +96,7 @@ func test_levels_match_spec_rosters_thresholds_and_bosses() -> void:
 		everything.append(String(id))
 	everything.sort()
 	var expected: Array = [
-		["fighter"],
+		["fighter", "heavy"],
 		["fighter", "heavy"],
 		["fighter", "interceptor"],
 		["drone", "interceptor"],
@@ -137,7 +140,10 @@ func test_levels_ramp_difficulty_across_levels() -> void:
 			falls.append("bullet speed %d" % b.number)
 		if b.spawn.delay_max >= a.spawn.delay_max or b.spawn.buffer_start >= a.spawn.buffer_start:
 			falls.append("spawn delay %d" % b.number)
-		if b.boss.health <= a.boss.health or b.boss.threshold <= a.boss.threshold:
+		# The Boss Gauge threshold does not ramp: each Level's is tuned to its kill
+		# rate for a 60 to 120 s Skirmish (#142), and the feel tests judge that
+		# (test_every_level_opening_feel_within_bands).
+		if b.boss.health <= a.boss.health:
 			falls.append("boss %d" % b.number)
 	var _ramps: GdUnitAssert = assert_array(falls).is_empty()
 

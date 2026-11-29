@@ -13,7 +13,10 @@ extends Node
 ## Rendering at a fixed FPS (Movie Maker, fixed_frames) it counts frames instead,
 ## so a hit-stop spans HITSTOP_SECONDS of the output, not of render time.
 ## It writes Engine.time_scale only once drive_engine() is called (main.gd), so
-## tests read time_scale() instead of the engine's.
+## tests read time_scale() instead of the engine's. A test that runs the whole
+## game faster than real time (GdUnit's scene-runner time factor) sets
+## engine_factor (Main.time_factor): the engine then runs at engine_factor
+## times the juice's scale, so the speed-up survives every effect (#142).
 
 ## The hit-stop of one kill: its length (s, real time) and the time scale.
 const HITSTOP_SECONDS: float = 0.04
@@ -37,6 +40,9 @@ const PERFECT_EVADE_SLOWMO_SCALE: float = 0.3
 ## Count frames instead of the wall clock: true while rendering at a fixed FPS
 ## (main.gd sets it for Movie Maker; see frame()).
 var fixed_frames: bool = false
+## Engine.time_scale is this times the juice's scale while driving the engine:
+## 1.0 for players; a test's time factor when it speeds the game up.
+var engine_factor: float = 1.0
 
 var _clock: RealClock = RealClock.new()
 var _hitstop_left: float = 0.0
@@ -109,6 +115,12 @@ func time_scale() -> float:
 	return _scale
 
 
+## What it writes to Engine.time_scale while driving the engine: the time
+## scale times engine_factor.
+func engine_scale() -> float:
+	return _scale * engine_factor
+
+
 ## Move the effects on by `real_delta` seconds of real time.
 func advance(real_delta: float) -> void:
 	_hitstop_left = maxf(0.0, _hitstop_left - real_delta)
@@ -146,7 +158,7 @@ func _apply() -> void:
 	else:
 		_scale = 1.0
 	if _drives_engine:
-		Engine.time_scale = _scale
+		Engine.time_scale = engine_scale()
 
 
 func _on_enemy_destroyed(

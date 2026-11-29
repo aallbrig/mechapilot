@@ -8,6 +8,10 @@
 #             measures it. Local only: it refuses CI (a full collection takes
 #             minutes and is not part of the merge gate; CI runs the recorder's
 #             unit tests instead).
+#   alive     as collect (local only, refuses CI), but the mech never loses
+#             Armor (godot/tests/feel/feel_alive.tscn, #142): the Autopilot
+#             never dodges, so this measures every Level's Skirmish and boss
+#             past its survival. Hits still land and are counted.
 #   fixture   builds a report from the committed rows in
 #             godot/tests/feel/fixture_runs.json instead of playing (seconds),
 #             so the shell suite can check the report end to end.
@@ -21,8 +25,9 @@
 # --fixed-fps 60: every frame is one 60 Hz physics step and the game runs as
 # fast as the machine allows, so a Run's game time does not depend on the host.
 #
-# Usage: scripts/game-feel [collect|fixture|repeat] [report-file] [project-dir]
+# Usage: scripts/game-feel [collect|alive|fixture|repeat] [report-file] [project-dir]
 #   report-file defaults to build/feel/report.json (collect),
+#   build/feel/alive-report.json (alive),
 #   build/feel/fixture-report.json (fixture) or build/feel/repeat-report.json
 #   (repeat).
 set -eu
@@ -33,7 +38,7 @@ repo="$(cd "${here}/.." && pwd -P)"
 
 mode="${1:-collect}"
 case "${mode}" in
-  collect)
+  collect | alive)
     if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
       printf 'game-feel: refusing to run under CI: task game:feel is local only (CI runs the recorder tests)\n' >&2
       exit 1
@@ -41,6 +46,11 @@ case "${mode}" in
     scene="res://tests/feel/feel_collect.tscn"
     prefix="feel"
     default_out="build/feel/report.json"
+    if [ "${mode}" = alive ]; then
+      scene="res://tests/feel/feel_alive.tscn"
+      prefix="feel_alive"
+      default_out="build/feel/alive-report.json"
+    fi
     timeout_secs="${GAME_FEEL_TIMEOUT:-5400}"
     ;;
   fixture)
@@ -56,7 +66,7 @@ case "${mode}" in
     timeout_secs="${GAME_FEEL_TIMEOUT:-600}"
     ;;
   *)
-    printf 'usage: game-feel [collect|fixture|repeat] [report-file] [project-dir]\n' >&2
+    printf 'usage: game-feel [collect|alive|fixture|repeat] [report-file] [project-dir]\n' >&2
     exit 64
     ;;
 esac

@@ -63,25 +63,25 @@
     "spawn_distance": 25,
     "spawn_distance_jitter": 4,
     "pool": 50,
-    "limit_start": 2.5,
-    "limit_per_kill": 0.36,
+    "limit_start": 7.0,
+    "limit_per_kill": 0.05,
     "limit_max": 12,
     "delay_min": 0.1,
     "delay_max": 0.7,
-    "buffer_start": 1.0,
+    "buffer_start": 0.5,
     "buffer_per_kill": 0.08,
     "buffer_min": 0.0,
     "aggression_start": 0.25,
     "aggression_per_kill": 0.022,
     "aggression_max": 0.75,
-    "wave_interval": 13,
+    "wave_interval": 8,
     "wave_size_start": 4,
-    "wave_size_growth": 2,
+    "wave_size_growth": 1,
     "wave_spread": 0.5
   },
   "squadrons": {
-    "first_delay": 5,
-    "interval": 15,
+    "first_delay": 0,
+    "interval": 9,
     "patterns": [
       {
         "kind": "fighter",
@@ -116,7 +116,7 @@
     "id": "thunderhead",
     "name": "Thunderhead",
     "description": "A heavy bomber that drops gravity-bomb carpets behind a tail gun.",
-    "threshold": 6000,
+    "threshold": 46000,
     "health": 240,
     "phases": [
       {

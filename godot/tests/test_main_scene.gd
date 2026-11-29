@@ -6,8 +6,6 @@ extends GdUnitTestSuite
 ## (Input.parse_input_event, as the engine feeds it) for touch and mouse. Every
 ## store is in memory.
 
-## Fighter kills reported, at most, while filling the Boss Gauge.
-const KILL_LIMIT: int = 200
 ## Game seconds the game may take to reach a Game State before the test gives up.
 ## Every random decision in the game follows this seed.
 const SEED: int = 8484
@@ -225,8 +223,13 @@ func test_main_drops_repair_kits_in_the_sky() -> void:
 	Events.flow.announce_start_requested()
 	Events.flow.announce_play_requested()
 	await _reach(clock, GameState.Phase.SKIRMISH)
+	# Fighter kills reported, at most: Level 1's threshold in base points (the
+	# gauge ignores the combo, #142), and one more.
+	var threshold: int = LevelLibrary.all_levels()[0].boss.threshold
+	var fighter: int = RunRules.kill_points(EnemyKind.Kind.FIGHTER)
+	var kill_limit: int = ceili(float(threshold) / fighter) + 1
 	var kills: int = 0
-	while _phase == GameState.Phase.SKIRMISH and kills < KILL_LIMIT:
+	while _phase == GameState.Phase.SKIRMISH and kills < kill_limit:
 		kills += 1
 		Events.enemy.announce_enemy_destroyed(
 			kills, EnemyKind.Kind.FIGHTER, Vector3.ZERO, DestroyCause.Cause.SHOT

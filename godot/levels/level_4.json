@@ -63,25 +63,25 @@
     "spawn_distance": 25,
     "spawn_distance_jitter": 4,
     "pool": 50,
-    "limit_start": 3.5,
-    "limit_per_kill": 0.4,
+    "limit_start": 6.5,
+    "limit_per_kill": 0.05,
     "limit_max": 14,
     "delay_min": 0.1,
     "delay_max": 0.6,
-    "buffer_start": 0.8,
+    "buffer_start": 0.4,
     "buffer_per_kill": 0.08,
     "buffer_min": 0.0,
     "aggression_start": 0.35,
     "aggression_per_kill": 0.025,
     "aggression_max": 0.85,
-    "wave_interval": 11,
+    "wave_interval": 10,
     "wave_size_start": 5,
-    "wave_size_growth": 3,
+    "wave_size_growth": 1,
     "wave_spread": 0.5
   },
   "squadrons": {
-    "first_delay": 5,
-    "interval": 13,
+    "first_delay": 0,
+    "interval": 12,
     "patterns": [
       {
         "kind": "interceptor",
@@ -116,7 +116,7 @@
     "id": "leviathan",
     "name": "Leviathan",
     "description": "A carrier that launches drone waves; its core opens once the bays fall.",
-    "threshold": 10000,
+    "threshold": 26000,
     "health": 420,
     "phases": [
       {

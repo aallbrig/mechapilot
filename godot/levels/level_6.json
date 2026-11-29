@@ -83,12 +83,12 @@
     "spawn_distance": 25,
     "spawn_distance_jitter": 4,
     "pool": 50,
-    "limit_start": 4.5,
-    "limit_per_kill": 0.45,
+    "limit_start": 7.5,
+    "limit_per_kill": 0.05,
     "limit_max": 16,
     "delay_min": 0.1,
     "delay_max": 0.5,
-    "buffer_start": 0.6,
+    "buffer_start": 0.3,
     "buffer_per_kill": 0.08,
     "buffer_min": 0.0,
     "aggression_start": 0.45,
@@ -96,12 +96,12 @@
     "aggression_max": 0.95,
     "wave_interval": 9,
     "wave_size_start": 6,
-    "wave_size_growth": 3,
+    "wave_size_growth": 1,
     "wave_spread": 0.5
   },
   "squadrons": {
-    "first_delay": 4,
-    "interval": 11,
+    "first_delay": 0,
+    "interval": 10,
     "patterns": [
       {
         "kind": "fighter",
@@ -152,7 +152,7 @@
     "id": "ascendant",
     "name": "Ascendant",
     "description": "A mothership: shield nodes, then bullet curtains, then its bare core.",
-    "threshold": 15000,
+    "threshold": 47000,
     "health": 720,
     "phases": [
       {
