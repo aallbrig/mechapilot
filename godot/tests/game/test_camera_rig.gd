@@ -148,3 +148,46 @@ func test_camera_does_not_overshoot_a_braking_mech() -> void:
 	var _reverse_bound: GdUnitAssert = assert_float(reverse_peak).is_less_equal(cruise_lead + 0.05)
 	var _reverse_shrinks: GdUnitAssert = assert_int(_growth_steps(reverse)).is_equal(0)
 	var _settles: GdUnitAssert = assert_float(absf(stop_dead[-1])).is_less(0.5)
+
+
+## The camera's shake offsets over `frames` ticks after a big hit's trauma, each
+## as a share of the visible view height, for a rig at `aspect`.
+func _shake_shares(aspect: float, frames: int) -> Array[Vector2]:
+	var rig: CameraRig = CameraRig.new()
+	add_child(rig)
+	rig.set_view_aspect(aspect)
+	rig.snap_to(Vector3.ZERO)
+	rig.add_trauma(0.9, true)
+	var distance: float = CameraRig.distance_for_aspect(aspect)
+	var view_height: float = CameraRig.visible_half_extents(distance, aspect, CameraRig.FOV).y * 2.0
+	var shares: Array[Vector2] = []
+	for _i: int in frames:
+		rig.advance(TICK, Vector3.ZERO, Vector3.ZERO)
+		var offset: Vector3 = rig.camera().position
+		shares.append(Vector2(offset.x, offset.y) / view_height)
+	rig.free()
+	return shares
+
+
+## #174: shake is sized as a share of the visible view height, not in world
+## units, so a camera that sits further back (portrait) or closer (#162) shakes
+## the same amount on screen. Compared frame by frame at the 1280x720 landscape
+## distance and the 390x844 phone portrait distance.
+func test_shake_scales_with_view_height() -> void:
+	var landscape_aspect: float = 1280.0 / 720.0
+	var phone_aspect: float = 390.0 / 844.0
+	var landscape: Array[Vector2] = _shake_shares(landscape_aspect, 30)
+	var phone: Array[Vector2] = _shake_shares(phone_aspect, 30)
+	var different: Array[String] = []
+	var peak: float = 0.0
+	for i: int in landscape.size():
+		peak = maxf(peak, landscape[i].length())
+		if not landscape[i].is_equal_approx(phone[i]):
+			different.append("frame %d: %s vs %s" % [i, landscape[i], phone[i]])
+	var _distances_differ: GdUnitAssert = (
+		assert_float(CameraRig.distance_for_aspect(phone_aspect))
+		. is_greater(CameraRig.distance_for_aspect(landscape_aspect) * 1.2)
+	)
+	var _same_share: GdUnitAssert = assert_array(different).is_empty()
+	var _shakes: GdUnitAssert = assert_float(peak).is_greater(0.0)
+	var _bounded: GdUnitAssert = assert_float(peak).is_less_equal(CameraRig.SHAKE_VIEW_SHARE)

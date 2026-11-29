@@ -1,13 +1,18 @@
 class_name BossWarning
 extends UiScreen
 ## The Boss Warning (#73): a flashing "WARNING" banner with the boss's name
-## and a red edge vignette, over the HUD, for the warning's duration.
+## and a red edge vignette, over the HUD, for the warning's duration. The banner
+## sits in the upper third (#174), clear of the middle of the screen where the
+## camera holds the mech.
 
 const FLASH_PERIOD: float = 0.5
 const FLASH_LOW_ALPHA: float = 0.25
 const VIGNETTE_COLOR: Color = Color(1.0, 0.05, 0.1, 0.55)
 const VIGNETTE_INNER: float = 0.55
+## The banner is centred in this top share of the screen.
+const BANNER_BAND: float = 1.0 / 3.0
 
+var _content: VBoxContainer
 var _banner: Label
 var _boss_name: Label
 var _vignette: TextureRect
@@ -23,17 +28,28 @@ func _ready() -> void:
 	_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vignette.texture = _edge_texture()
 	add_child(_vignette)
-	var content: VBoxContainer = UiBuild.column(8)
-	UiBuild.centered(self).add_child(content)
+	# The banner spans the screen's width (so the name wraps only on a narrow
+	# screen) and is centred in the top BANNER_BAND of its height.
+	var band: MarginContainer = UiBuild.full_margin()
+	band.anchor_bottom = BANNER_BAND
+	add_child(band)
+	_content = UiBuild.column(8)
+	band.add_child(_content)
 	_banner = UiBuild.label("WARNING", &"BannerLabel")
-	_boss_name = UiBuild.paragraph("", &"HeaderLabel")
-	content.add_child(_banner)
-	content.add_child(_boss_name)
+	_boss_name = UiBuild.label("", &"HeaderLabel")
+	_boss_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(_banner)
+	_content.add_child(_boss_name)
 
 
 ## The banner's lines: "WARNING" and the boss's name.
 func lines() -> PackedStringArray:
 	return PackedStringArray([_banner.text, _boss_name.text])
+
+
+## The banner's lines, in canvas coordinates.
+func banner_rect() -> Rect2:
+	return _content.get_global_rect()
 
 
 ## How long the last warning lasts, in seconds.

@@ -3,7 +3,9 @@ extends RefCounted
 ## How each of the six bosses (#73, #74) flies and where its guns sit, by boss
 ## id. Health, phases, attacks and escorts are the Level data's
 ## (BossDefinition); this is the per-boss motion and body tuning, at
-## Pace.GAME_SPEED.
+## Pace.GAME_SPEED. Every station keeps the hull's top (station, weave and half
+## its height) within about 10.5 units above the player, below the top HUD row
+## at the landscape camera distance (#174, boss_under_hud_share).
 ##
 ##   Albatross       a slow gunship holding station ahead and above, two turrets.
 ##   Thunderhead     a heavy bomber cruising high above, a tail gun behind.
@@ -70,7 +72,7 @@ static func _build() -> void:
 	albatross.weave_rate = 0.6
 	albatross.size = Vector3(7.0, 2.0, 2.0)
 
-	var thunderhead: BossProfile = _profile(&"thunderhead", Vector3(6.0, 11.0, 0.0), 0.7)
+	var thunderhead: BossProfile = _profile(&"thunderhead", Vector3(6.0, 8.5, 0.0), 0.7)
 	thunderhead.weave = Vector2(4.0, 1.0)
 	thunderhead.weave_rate = 0.4
 	thunderhead.size = Vector3(9.0, 2.2, 3.0)
@@ -80,7 +82,7 @@ static func _build() -> void:
 	hornet.weave_rate = 1.3
 	hornet.size = Vector3(5.0, 1.6, 1.6)
 
-	var leviathan: BossProfile = _profile(&"leviathan", Vector3(4.0, 13.0, 0.0), 0.5)
+	var leviathan: BossProfile = _profile(&"leviathan", Vector3(4.0, 8.0, 0.0), 0.5)
 	leviathan.weave = Vector2(5.0, 0.8)
 	leviathan.weave_rate = 0.3
 	leviathan.size = Vector3(13.0, 3.2, 4.0)
@@ -92,7 +94,7 @@ static func _build() -> void:
 	lancer.weave_rate = 1.5
 	lancer.size = Vector3(2.4, 3.2, 1.6)
 
-	var ascendant: BossProfile = _profile(&"ascendant", Vector3(0.0, 12.0, 0.0), 0.6)
+	var ascendant: BossProfile = _profile(&"ascendant", Vector3(0.0, 8.0, 0.0), 0.6)
 	ascendant.weave = Vector2(6.0, 1.0)
 	ascendant.weave_rate = 0.35
 	ascendant.size = Vector3(15.0, 3.5, 6.0)

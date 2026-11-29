@@ -4,9 +4,12 @@ extends GdUnitTestSuite
 ## aspect, the camera still lags and recentres, and a snap starts centred and still.
 
 const TICK: float = 1.0 / 60.0
-## The safe-frame flights: knockback shoves every SHOVE_EVERY s, and seeded
+## The safe-frame flights: knockback shoves every SHOVE_EVERY s, an OVERSPEED
+## push along the travel every fire interval (the old per-shot recoil, #174, kept
+## as a stress so the clamp still sees the mech past its top speed), and seeded
 ## random flights of RANDOM_LEGS legs, each a coast with COAST_CHANCE.
 const SHOVE_EVERY: float = 1.5
+const OVERSPEED: float = 1.6 * Pace.GAME_SPEED
 const RANDOM_FLIGHTS: int = 12
 const RANDOM_LEGS: int = 24
 const COAST_CHANCE: float = 0.15
@@ -43,8 +46,8 @@ func _max_axes(a: Vector2, b: Vector2) -> Vector2:
 ## Fly the mech through `legs` ([stick, seconds] pairs) in frames of
 ## `ticks_per_frame` physics ticks, as Godot runs a slow frame. The camera
 ## advances once per frame, capped at CameraRig.MAX_STEP like the rig's _process.
-## Knockback shoves (every SHOVE_EVERY s, alternating) and continuous fire
-## straight behind the mech (recoil along its travel) push it past its top speed.
+## Knockback shoves (every SHOVE_EVERY s, alternating) and an OVERSPEED push
+## along its travel every fire interval drive it past its top speed.
 ## Returns the furthest the mech strays from screen centre per axis (NDC).
 func _fly(aspect: float, ticks_per_frame: int, legs: Array[Array]) -> Vector2:
 	var rig: CameraRig = CameraRig.new()
@@ -68,7 +71,7 @@ func _fly(aspect: float, ticks_per_frame: int, legs: Array[Array]) -> Vector2:
 				since_shove += TICK
 				if since_shot >= _tuning.fire_interval and v.length() > 0.0:
 					since_shot = 0.0
-					v += v.normalized() * _tuning.recoil
+					v += v.normalized() * OVERSPEED
 				if since_shove >= SHOVE_EVERY:
 					since_shove = 0.0
 					shove_sign = -shove_sign
@@ -248,15 +251,14 @@ func test_snap_centres_mech_without_jump() -> void:
 	var aspect: float = 16.0 / 9.0
 	rig.set_view_aspect(aspect)
 	rig.snap_to(Vector3.ZERO)
-	# Fly hard, take a death's worth of juice (shake, kick, FOV punch) ...
+	# Fly hard, take a death's worth of juice (shake, roll, FOV punch) ...
 	var p: Vector3 = Vector3.ZERO
 	var v: Vector3 = Vector3.ZERO
 	for _i: int in 120:
 		v = FlightModel.step_velocity(v, Vector2.RIGHT, TICK, _tuning)
 		p += v * TICK
 		rig.advance(TICK, p, v)
-	rig.add_trauma(1.0)
-	rig.kick(Vector3(0.25, -0.25, 0.0))
+	rig.add_trauma(1.0, true)
 	rig.punch_fov(14.0)
 	rig.advance(TICK, p, v)
 	# ... then respawn somewhere else, at rest.

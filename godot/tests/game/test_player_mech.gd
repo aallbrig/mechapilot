@@ -93,17 +93,32 @@ func _first_shot(pool: ShotPool) -> PlayerShot:
 	return pool.live_shots()[0]
 
 
-func test_firing_recoils_the_mech_against_the_aim() -> void:
-	var mech: PlayerMech = _mech()
-	mech.velocity = Vector3.ZERO
-	mech.tick(TICK, _intent(Vector2.ZERO, Vector2.RIGHT, true))
-	var vx: float = mech.velocity.x
-	mech.free()
-	var _recoil: GdUnitAssert = assert_float(vx).is_equal_approx(-mech_recoil(), 1e-4)
-
-
-func mech_recoil() -> float:
-	return MechTuning.new().recoil
+## Recoil is visual only (#174): one second of held fire while coasting moves
+## the mech exactly as one second of coasting without fire, at every aim.
+func test_firing_does_not_push_the_mech() -> void:
+	var pushed: Array[String] = []
+	for aim: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2(-1.0, 1.0).normalized()]:
+		var firing: PlayerMech = _mech()
+		var coasting: PlayerMech = _mech()
+		_fired.clear()
+		var _counted: int = firing.fired.connect(_on_fired)
+		for mech: PlayerMech in [firing, coasting]:
+			mech.velocity = Vector3(3.0, 1.0, 0.0)
+		for _i: int in 60:
+			firing.tick(TICK, _intent(Vector2.ZERO, aim, true))
+			coasting.tick(TICK, _intent(Vector2.ZERO, aim, false))
+		if firing.position != coasting.position or firing.velocity != coasting.velocity:
+			pushed.append(
+				(
+					"aim %s: fired %s %s, coasted %s %s"
+					% [aim, firing.position, firing.velocity, coasting.position, coasting.velocity]
+				)
+			)
+		if _fired.size() < 10:
+			pushed.append("aim %s: only %d shots" % [aim, _fired.size()])
+		firing.free()
+		coasting.free()
+	var _still: GdUnitAssert = assert_array(pushed).is_empty()
 
 
 func test_aim_is_independent_of_movement() -> void:

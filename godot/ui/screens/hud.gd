@@ -2,7 +2,9 @@ class_name Hud
 extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
 ## combo with its draining timer bar under the score (#144), the Boss Gauge
-## and, in the Boss Fight, the boss's health bar, plus the first-flight
+## and, in the Boss Fight, the boss's health bar in the gauge's bottom-centre
+## slot (#174: the top row stays one row, so a boss holding station above the
+## mech is never under the HUD), plus the first-flight
 ## tutorial prompts (run.tutorial_prompt_*) with glyphs. The pause keys (Esc,
 ## P, Start) are routed by UiRoot. The one on-screen pause button is the touch
 ## controls' (game/input/touch_controls.gd, #25 and #84). Everything lets the
@@ -18,6 +20,9 @@ const PAUSE_CLEARANCE: Vector2 = Vector2(72.0, 72.0)
 ## row stays narrower than the gap between the touch controls' bottom-corner
 ## thumb zones (TouchControls.THUMB_ZONE, 189 px each) on a 640 px wide phone.
 const GAUGE_BAR_SIZE: Vector2 = Vector2(200.0, 12.0)
+## The boss's bar (#174), in the gauge's slot: wider and taller than the gauge,
+## still narrower than the gap between the thumb zones on a 640 px wide phone.
+const BOSS_BAR_SIZE: Vector2 = Vector2(240.0, 16.0)
 const BAR_TWEEN_TIME: float = 0.25
 const HIT_SHAKE: float = 10.0
 const HIT_SHAKE_TIME: float = 0.3
@@ -67,10 +72,6 @@ func _ready() -> void:
 	clearance.custom_minimum_size = PAUSE_CLEARANCE
 	clearance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row.add_child(clearance)
-	_boss_row = _bar_row("BOSS", &"BossBar")
-	_boss_name = _boss_row.get_child(0) as Label
-	_boss_bar = _boss_row.get_child(1) as ProgressBar
-	layout.add_child(_boss_row)
 	_one_up = UiBuild.label("1UP!", &"TitleLabel")
 	_one_up.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_one_up.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -91,6 +92,12 @@ func _ready() -> void:
 	(_gauge_row.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gauge_bar = _gauge_row.get_child(1) as ProgressBar
 	bottom_box.add_child(_gauge_row)
+	# The boss's name and bar take the gauge's slot in the Boss Fight (#174).
+	_boss_row = _bar_row("BOSS", &"BossBar", BOSS_BAR_SIZE)
+	_boss_name = _boss_row.get_child(0) as Label
+	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_bar = _boss_row.get_child(1) as ProgressBar
+	bottom_box.add_child(_boss_row)
 	_reset()
 
 
@@ -148,6 +155,11 @@ func gauge_ratio() -> float:
 ## True while the boss's health bar is shown.
 func boss_bar_shown() -> bool:
 	return _boss_row.visible
+
+
+## The boss's name and bar, in canvas coordinates.
+func boss_bar_rect() -> Rect2:
+	return _boss_row.get_global_rect()
 
 
 ## Boss health, 0 to 1.

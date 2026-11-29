@@ -6,7 +6,7 @@ extends Node3D
 ## time scale and the gamepads, and connects `camera` to the camera rig.
 ##
 ##   time        TimeScaleDirector  hit-stop and slow-mo
-##   camera      CameraJuice        shot kicks, shake (grows with the Combo), FOV punches
+##   camera      CameraJuice        shake (fixed per kill, rolls on big moments), FOV punches
 ##   explosions  ExplosionPool      pooled blasts, the boss defeat chain
 ##   popups      ScorePopups        score and Combo pop-ups
 ##   muzzle      MuzzleFlashes      a flash per shot

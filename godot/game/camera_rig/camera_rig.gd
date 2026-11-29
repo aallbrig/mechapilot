@@ -5,8 +5,10 @@ extends Node3D
 ## pull back so at least MIN_HALF_WIDTH units stay visible either side. A safe
 ## frame, SAFE_FRAME_SHARE of the visible half extents worked out from the resting
 ## FOV, distance and aspect, is a hard limit the mech never crosses.
-## It also carries the camera's share of the juice: trauma shake, kicks and FOV
-## punches, which feedback and the stage trigger through its methods.
+## It also carries the camera's share of the juice: trauma shake (with roll for
+## the big moments) and FOV punches, which feedback triggers through its methods.
+## Shake is sized as a share of the visible view height (#174), so a camera that
+## sits closer or further back shakes the same amount on screen.
 
 const FOV: float = 60.0
 const DISTANCE: float = 34.0
@@ -18,14 +20,14 @@ const DEAD_ZONE_SHARE: float = 0.2
 const SAFE_FRAME_SHARE: float = 0.7
 const NEAR: float = 0.3
 const FAR: float = 200.0
-## Shake: trauma decays per second; the offset and roll scale with trauma squared.
+## Shake: trauma decays per second; the offset (a share of the visible view
+## height) and the roll (radians) scale with trauma squared.
 const TRAUMA_DECAY: float = 1.5
-const SHAKE_OFFSET: float = 2.2
+const SHAKE_VIEW_SHARE: float = 0.05
 const SHAKE_ROLL: float = 0.08
 const SHAKE_SPEED: float = 40.0
 const SHAKE_NOISE_FREQUENCY: float = 0.5
-## How fast kicks and FOV punches return to rest (1/s).
-const KICK_RETURN: float = 18.0
+## How fast FOV punches return to rest (1/s).
 const PUNCH_RETURN: float = 8.0
 ## Never run the follow on a frame longer than this (s), e.g. after a stall.
 const MAX_STEP: float = 0.1
@@ -40,7 +42,9 @@ var _noise: FastNoiseLite = FastNoiseLite.new()
 var _aspect: float = 16.0 / 9.0
 var _distance: float = DISTANCE
 var _trauma: float = 0.0
-var _kick: Vector3 = Vector3.ZERO
+## The part of the trauma that also rolls the view (hits, deaths, bosses).
+var _roll_trauma: float = 0.0
+var _jitter: Vector3 = Vector3.ZERO
 var _punch: float = 0.0
 var _clock: float = 0.0
 
@@ -98,12 +102,12 @@ func set_view_aspect(aspect: float) -> void:
 
 
 ## Frame `point` at once, with no follow motion (spawn and respawn). Leftover
-## shake, kicks and FOV punches are dropped too, so the new life starts centred
+## shake, roll and FOV punches are dropped too, so the new life starts centred
 ## and still.
 func snap_to(point: Vector3) -> void:
 	_follow.snap(point)
 	_trauma = 0.0
-	_kick = Vector3.ZERO
+	_roll_trauma = 0.0
 	_punch = 0.0
 	_place()
 
@@ -111,7 +115,7 @@ func snap_to(point: Vector3) -> void:
 func advance(delta: float, target_position: Vector3, target_velocity: Vector3) -> void:
 	_clock += delta
 	_trauma = maxf(0.0, _trauma - TRAUMA_DECAY * delta)
-	_kick = _kick.lerp(Vector3.ZERO, 1.0 - exp(-KICK_RETURN * delta))
+	_roll_trauma = maxf(0.0, _roll_trauma - TRAUMA_DECAY * delta)
 	_punch = lerpf(_punch, 0.0, 1.0 - exp(-PUNCH_RETURN * delta))
 	# The safe frame uses the resting FOV: an FOV punch never narrows it, so a
 	# hit cannot shove the camera, and the frame's margin keeps the mech on
@@ -126,19 +130,21 @@ func advance(delta: float, target_position: Vector3, target_velocity: Vector3) -
 	_place()
 
 
-## Add screen shake (0..1); it decays on its own.
-func add_trauma(amount: float) -> void:
+## Add screen shake (0..1); it decays on its own. `roll` also rolls the view.
+func add_trauma(amount: float, roll: bool) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
-
-
-## Shove the camera by `offset` (world units); it springs back.
-func kick(offset: Vector3) -> void:
-	_kick += offset
+	if roll:
+		_roll_trauma = clampf(_roll_trauma + amount, 0.0, 1.0)
 
 
 ## Narrow the FOV by `degrees` for a moment.
 func punch_fov(degrees: float) -> void:
 	_punch = maxf(_punch, degrees)
+
+
+## The camera's shake offset now, as a share of the visible view height.
+func shake_view_share() -> float:
+	return _jitter.length() / _view_height()
 
 
 ## Where the screen point `screen` falls on the play plane (z = 0).
@@ -150,14 +156,21 @@ func screen_to_play_plane(screen: Vector2) -> Vector3:
 	return origin + normal * (-origin.z / normal.z)
 
 
+## The visible view height (world units) on the play plane at rest.
+func _view_height() -> float:
+	return visible_half_extents(_distance, _aspect, FOV).y * 2.0
+
+
 func _place() -> void:
-	var shake: float = _trauma * _trauma
 	var t: float = _clock * SHAKE_SPEED
-	var jitter: Vector3 = (
+	_jitter = (
 		Vector3(_noise.get_noise_2d(t, 0.0), _noise.get_noise_2d(0.0, t), 0.0)
-		* shake
-		* SHAKE_OFFSET
+		* _trauma
+		* _trauma
+		* SHAKE_VIEW_SHARE
+		* _view_height()
 	)
-	_camera.position = _follow.focus() + Vector3(0.0, 0.0, _distance) + jitter + _kick
-	_camera.rotation = Vector3(0.0, 0.0, _noise.get_noise_2d(t, t) * shake * SHAKE_ROLL)
+	_camera.position = _follow.focus() + Vector3(0.0, 0.0, _distance) + _jitter
+	var roll: float = _roll_trauma * _roll_trauma * SHAKE_ROLL
+	_camera.rotation = Vector3(0.0, 0.0, _noise.get_noise_2d(t, t) * roll)
 	_camera.fov = FOV - _punch
