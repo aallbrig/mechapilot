@@ -30,7 +30,8 @@ extends Node3D
 ## play is destroyed as by a shot, through the same path).
 ## Announces: enemy.enemy_spawned, enemy.enemy_hit, enemy.kill_range_reported,
 ## enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
-## enemy.squadron_member_spawned and player.graze_reported.
+## enemy.squadron_member_spawned, enemy.enemy_telegraph_started (each enemy
+## attack's charge glow, #140) and player.graze_reported.
 
 ## An enemy was destroyed at `position` (explosion juice and SFX hook).
 signal enemy_burst(position: Vector3, kind: EnemyKind.Kind, cause: DestroyCause.Cause)
@@ -355,6 +356,7 @@ func _on_enemies_purge_ordered() -> void:
 
 
 func _on_enemy_telegraphed(enemy: Enemy) -> void:
+	_events.enemy.announce_enemy_telegraph_started(enemy.enemy_id, enemy.kind, enemy.position)
 	enemy_telegraphed.emit(enemy.position, enemy.kind)
 
 

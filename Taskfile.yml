@@ -167,6 +167,11 @@ tasks:
       - check-jsonschema --schemafile schemas/web-manifest.schema.json site/static/site.webmanifest
       - check-jsonschema --check-metaschema schemas/level.schema.json
       - check-jsonschema --schemafile schemas/level.schema.json godot/levels/*.json
+      # Authored here: the game-feel bands (the single source of the bands) and
+      # the feel report (scripts/game-feel); tests/shell/test_game_feel
+      # validates a real report against it
+      - check-jsonschema --check-metaschema schemas/feel-bands.schema.json schemas/feel-report.schema.json
+      - check-jsonschema --schemafile schemas/feel-bands.schema.json godot/tests/feel/bands.json
       # Vendored: https://raw.githubusercontent.com/compose-spec/compose-spec/6b3a2a93e77c30ded1aa8264307e74d1208a6eae/schema/compose-spec.json
       - check-jsonschema --schemafile schemas/compose-spec.schema.json compose.yaml
 
@@ -192,6 +197,7 @@ tasks:
       - scripts/checks/agent-loop-skill-commands
       - scripts/checks/nginx-config
       - scripts/checks/threat-models
+      - scripts/checks/feel-bands
       - scripts/checks/workflow-permissions
       - scripts/checks/actions-pinned
       - scripts/checks/production-dispatch-only
@@ -438,6 +444,11 @@ tasks:
     desc: Assemble build/pages/ from the existing build/site/qa and build/web, and check it
     cmds:
       - scripts/pages/assemble build/site/qa/mechapilot build/web build/pages
+
+  game:feel:
+    desc: "Play every Level with several seeds and score its pacing against godot/tests/feel/bands.json into build/feel/report.json (local only: refuses CI)"
+    cmds:
+      - scripts/game-feel collect
 
   website:eval:
     desc: "Measure one page and score it (usage: task website:eval -- <site-dir | url>); remote URLs are for humans and the website-evaluation skill, never CI"

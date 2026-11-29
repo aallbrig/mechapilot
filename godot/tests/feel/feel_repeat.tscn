@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/feel/feel_collect.gd" id="1_collect"]
+
+[node name="FeelRepeat" type="Node"]
+script = ExtResource("1_collect")
+repeat_level = 3
+repeat_seed = 8484

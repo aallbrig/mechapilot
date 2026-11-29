@@ -26,6 +26,9 @@ scripts/checks/forbidden-paths --staged
 scripts/checks/large-files --staged
 
 printf 'pre-commit: lint\n'
-# This commit's message (and any threat-model-downgrade trailer) doesn't exist
-# yet; pre-push and CI enforce the threat-model comparison (scripts/checks/threat-models).
+# This commit's message (and any threat-model-downgrade or band-loosen trailer)
+# doesn't exist yet; pre-push and CI enforce both comparisons
+# (scripts/checks/threat-models, scripts/checks/feel-bands).
+FEEL_BANDS_PENDING_COMMIT=1
+export FEEL_BANDS_PENDING_COMMIT
 THREAT_MODELS_PENDING_COMMIT=1 task lint

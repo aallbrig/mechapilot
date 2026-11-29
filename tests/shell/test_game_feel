@@ -1,0 +1,97 @@
+#!/bin/sh
+# Tests for scripts/game-feel (#140), the game-feel collector behind
+# `task game:feel`: it is local only, and the report it writes scores every
+# band in godot/tests/feel/bands.json and validates against its schema.
+
+# test_game_feel_refuses_ci: under CI (CI or GITHUB_ACTIONS set) both
+# `task game:feel` and the script refuse before any Godot runs.
+test_game_feel_refuses_ci() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  for var in CI=true GITHUB_ACTIONS=true; do
+    rc=0
+    env "${var}" task game:feel >"${d}/task.log" 2>&1 || rc=$?
+    [ "${rc}" -ne 0 ] || return 1
+    # task colours its own log lines, so this one is not anchored.
+    grep -q 'game-feel: refusing to run under CI' "${d}/task.log" || return 1
+    rc=0
+    env "${var}" scripts/game-feel collect "${d}/report.json" >"${d}/script.log" 2>&1 || rc=$?
+    [ "${rc}" -eq 1 ] || return 1
+    grep -q '^game-feel: refusing to run under CI' "${d}/script.log" || return 1
+    [ ! -e "${d}/report.json" ] || return 1
+    ! grep -q 'godot-run' "${d}/script.log" || return 1
+  done
+}
+
+# feel_field <report> <jq filter>: one value of the report, as text.
+feel_field() {
+  jq -r "$2" "$1"
+}
+
+# feel_expect <report> <jq filter> <expected>: the value is exactly <expected>.
+feel_expect() {
+  got="$(feel_field "$1" "$2")" || return 1
+  [ "${got}" = "$3" ]
+}
+
+# test_feel_report_scores_every_band: the report the real Godot builds (from
+# the committed fixture rows) validates against schemas/feel-report.schema.json,
+# and every Level in it has a median, a band and a verdict for every metric in
+# the bands file, judged as the band says.
+test_feel_report_scores_every_band() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  r="${d}/report.json"
+  scripts/game-feel fixture "${r}" >"${d}/table.tsv" 2>"${d}/err.log" || {
+    cat "${d}/err.log" >&2
+    return 1
+  }
+  check-jsonschema --schemafile schemas/feel-report.schema.json "${r}" >/dev/null || return 1
+  jq -r '.bands[].metric' godot/tests/feel/bands.json | sort >"${d}/bands"
+  bands="$(wc -l <"${d}/bands")" || return 1
+  [ "${bands}" -eq 14 ] || return 1
+  levels="$(feel_field "${r}" '.levels | length')" || return 1
+  [ "${levels}" -eq 2 ] || return 1
+  i=0
+  while [ "${i}" -lt "${levels}" ]; do
+    jq -r --argjson i "${i}" '.levels[$i].metrics | keys[]' "${r}" | sort >"${d}/scored"
+    cmp -s "${d}/bands" "${d}/scored" || return 1
+    feel_expect "${r}" "[.levels[${i}].metrics[] | select(.band == \"none\")] | length" 0 || return 1
+    i=$((i + 1))
+  done
+  # Known answers: Level 1's median dead air is 0.08 (over 0.05: high), its
+  # median kills per minute 22 (in 20 to 45), its enemies on screen 2 and 3
+  # (median 2.5, under 3: low); Level 2 never reached its boss.
+  feel_expect "${r}" '.levels[0].metrics.dead_air_share | "\(.median == 0.08) \(.verdict)"' "true high" || return 1
+  feel_expect "${r}" '.levels[0].metrics.kills_per_min | "\(.median == 22) \(.band) \(.verdict)"' "true 20 to 45 in" || return 1
+  feel_expect "${r}" '.levels[0].metrics.enemies_on_screen_p50 | "\(.min == 2) \(.max == 3) \(.verdict)"' "true true low" || return 1
+  feel_expect "${r}" '.levels[1].metrics.boss_fight_s | "\(.median) \(.measured) \(.verdict)"' "null 0 missing" || return 1
+  feel_expect "${r}" '.levels[1].metrics.enemies_on_screen_p50.band' ">= 4" || return 1
+  feel_expect "${r}" '.seeds | map(tostring) | join(",")' "1401,8484" || return 1
+  # The table prints every Level x metric.
+  rows="$(wc -l <"${d}/table.tsv")" || return 1
+  [ "${rows}" -eq 28 ]
+}
+
+# A seed replays exactly: the repeat mode plays Level 3 with seed 8484 twice,
+# from two fresh games, as task game:feel drives them (--fixed-fps 60), and
+# both Runs record the same outcome and the same value for every metric. Hit-stop
+# and slow-mo count frames there (Main.fixed_frames), never the wall clock, so
+# the machine's speed cannot change a Run.
+test_feel_run_is_deterministic() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  r="${d}/report.json"
+  scripts/game-feel repeat "${r}" >"${d}/table.tsv" 2>"${d}/err.log" || {
+    cat "${d}/err.log" >&2
+    return 1
+  }
+  feel_expect "${r}" '.runs | length' 2 || return 1
+  feel_expect "${r}" '.runs | map("\(.level) \(.seed)") | unique | join(",")' "3 8484" || return 1
+  feel_expect "${r}" '.runs[0].outcome != "timeout"' true || return 1
+  feel_expect "${r}" '.runs[0].metrics | length' 14 || return 1
+  if ! feel_expect "${r}" '.runs[0] == .runs[1]' true; then
+    jq -c '.runs[]' "${r}" >&2
+    return 1
+  fi
+}

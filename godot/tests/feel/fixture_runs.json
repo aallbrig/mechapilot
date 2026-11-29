@@ -1,0 +1,68 @@
+[
+  {
+    "level": 1,
+    "seed": 8484,
+    "outcome": "cleared",
+    "roster": ["fighter"],
+    "metrics": {
+      "dead_air_share": 0.12,
+      "dead_air_longest_s": 3.5,
+      "first_contact_s": 1.2,
+      "enemies_on_screen_p50": 2,
+      "hostile_shots_on_screen_p50": 0,
+      "kills_per_min": 18,
+      "shots_per_kill": 4.5,
+      "close_calls_per_min": 2.5,
+      "damage_events_per_min": 1.1,
+      "skirmish_s": 140,
+      "boss_fight_s": 40,
+      "gauge_flat_longest_s": 12,
+      "kinds_seen_by_half": 1,
+      "untelegraphed_hits": 0
+    }
+  },
+  {
+    "level": 1,
+    "seed": 1401,
+    "outcome": "cleared",
+    "roster": ["fighter"],
+    "metrics": {
+      "dead_air_share": 0.04,
+      "dead_air_longest_s": 1.5,
+      "first_contact_s": 0.8,
+      "enemies_on_screen_p50": 3,
+      "hostile_shots_on_screen_p50": 1,
+      "kills_per_min": 26,
+      "shots_per_kill": 3.5,
+      "close_calls_per_min": 5,
+      "damage_events_per_min": 0.4,
+      "skirmish_s": 100,
+      "boss_fight_s": 30,
+      "gauge_flat_longest_s": 8,
+      "kinds_seen_by_half": 1,
+      "untelegraphed_hits": 1
+    }
+  },
+  {
+    "level": 2,
+    "seed": 8484,
+    "outcome": "game_over",
+    "roster": ["fighter", "heavy"],
+    "metrics": {
+      "dead_air_share": 0.02,
+      "dead_air_longest_s": 1.0,
+      "first_contact_s": 0.5,
+      "enemies_on_screen_p50": 5,
+      "hostile_shots_on_screen_p50": 2,
+      "kills_per_min": 50,
+      "shots_per_kill": 9,
+      "close_calls_per_min": 6,
+      "damage_events_per_min": 5,
+      "skirmish_s": null,
+      "boss_fight_s": null,
+      "gauge_flat_longest_s": 4,
+      "kinds_seen_by_half": null,
+      "untelegraphed_hits": 2
+    }
+  }
+]

@@ -15,7 +15,8 @@ extends Node3D
 ##
 ## Listens: flow.game_state_changed, run.level_intro_started,
 ## boss.boss_summoned, boss.boss_phase_changed and boss.boss_defeated.
-## Announces (through Boss): boss.boss_hit.
+## Announces: boss.boss_telegraph_started (each attack's telegraph, #140);
+## through Boss: boss.boss_hit.
 
 ## The boss flew in and the fight began (health bar full; juice hook).
 signal boss_entered(boss_id: StringName)
@@ -99,6 +100,7 @@ func _on_boss_summoned(boss_id: StringName, _name: String, _health: int, _phases
 	add_child(_boss)
 	var errs: Array[int] = [
 		_boss.entered.connect(_on_entered),
+		_boss.telegraphed.connect(_on_telegraphed),
 		_boss.defeat_burst.connect(_on_burst),
 		_boss.gone.connect(_on_gone),
 	]
@@ -121,6 +123,11 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 
 func _on_entered(entered_boss: Boss) -> void:
 	boss_entered.emit(entered_boss.definition.id)
+
+
+func _on_telegraphed(attack_id: StringName) -> void:
+	if _boss != null:
+		_events.boss.announce_boss_telegraph_started(attack_id, _boss.position)
 
 
 func _on_burst(at: Vector3, index: int) -> void:

@@ -1,0 +1,146 @@
+#!/bin/sh
+# Tests for scripts/checks/feel-bands (#140): against main's copy, the feel
+# bands may only be tightened, unless a branch commit carries
+# `band-loosen: <metric> <reason>`.
+
+# fb_write <repo> <dead_air max> <kills min> <kills max> <L6 enemies min> <roster share>:
+# a bands file with those bounds (and the other bands of the real file).
+fb_write() {
+  mkdir -p "$1/godot/tests/feel"
+  jq --argjson dead "$2" --argjson kmin "$3" --argjson kmax "$4" --argjson l6 "$5" --argjson share "$6" '
+    .bands |= map(
+      if .metric == "dead_air_share" then .max = $dead
+      elif .metric == "kills_per_min" then .min = $kmin | .max = $kmax
+      elif .metric == "enemies_on_screen_p50" then .min_by_level[5] = $l6
+      elif .metric == "kinds_seen_by_half" then .min_roster_share = $share
+      else . end)
+  ' godot/tests/feel/bands.json >"$1/godot/tests/feel/bands.json"
+}
+
+fb_commit() {
+  git -C "$1" add -A
+  git -C "$1" -c user.name=t -c user.email=t@example.invalid commit --quiet --allow-empty -m "$2"
+}
+
+# A repository whose origin/main holds the real bands (0.05, 20 to 45, 8, 1).
+fb_repo() {
+  r="$(mktemp -d)"
+  git -C "${r}" init --quiet
+  fb_write "${r}" 0.05 20 45 8 1
+  fb_commit "${r}" base
+  git -C "${r}" update-ref refs/remotes/origin/main HEAD
+  printf '%s' "${r}"
+}
+
+# fb_fails <repo> <fragment>: the check exits 1 and names the loosening.
+fb_fails() {
+  rc=0
+  out="$(CI='' FEEL_BANDS_PENDING_COMMIT='' scripts/checks/feel-bands "$1" 2>&1)" || rc=$?
+  [ "${rc}" = 1 ] || {
+    printf 'expected exit 1, got %s: %s\n' "${rc}" "${out}"
+    return 1
+  }
+  printf '%s\n' "${out}" | grep -qF -- "$2" || {
+    printf 'expected "%s" in: %s\n' "$2" "${out}"
+    return 1
+  }
+}
+
+fb_passes() {
+  CI='' FEEL_BANDS_PENDING_COMMIT='' scripts/checks/feel-bands "$1" >/dev/null 2>&1
+}
+
+test_feel_bands_check_runs_in_lint_on_the_committed_tree() {
+  scripts/checks/feel-bands >/dev/null || return 1
+  yq -e '.tasks.checks.cmds[] | select(. == "scripts/checks/feel-bands")' Taskfile.yml >/dev/null || return 1
+  grep -q 'FEEL_BANDS_PENDING_COMMIT=1' .githooks/pre-commit
+}
+
+test_feel_bands_refuse_loosening() {
+  # Each way to loosen: a higher max, a lower min, a lower per-Level minimum,
+  # a lower roster share, and a removed band or bound.
+  for change in '0.06 20 45 8 1:dead_air_share: max raised from 0.05 to 0.06' \
+    '0.05 19 45 8 1:kills_per_min: min lowered from 20 to 19' \
+    '0.05 20 46 8 1:kills_per_min: max raised from 45 to 46' \
+    '0.05 20 45 7 1:enemies_on_screen_p50: Level 6 minimum lowered from 8 to 7' \
+    '0.05 20 45 8 0.5:kinds_seen_by_half: min_roster_share lowered from 1 to 0.5'; do
+    r="$(fb_repo)"
+    bounds="${change%%:*}"
+    want="${change#*:}"
+    printf '%s\n' "${bounds}" | {
+      read -r dead kmin kmax l6 share
+      fb_write "${r}" "${dead}" "${kmin}" "${kmax}" "${l6}" "${share}"
+    }
+    fb_commit "${r}" loosen
+    fb_fails "${r}" "${want}" || return 1
+    rm -rf "${r}"
+  done
+  r="$(fb_repo)"
+  jq '.bands |= map(select(.metric != "skirmish_s")) | .bands |= map(if .metric == "shots_per_kill" then del(.max) else . end)' \
+    "${r}/godot/tests/feel/bands.json" >"${r}/b.json"
+  mv "${r}/b.json" "${r}/godot/tests/feel/bands.json"
+  fb_commit "${r}" drop
+  fb_fails "${r}" 'skirmish_s: band removed' || return 1
+  fb_fails "${r}" 'shots_per_kill: max raised from 8 to none' || return 1
+  rm -rf "${r}"
+}
+
+test_feel_bands_allow_tightening() {
+  r="$(fb_repo)"
+  fb_write "${r}" 0.03 25 40 9 1
+  jq '.bands |= map(if .metric == "close_calls_per_min" then .max = 600 else . end)' \
+    "${r}/godot/tests/feel/bands.json" >"${r}/b.json"
+  mv "${r}/b.json" "${r}/godot/tests/feel/bands.json"
+  fb_commit "${r}" tighten
+  fb_passes "${r}" || return 1
+  rm -rf "${r}"
+}
+
+test_feel_bands_loosen_only_with_a_trailer() {
+  # The trailer for the right metric, with a reason, on a branch commit: accepted.
+  r="$(fb_repo)"
+  fb_write "${r}" 0.05 15 45 8 1
+  fb_commit "${r}" "$(printf 'retune\n\nband-loosen: kills_per_min owner feedback: 15 a minute felt right')"
+  fb_passes "${r}" || return 1
+  rm -rf "${r}"
+  # No reason, another metric, or indented: still refused.
+  for trailer in 'band-loosen: kills_per_min' 'band-loosen: dead_air_share because' \
+    '  band-loosen: kills_per_min because'; do
+    r="$(fb_repo)"
+    fb_write "${r}" 0.05 15 45 8 1
+    fb_commit "${r}" "$(printf 'retune\n\n%s' "${trailer}")"
+    fb_fails "${r}" 'kills_per_min: min lowered' || return 1
+    rm -rf "${r}"
+  done
+  # A trailer already on main (before the merge-base) does not count.
+  r="$(fb_repo)"
+  fb_commit "${r}" "$(printf 'old\n\nband-loosen: kills_per_min long ago')"
+  git -C "${r}" update-ref refs/remotes/origin/main HEAD
+  fb_write "${r}" 0.05 15 45 8 1
+  fb_commit "${r}" retune
+  fb_fails "${r}" 'kills_per_min: min lowered' || return 1
+  rm -rf "${r}"
+}
+
+test_feel_bands_need_a_base_in_ci() {
+  r="$(mktemp -d)"
+  git -C "${r}" init --quiet
+  fb_write "${r}" 0.05 20 45 8 1
+  fb_commit "${r}" base
+  rc=0
+  out="$(CI=true scripts/checks/feel-bands "${r}" 2>&1)" || rc=$?
+  [ "${rc}" = 1 ] || return 1
+  printf '%s\n' "${out}" | grep -qF 'no merge-base with origin/main' || return 1
+  # Locally it is skipped with a note; before the commit exists, a finding is a note.
+  out="$(CI='' scripts/checks/feel-bands "${r}" 2>&1)" || return 1
+  printf '%s\n' "${out}" | grep -qF 'not compared against main' || return 1
+  git -C "${r}" update-ref refs/remotes/origin/main HEAD
+  fb_write "${r}" 0.06 20 45 8 1
+  out="$(CI='' FEEL_BANDS_PENDING_COMMIT=1 scripts/checks/feel-bands "${r}" 2>&1)" || return 1
+  printf '%s\n' "${out}" | grep -qF 'note (needs a trailer on this commit): dead_air_share' || return 1
+  # CI always enforces, whatever the hook variable says.
+  rc=0
+  CI=true FEEL_BANDS_PENDING_COMMIT=1 scripts/checks/feel-bands "${r}" >/dev/null 2>&1 || rc=$?
+  [ "${rc}" = 1 ] || return 1
+  rm -rf "${r}"
+}

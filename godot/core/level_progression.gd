@@ -18,6 +18,12 @@ extends RefCounted
 ##
 ## Developer commands (#116, through DevCommands): fill_boss_gauge() and
 ## skip_level(), which take only the Game State's legal transitions.
+##
+## The starting Level (#140): every Run starts at Level 1 unless main.gd was
+## told otherwise before the game entered the tree (Main.start_level, set only
+## by tests such as the feel collector's FeelRun). Then each new Run starts at
+## that Level, fresh, and announces it through the normal run.run_started and
+## run.level_intro_started.
 
 ## The phases from which Play starts a new Run.
 const RUN_START_PHASES: Array[GameState.Phase] = [
@@ -33,6 +39,7 @@ var _ledger: RunLedger
 var _boss_health: BossHealth
 var _levels: Array[LevelDefinition] = []
 var _level: LevelDefinition = null
+var _start_index: int = 0
 var _run_active: bool = false
 var _gauge: int = 0
 var _phase_left: float = 0.0
@@ -89,6 +96,20 @@ func tick(delta: float) -> void:
 				_summon_boss()
 		_:
 			pass
+
+
+## Makes every new Run start at Level `number` (1 to the number of Levels).
+## Returns false, and changes nothing, for any other number.
+func set_start_level(number: int) -> bool:
+	if number < 1 or number > _levels.size():
+		return false
+	_start_index = number - 1
+	return true
+
+
+## The Level a new Run starts at.
+func start_level() -> int:
+	return _start_index + 1
 
 
 ## The current Level (null outside a Run).
@@ -151,8 +172,8 @@ func _on_play_requested() -> void:
 		return
 	_run_active = true
 	_ledger.start_run()
-	_events.run.announce_run_started(1)
-	_enter_level(0)
+	_events.run.announce_run_started(_start_index + 1)
+	_enter_level(_start_index)
 
 
 func _on_continue_requested() -> void:

@@ -446,3 +446,22 @@ func test_leviathan_launches_drone_waves() -> void:
 	var _counted: GdUnitAssert = assert_int(_director.live_count()).is_equal(
 		_h.field.active_enemies().size()
 	)
+
+
+func test_boss_telegraphs_are_announced_on_the_bus() -> void:
+	_h.target.invulnerable = true
+	var boss: Boss = _summon(1)
+	_enter(boss)
+	var shown: Array[StringName] = []
+	var announced: Array[StringName] = []
+	var subscribed: Array[int] = [
+		boss.telegraphed.connect(func(attack_id: StringName) -> void: shown.append(attack_id)),
+		_h.bus.boss.boss_telegraph_started.connect(
+			func(attack_id: StringName, _at: Vector3) -> void: announced.append(attack_id)
+		),
+	]
+	_advance(10.0)
+	var _ok: GdUnitAssert = assert_int(subscribed.count(OK)).is_equal(subscribed.size())
+	var _some: GdUnitAssert = assert_int(shown.size()).is_greater(0)
+	# Every telegraph the boss shows is announced once, with its attack.
+	var _same: GdUnitAssert = assert_array(announced).is_equal(shown)
