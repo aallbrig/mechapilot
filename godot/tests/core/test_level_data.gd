@@ -189,3 +189,67 @@ func test_level_parser_rejects_invalid_data() -> void:
 	var valid: LevelDefinition = LevelDefinition.parse(_level_1_document())
 	var _all_rejected: GdUnitAssert = assert_int(rejected).is_equal(cases.size())
 	var _valid_accepted: GdUnitAssert = assert_object(valid).is_not_null()
+
+
+func test_every_level_has_squadrons_ramping_up() -> void:
+	var levels: Array[LevelDefinition] = _levels()
+	var biggest: Array[int] = []
+	var problems: Array[String] = []
+	for level: LevelDefinition in levels:
+		var most: int = 0
+		var kinds: Array[EnemyKind.Kind] = []
+		for entry: LevelDefinition.RosterEntry in level.roster:
+			kinds.append(entry.kind)
+		if level.squadrons.is_empty():
+			problems.append("level %d has no squadrons" % level.number)
+		for pattern: LevelDefinition.SquadronPattern in level.squadrons:
+			most = maxi(most, pattern.size)
+			if not kinds.has(pattern.kind) or not kinds.has(pattern.leader_kind):
+				problems.append("level %d flies a kind outside its roster" % level.number)
+		biggest.append(most)
+	var first: LevelDefinition.SquadronPattern = levels[0].squadrons[0]
+	var _clean: GdUnitAssert = assert_array(problems).is_empty()
+	# Level 1 opens with a small V of Fighters; later Levels fly bigger ones.
+	var _opens_small: GdUnitAssert = (
+		assert_array([first.kind, first.leader_kind, first.formation, first.size])
+		. is_equal([EnemyKind.Kind.FIGHTER, EnemyKind.Kind.FIGHTER, SquadronFormation.Shape.V, 3])
+	)
+	var _ramps: GdUnitAssert = assert_int(biggest[-1]).is_equal(SquadronFormation.MAX_SIZE)
+	for i: int in range(1, biggest.size()):
+		var _never_shrinks: GdUnitAssert = assert_int(biggest[i]).is_greater_equal(biggest[i - 1])
+
+
+func test_level_parser_rejects_invalid_squadrons() -> void:
+	var cases: Array[Dictionary] = []
+	for change: Array in [
+		["size", 2],
+		["size", 7],
+		["formation", "circle"],
+		["kind", "zeppelin"],
+		["kind", "heavy"],
+		["leader_kind", "bomber"],
+		["min_kills", 5],
+		["weight", 0],
+	]:
+		var data: Dictionary = _level_1_document()
+		var squadrons: Dictionary = data["squadrons"]
+		var patterns: Array = squadrons["patterns"]
+		var pattern: Dictionary = patterns[0]
+		pattern[change[0]] = change[1]
+		cases.append(data)
+	var empty: Dictionary = _level_1_document()
+	var empty_squadrons: Dictionary = empty["squadrons"]
+	empty_squadrons["patterns"] = []
+	cases.append(empty)
+	var still: Dictionary = _level_1_document()
+	var still_squadrons: Dictionary = still["squadrons"]
+	still_squadrons["interval"] = 0
+	cases.append(still)
+	var missing: Dictionary = _level_1_document()
+	var _erased: bool = missing.erase("squadrons")
+	cases.append(missing)
+	var accepted: Array[int] = []
+	for i: int in cases.size():
+		if LevelDefinition.parse(cases[i]) != null:
+			accepted.append(i)
+	var _all_rejected: GdUnitAssert = assert_array(accepted).is_empty()

@@ -9,6 +9,13 @@ extends Node3D
 ## leaves the Play Sphere. Player shots reach enemies through resolve_shot().
 ## Enemies never collide with each other.
 ##
+## Squadrons (#143): the members of a squadron's spawn orders are laid out in
+## its formation behind the leader (SquadronFormation), each reported as
+## `enemy_spawned` and then `squadron_member_spawned` (the leader flagged).
+## They fly one SquadronFlight's shared path until it breaks: the player in
+## range, a member shot or lost, or its time up (squadron_broke). Leaders wear
+## a ring (LeaderMarks, one draw for all of them).
+##
 ## It runs only while the Game State is in play (not paused), clears the field
 ## at Level Clear and whenever the Run ends, and holds fire while the player is
 ## destroyed (the director stops spawning meanwhile).
@@ -16,13 +23,16 @@ extends Node3D
 ## Listens: flow.game_state_changed, run.level_intro_started,
 ## enemy.spawn_requested and dev.enemies_purge_ordered (#116: every enemy in
 ## play is destroyed as by a shot, through the same path).
-## Announces: enemy.enemy_spawned, enemy.enemy_hit,
-## enemy.enemy_destroyed and enemy.enemy_left_play_sphere.
+## Announces: enemy.enemy_spawned, enemy.enemy_hit, enemy.enemy_destroyed,
+## enemy.enemy_left_play_sphere and enemy.squadron_member_spawned.
 
 ## An enemy was destroyed at `position` (explosion juice and SFX hook).
 signal enemy_burst(position: Vector3, kind: EnemyKind.Kind, cause: DestroyCause.Cause)
 ## An enemy started its attack telegraph at `position` (charge SFX hook).
 signal enemy_telegraphed(position: Vector3, kind: EnemyKind.Kind)
+## A Squadron's formation broke apart around `position` with `size` members
+## still flying (whoosh SFX hook).
+signal squadron_broke(position: Vector3, size: int)
 
 ## Hits one player shot deals to an enemy (Heavy: 4 HP = 4 shots).
 const PLAYER_SHOT_HITS: int = 1
@@ -38,6 +48,8 @@ var _sphere: PlaySphere = PlaySphere.new(0.0)
 var _enemies: Array[Enemy] = []
 var _next_id: int = 1
 var _glows: TelegraphGlows = TelegraphGlows.new()
+var _marks: LeaderMarks = LeaderMarks.new()
+var _flights: Dictionary[int, SquadronFlight] = {}
 
 
 func _init() -> void:
@@ -45,6 +57,8 @@ func _init() -> void:
 	add_child(_shots)
 	_glows.name = "TelegraphGlows"
 	add_child(_glows)
+	_marks.name = "LeaderMarks"
+	add_child(_marks)
 
 
 ## Wire the field: the bus, its randomness, the Levels (for each Level's Play
@@ -85,6 +99,7 @@ func step(delta: float) -> void:
 	if _target == null or _level == null or delta <= 0.0:
 		return
 	_sphere.follow(_target.position())
+	_advance_flights(delta)
 	var bullet_scale: float = _level.enemy_bullet_speed_scale
 	for enemy: Enemy in active_enemies():
 		enemy.step(delta, _target, _shots, bullet_scale)
@@ -98,15 +113,26 @@ func step(delta: float) -> void:
 			_destroy(enemy, DestroyCause.Cause.COLLISION)
 	_shots.step(delta, _target)
 	_shots.cull_outside(_sphere.centre, _sphere.radius)
-	show_telegraphs()
+	show_telegraphs(delta)
 
 
-## Draw the telegraph glow of every active enemy that is charging (one draw).
-func show_telegraphs() -> void:
+## Draw the telegraph glow of every active enemy that is charging, and the
+## ring of every squadron leader (one draw each); `delta` advances the rings' pulse.
+func show_telegraphs(delta: float = 0.0) -> void:
 	var looks: Array[EnemyLook] = []
 	for enemy: Enemy in active_enemies():
 		looks.append(enemy.look())
 	_glows.show_glows(looks)
+	_marks.show_marks(looks, delta)
+
+
+func leader_marks() -> LeaderMarks:
+	return _marks
+
+
+## True while Squadron `squadron_id` still holds its formation.
+func is_in_formation(squadron_id: int) -> bool:
+	return _flights.has(squadron_id) and _flights[squadron_id].is_formed()
 
 
 func telegraph_glows() -> TelegraphGlows:
@@ -124,6 +150,7 @@ func resolve_shot(at: Vector3, shot_radius: float, direction: Vector3) -> bool:
 		if _plane_distance(enemy.position, at) > enemy.radius() + shot_radius:
 			continue
 		_events.enemy.announce_enemy_hit(enemy.enemy_id, enemy.position)
+		_break_flight(enemy.squadron_id)
 		if enemy.take_hits(PLAYER_SHOT_HITS, direction):
 			_destroy(enemy, DestroyCause.Cause.SHOT)
 		return true
@@ -177,6 +204,7 @@ func player_target() -> CombatTarget:
 func clear() -> void:
 	for enemy: Enemy in _enemies:
 		enemy.park()
+	_flights.clear()
 	_shots.clear()
 	show_telegraphs()
 
@@ -208,6 +236,7 @@ func _place(
 
 func _destroy(enemy: Enemy, cause: DestroyCause.Cause) -> void:
 	var at: Vector3 = enemy.position
+	_break_flight(enemy.squadron_id)
 	enemy.park()
 	_events.enemy.announce_enemy_destroyed(enemy.enemy_id, enemy.kind, at, cause)
 	enemy_burst.emit(at, enemy.kind, cause)
@@ -227,15 +256,54 @@ func _parked_enemy() -> Enemy:
 func _on_spawn_requested(order: SpawnOrder) -> void:
 	var origin: Vector3 = _target.position() if _target != null else Vector3.ZERO
 	var offset: Vector3 = Vector3(cos(order.angle), sin(order.angle), 0.0) * order.distance
+	var at: Vector3 = origin + offset
+	if order.is_squadron():
+		# Every member shares the leader's spawn point and heading; its slot
+		# sets it back from the leader in the formation's shape.
+		var slot: Vector2 = SquadronFormation.world_offset(
+			order.formation, order.squadron_slot, Vector2(-offset.x, -offset.y)
+		)
+		at += Vector3(slot.x, slot.y, 0.0)
 	var enemy: Enemy = _place(
-		order.kind,
-		origin + offset,
-		-offset,
-		order.aggression,
-		order.speed_scale,
-		order.fire_rate_scale
+		order.kind, at, -offset, order.aggression, order.speed_scale, order.fire_rate_scale
 	)
 	enemy.escort = order.escort
+	if order.is_squadron():
+		_join(enemy, order, -offset)
+
+
+## Puts `enemy` in its squadron's flight and reports it as a member.
+func _join(enemy: Enemy, order: SpawnOrder, heading: Vector3) -> void:
+	if not _flights.has(order.squadron_id):
+		_flights[order.squadron_id] = SquadronFlight.new(order.squadron_id)
+	var flight: SquadronFlight = _flights[order.squadron_id]
+	enemy.join_squadron(order.squadron_id, order.leader)
+	flight.add(enemy, heading, enemy.speed)
+	_events.enemy.announce_squadron_member_spawned(
+		enemy.enemy_id, order.squadron_id, order.squadron_size, order.leader
+	)
+
+
+## Advances every formation; breaks those whose moment has come and forgets
+## those with no member left.
+func _advance_flights(delta: float) -> void:
+	var at: Vector3 = _target.position()
+	for id: int in _flights.keys():
+		var flight: SquadronFlight = _flights[id]
+		if not flight.has_members():
+			var _gone: bool = _flights.erase(id)
+		elif flight.advance(delta, at):
+			_break_flight(id)
+
+
+## Breaks Squadron `squadron_id`'s formation, if it still holds one.
+func _break_flight(squadron_id: int) -> void:
+	if not is_in_formation(squadron_id):
+		return
+	var flight: SquadronFlight = _flights[squadron_id]
+	var at: Vector3 = flight.centre()
+	var flying: Array[Enemy] = flight.break_apart()
+	squadron_broke.emit(at, flying.size())
 
 
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:

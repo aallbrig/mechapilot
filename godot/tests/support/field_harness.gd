@@ -23,6 +23,10 @@ var left_sphere: Array[int] = []
 ## player_hit sources, in order.
 var player_hits: Array[DamageSource.Source] = []
 var repair_drops: int = 0
+## squadron_member_spawned: id -> [squadron id, size, leader].
+var squadron_members: Dictionary[int, Array] = {}
+## EnemyField.squadron_broke positions, in order.
+var squadron_breaks: Array[Vector3] = []
 
 
 func _init() -> void:
@@ -35,6 +39,8 @@ func _init() -> void:
 		bus.enemy.enemy_left_play_sphere.connect(_on_left),
 		bus.player.player_hit.connect(_on_player_hit),
 		bus.player.repair_kit_dropped.connect(_on_repair_drop),
+		bus.enemy.squadron_member_spawned.connect(_on_squadron_member),
+		field.squadron_broke.connect(_on_squadron_broke),
 	]
 	Subscriptions.require_ok("FieldHarness", subscribed)
 
@@ -64,6 +70,27 @@ func order(kind: EnemyKind.Kind, angle: float, distance: float, aggression: floa
 	if spawn_positions.size() != before + 1:
 		return null
 	return field.find_enemy(spawn_ids[-1])
+
+
+## Asks the field for Squadron `squadron_id`: `size` enemies of `kind` in
+## `shape`, its leader at `angle` and `distance` from the player, as the spawn
+## director would. Returns the members in slot order (the leader first).
+func squadron(
+	kind: EnemyKind.Kind,
+	size: int,
+	shape: SquadronFormation.Shape,
+	angle: float,
+	distance: float,
+	squadron_id: int
+) -> Array[Enemy]:
+	var members: Array[Enemy] = []
+	for slot: int in size:
+		var before: int = spawn_positions.size()
+		var made: SpawnOrder = SpawnOrder.new(kind, angle, distance, 0.0, 1.0, 1.0, false)
+		bus.enemy.announce_spawn_requested(made.in_squadron(squadron_id, slot, size, shape))
+		if spawn_positions.size() == before + 1:
+			members.append(field.find_enemy(spawn_ids[-1]))
+	return members
 
 
 ## Steps the field for `seconds` in fixed ticks.
@@ -100,3 +127,11 @@ func _on_player_hit(source: DamageSource.Source, _position: Vector3, _attack_dam
 
 func _on_repair_drop(_position: Vector3) -> void:
 	repair_drops += 1
+
+
+func _on_squadron_member(enemy_id: int, squadron_id: int, size: int, leader: bool) -> void:
+	squadron_members[enemy_id] = [squadron_id, size, leader]
+
+
+func _on_squadron_broke(position: Vector3, _size: int) -> void:
+	squadron_breaks.append(position)

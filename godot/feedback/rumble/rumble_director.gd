@@ -1,6 +1,7 @@
 class_name RumbleDirector
 extends Node
-## Gamepad rumble (#73: on hits and on boss kills, and it can be turned off).
+## Gamepad rumble (#73: on hits and on boss kills, and it can be turned off;
+## #143: on a Squadron clear).
 ## A hit rumbles more the more Armor it costs; the player's death and a boss
 ## kill rumble hard. The rumble setting silences it.
 ##
@@ -21,6 +22,10 @@ const DEATH_SECONDS: float = 0.6
 const BOSS_WEAK: float = 1.0
 const BOSS_STRONG: float = 1.0
 const BOSS_SECONDS: float = 0.9
+## A Squadron clear (#143): a short, bright buzz.
+const SQUADRON_WEAK: float = 0.6
+const SQUADRON_STRONG: float = 0.3
+const SQUADRON_SECONDS: float = 0.25
 
 var _settings: GameSettings = GameSettings.new()
 var _drives_input: bool = false
@@ -36,6 +41,7 @@ func bind(bus: EventBus) -> void:
 				bus.player.armor_changed.connect(_on_armor_changed),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
+				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -70,6 +76,10 @@ func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> voi
 
 func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 	_rumble(BOSS_WEAK, BOSS_STRONG, BOSS_SECONDS)
+
+
+func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
+	_rumble(SQUADRON_WEAK, SQUADRON_STRONG, SQUADRON_SECONDS)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

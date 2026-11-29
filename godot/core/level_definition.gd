@@ -29,6 +29,20 @@ class RosterEntry:
 	var min_kills: int = 0
 
 
+## One kind of Squadron (#143): `size` craft in `formation`, the wing of
+## `kind` behind a leader of `leader_kind`, weighted like a roster entry and
+## open from `min_kills` kills in the Level.
+class SquadronPattern:
+	extends RefCounted
+
+	var kind: EnemyKind.Kind = EnemyKind.Kind.FIGHTER
+	var leader_kind: EnemyKind.Kind = EnemyKind.Kind.FIGHTER
+	var size: int = SquadronFormation.MIN_SIZE
+	var formation: SquadronFormation.Shape = SquadronFormation.Shape.V
+	var weight: float = 1.0
+	var min_kills: int = 0
+
+
 ## The player mech's tuning (the parity spec's §18 values).
 class PlayerTuning:
 	extends RefCounted
@@ -95,6 +109,11 @@ var play_sphere_radius: float = 0.0
 var intro_duration: float = 0.0
 var roster: Array[RosterEntry] = []
 var spawn: SpawnTuning = SpawnTuning.new()
+## Squadrons (#143): seconds into the Skirmish before the first, seconds
+## between them after that, and the patterns they are picked from.
+var squadron_first_delay: float = 0.0
+var squadron_interval: float = 0.0
+var squadrons: Array[SquadronPattern] = []
 ## Multipliers on every enemy kind's base speed, fire rate and bullet speed.
 var enemy_speed_scale: float = 1.0
 var enemy_fire_rate_scale: float = 1.0
@@ -124,6 +143,7 @@ static func parse(data: Dictionary, errors: Array[String] = []) -> LevelDefiniti
 	level.intro_duration = reader.number(intro, "duration", "intro", 0.0, MAX_SECONDS)
 	level.roster = parse_roster(data, reader, "")
 	_parse_spawn(level.spawn, reader.object(data, "spawner", ""), reader)
+	_parse_squadrons(level, reader.object(data, "squadrons", ""), reader)
 	var difficulty: Dictionary = reader.object(data, "difficulty", "")
 	level.enemy_speed_scale = reader.number(
 		difficulty, "enemy_speed_scale", "difficulty", MIN_SCALE, MAX_SCALE
@@ -239,6 +259,61 @@ static func _parse_spawn(tuning: SpawnTuning, data: Dictionary, reader: DataRead
 		reader.fail(p, "aggression_start must not exceed aggression_max")
 	if tuning.wave_interval <= 0.0:
 		reader.fail(p + ".wave_interval", "must be positive")
+
+
+## The `squadrons` object: at least one pattern, one open from the first kill;
+## every kind flown is in the Level's roster and open by the pattern's
+## min_kills; and the whole formation spawns inside the Play Sphere.
+static func _parse_squadrons(level: LevelDefinition, data: Dictionary, reader: DataReader) -> void:
+	var p: String = "squadrons"
+	level.squadron_first_delay = reader.number(data, "first_delay", p, 0.0, MAX_SECONDS)
+	level.squadron_interval = reader.number(data, "interval", p, 0.0, MAX_SECONDS)
+	if level.squadron_interval <= 0.0:
+		reader.fail(p + ".interval", "must be positive")
+	var opens_at: Dictionary[EnemyKind.Kind, int] = {}
+	for entry: RosterEntry in level.roster:
+		opens_at[entry.kind] = entry.min_kills
+	var raw: Array = reader.list(data, "patterns", p)
+	var opens: bool = false
+	for i: int in raw.size():
+		var path: String = "%s.patterns[%d]" % [p, i]
+		var item: Dictionary = reader.element(raw, i, p + ".patterns")
+		var pattern: SquadronPattern = SquadronPattern.new()
+		pattern.kind = _flown_kind(reader.text(item, "kind", path), reader, path + ".kind")
+		pattern.leader_kind = pattern.kind
+		if item.has("leader_kind"):
+			pattern.leader_kind = _flown_kind(
+				reader.text(item, "leader_kind", path), reader, path + ".leader_kind"
+			)
+		pattern.size = reader.integer(
+			item, "size", path, SquadronFormation.MIN_SIZE, SquadronFormation.MAX_SIZE
+		)
+		var shape_id: StringName = StringName(reader.text(item, "formation", path))
+		if SquadronFormation.is_id(shape_id):
+			pattern.formation = SquadronFormation.from_id(shape_id)
+		else:
+			reader.fail(path + ".formation", "unknown formation '%s'" % shape_id)
+		pattern.weight = reader.number(item, "weight", path, 0.0, MAX_POINTS)
+		if pattern.weight <= 0.0:
+			reader.fail(path + ".weight", "must be positive")
+		pattern.min_kills = reader.integer(item, "min_kills", path, 0, MAX_POINTS)
+		for kind: EnemyKind.Kind in [pattern.kind, pattern.leader_kind]:
+			if not opens_at.has(kind) or opens_at[kind] > pattern.min_kills:
+				reader.fail(path, "flies %s before the roster opens it" % EnemyKind.id_of(kind))
+		var reach: float = SquadronFormation.reach(pattern.formation, pattern.size)
+		if level.spawn.spawn_distance + reach >= level.play_sphere_radius:
+			reader.fail(path, "would spawn outside the Play Sphere")
+		opens = opens or pattern.min_kills == 0
+		level.squadrons.append(pattern)
+	if not opens:
+		reader.fail(p + ".patterns", "needs a pattern with min_kills 0")
+
+
+static func _flown_kind(kind_id: String, reader: DataReader, path: String) -> EnemyKind.Kind:
+	if not EnemyKind.is_id(StringName(kind_id)):
+		reader.fail(path, "unknown kind '%s'" % kind_id)
+		return EnemyKind.Kind.FIGHTER
+	return EnemyKind.from_id(StringName(kind_id))
 
 
 static func _color(hex: String, reader: DataReader, path: String) -> Color:

@@ -12,10 +12,10 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 |---|---|---|
 | `GameStateMachine` | The Game State: legal transitions only; Pause only during play; Paused resumes only to the phase it paused, or quits to Title. | `boot()`, `state()`, `paused_from()`, `can_transition(to)`, `request(to) -> bool` |
 | `LevelProgression` | Runs the Run: Level Intro (2.5 s), Skirmish, Boss Gauge to threshold, Boss Warning (3 s), Boss Fight, Level Clear, next Level, Victory after Level 6, Game Over after the last life. Losing a life keeps the gauge and the boss's health. | `tick(delta)`, `current_level()`, `level_number()`, `gauge()`, `is_run_active()`, `is_game_over_pending()`; developer commands (#116): `fill_boss_gauge() -> bool`, `skip_level() -> bool` |
-| `RunLedger` | The Run's accounts: score table, combo (x1 to x8, 1.2 s, reset on damage), Armor 100 and damage by source, invulnerability (0.6 s after a hit, 2 s after a respawn), lives (3), the one-time bonus life at 100,000, boss score (5,000 x Level), Level Clear bonus (Armor x 50, plus 10,000 with no death), kills, accuracy and Run time (timed phases only). | `start_run()`, `start_level(n)`, `respawn()`, `award_boss()`, `close_level() -> LevelTally`, `summary(victory) -> RunSummary`, `tick(delta)`, `score()`, `lives()`, `armor()`, `multiplier()`, `is_down()`, `is_invulnerable()`, `run_time()`; developer commands (#116): `toggle_dev_invulnerability() -> bool`, `mark_dev_assisted()`, `is_dev_assisted()`, `award_points(points)`, `restore_armor() -> bool`, `award_life()` |
+| `RunLedger` | The Run's accounts: score table, combo (x1 to x8, 1.2 s, reset on damage), the squadron-clear bonus (#143: the members' base points again, once per Squadron wiped out by scoring shots), Armor 100 and damage by source, invulnerability (0.6 s after a hit, 2 s after a respawn), lives (3), the one-time bonus life at 100,000, boss score (5,000 x Level), Level Clear bonus (Armor x 50, plus 10,000 with no death), kills, accuracy and Run time (timed phases only). | `start_run()`, `start_level(n)`, `respawn()`, `award_boss()`, `close_level() -> LevelTally`, `summary(victory) -> RunSummary`, `tick(delta)`, `score()`, `lives()`, `armor()`, `multiplier()`, `is_down()`, `is_invulnerable()`, `run_time()`; developer commands (#116): `toggle_dev_invulnerability() -> bool`, `mark_dev_assisted()`, `is_dev_assisted()`, `award_points(points)`, `restore_armor() -> bool`, `award_life()` |
 | `BossHealth` | The current boss's health and phases; announces each phase crossed and one defeat. | `arm(boss)`, `disarm()`, `is_armed()`, `health()`, `phase()` |
-| `SpawnDirector` | Seeded spawn decisions: the Skirmish trickle and waves (limit, buffer and aggression ramp with kills; roster kinds unlock by kill count), nothing during the Boss Warning, escorts in the Boss Fight, a pause while the player is destroyed, and Repair Kit drops (6% per shot kill, always from a boss). | `tick(delta)`, `live_count()`, `limit()`, `buffer()`, `aggression()`, `kills()` |
-| `LevelDefinition` | One parsed Level file, including `sky_theme` (one of `SKY_THEMES`: dawn, storm, sunset, night, stratosphere, orbit), which game/ uses to pick the environment; inner `RosterEntry`, `PlayerTuning`, `CameraTuning`, `SpawnTuning`. | `static parse(data, errors) -> LevelDefinition` (null on any error), `static parse_roster(...)` |
+| `SpawnDirector` | Seeded spawn decisions: the Skirmish trickle and waves (limit, buffer and aggression ramp with kills; roster kinds unlock by kill count), Squadrons on the Level's schedule (#143: one order per member at a shared angle and distance, the leader first; patterns unlock by kill count), nothing during the Boss Warning, escorts in the Boss Fight, a pause while the player is destroyed, and Repair Kit drops (6% per shot kill, always from a boss). | `tick(delta)`, `live_count()`, `limit()`, `buffer()`, `aggression()`, `kills()`, `last_squadron_id()` |
+| `LevelDefinition` | One parsed Level file, including `sky_theme` (one of `SKY_THEMES`: dawn, storm, sunset, night, stratosphere, orbit), which game/ uses to pick the environment; inner `RosterEntry`, `SquadronPattern` (#143: kind, leader kind, size 3 to 6, formation, weight, min_kills; each kind must be in the roster and open by min_kills, and the formation must spawn inside the Play Sphere), `PlayerTuning`, `CameraTuning`, `SpawnTuning`. | `static parse(data, errors) -> LevelDefinition` (null on any error), `static parse_roster(...)` |
 | `BossDefinition` | A Level's boss: id, name, description, threshold, health, phases (inner `Phase`, `Attack`) and escorts. | `static parse(...)`, `phase_for(health) -> int` |
 | `Scoreboard` | Top 10 Runs, best first (ties keep the earlier entry). A dev-assisted Run never places. | `restore()`, `entries()`, `rank_for(score)`, `submit(entry) -> rank`, `static normalize_initials(raw)` |
 | `DevCommands` | The Developer console's commands (#116), only while Developer mode is on, through the rule APIs below: `RunLedger.award_points/award_life/restore_armor/toggle_dev_invulnerability`, `LevelProgression.fill_boss_gauge/skip_level`, and `dev.enemies_purge_ordered` for game/. A command that changes a Run marks it dev-assisted. | `run_command(command) -> bool`, `is_enabled()` |
@@ -25,10 +25,10 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 | `TutorialCoach` | The first-flight tutorial (#75): in Level 1 of the first Run, each prompt shows once and leaves when its condition is met (move; 3 shots; a miss, then a hit; 25% Boss Gauge; a Repair Kit drop, then a pickup; the Boss Warning), one at a time; the read-only ones leave after `HOLD_TIME` of play. Hints off hides them all. | `tick(delta)`, `current()`, `is_running()` |
 | `EnemyRoster` | Each enemy kind's name, Intel description and hit points (#73 fixes Heavy 4 and Drone 1; the enemy nodes take theirs from here). | `static hit_points(kind)`, `static intel_entry(kind)` |
 | `DocumentStore` | The storage interface behind every store: one JSON-shaped `Dictionary`. `MemoryDocumentStore` (here) is for tests; `LocalDocumentStore` (`game/`) keeps one fixed `user://` file per slot. | `read_document() -> Dictionary`, `write_document(doc) -> bool` |
-| `RunRules` | The fixed tuning constants of #73. | `static kill_points(kind)`, `static damage_for(source, attack_damage)`, `static boss_points(level)` |
+| `RunRules` | The fixed tuning constants of #73. | `static kill_points(kind)`, `static damage_for(source, attack_damage)`, `static boss_points(level)`, `static squadron_bonus(member_points)` |
 | `DataReader`, `Subscriptions` | Helpers: validating reads of JSON data; one check of a class's bus connections. | |
 
-Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder`, `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
+Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder` (with its Squadron fields), `SquadronFormation` (shapes, slot offsets), `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
 
 ### Wiring and ticking
 
@@ -69,6 +69,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `kill_scored` | `points, multiplier: int, position: Vector3` | `RunLedger` | score pop-ups, juice; `LevelProgression` (gauge) |
 | `score_changed` | `total, delta: int` | `RunLedger` | HUD |
 | `combo_changed` | `multiplier: int` (1 when none) | `RunLedger` | HUD, juice |
+| `squadron_cleared` | `squadron_id, bonus: int, position: Vector3` (the last kill; bonus already scored) | `RunLedger` | "SQUADRON +N" pop-up, fanfare, shake, rumble; power-ups (#145) |
 | `tutorial_prompt_shown` | `prompt: TutorialPrompt.Id` | `TutorialCoach` | HUD tutorial banner |
 | `tutorial_prompt_dismissed` | `prompt: TutorialPrompt.Id, completed: bool` | `TutorialCoach` | HUD tutorial banner |
 
@@ -99,9 +100,10 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `enemy_spawned` | `enemy_id: int, kind: EnemyKind.Kind, position: Vector3` | enemy spawner (*reported*) | indicators; `SpawnDirector`, `IntelCodex` |
 | `enemy_hit` | `enemy_id: int, position: Vector3` | enemy (*reported*, player shots only) | hit juice; `RunLedger` (accuracy) |
 | `enemy_destroyed` | `enemy_id, kind, position, cause: DestroyCause.Cause` | enemy (*reported*) | explosions, hit-stop; `RunLedger`, `SpawnDirector` |
-| `enemy_left_play_sphere` | `enemy_id: int` | Play Sphere (*reported*) | indicators; `SpawnDirector` |
+| `enemy_left_play_sphere` | `enemy_id: int` | Play Sphere (*reported*) | indicators; `SpawnDirector`, `RunLedger` (spoils its Squadron) |
+| `squadron_member_spawned` | `enemy_id, squadron_id, size: int, leader: bool` | enemy field (*reported*, right after the member's `enemy_spawned`) | `RunLedger`; power-ups (#145) |
 
-Every `spawn_requested` must be answered by exactly one `enemy_spawned`; `SpawnDirector` counts unanswered requests as live. At Level Clear `game/` clears the remaining enemies; the next `level_intro_started` resets the director's count.
+Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squadron member's (`order.squadron_id` not 0) is followed by its `squadron_member_spawned`; `SpawnDirector` counts unanswered requests as live. At Level Clear `game/` clears the remaining enemies; the next `level_intro_started` resets the director's count.
 
 ### `Events.boss`
 
@@ -138,6 +140,9 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; `SpawnD
 | `enemies_purge_ordered` | | `DevCommands` (kill all enemies) | enemy field (destroys each enemy as a shot kill, reported as `enemy_destroyed`) |
 
 ## Decisions worth knowing
+
+- **Squadrons (#143).** A Squadron is 3 to 6 craft of a Level's `squadrons.patterns`, in a V, line or echelon (`SquadronFormation`). They fly one shared path, holding fire, until the formation breaks: the player within `SquadronFlight.BREAK_RANGE`, a member shot or lost, or `BREAK_TIME`. Wiping out every member with scoring shots pays `RunRules.squadron_bonus()` (the members' base points again, no combo, not into the Boss Gauge) once, announced as `run.squadron_cleared` at the last kill. A member that escapes, crashes, or dies while the player is down spoils the bonus.
+- **Squadron leaders, for power-ups (#145).** Each squadron's slot 0 is its leader: `SpawnOrder.leader` is true, `enemy.squadron_member_spawned` reports `leader: true` for its enemy id, and the leader wears a ring (`LeaderMarks`). To react to a leader's kill, remember the ids reported with `leader: true` and match them in `enemy.enemy_destroyed`; to drop a pickup for a cleared squadron, listen to `run.squadron_cleared` (its position is the last kill).
 
 - Only shot kills score, and only in the timed phases (Skirmish, Boss Warning, Boss Fight) while the player is not down. Hits are ignored while invulnerable, down, or outside those phases.
 - The Boss Gauge fills only from `kill_scored` points during the Skirmish (combo included), never from boss or Level Clear bonuses, and is capped at the threshold.

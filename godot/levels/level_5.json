@@ -83,6 +83,42 @@
     "wave_size_growth": 3,
     "wave_spread": 0.5
   },
+  "squadrons": {
+    "first_delay": 4,
+    "interval": 12,
+    "patterns": [
+      {
+        "kind": "drone",
+        "size": 5,
+        "formation": "v",
+        "weight": 2,
+        "min_kills": 0
+      },
+      {
+        "kind": "bomber",
+        "size": 3,
+        "formation": "line",
+        "weight": 1,
+        "min_kills": 3
+      },
+      {
+        "kind": "drone",
+        "leader_kind": "enemy_mech",
+        "size": 5,
+        "formation": "v",
+        "weight": 2,
+        "min_kills": 8
+      },
+      {
+        "kind": "bomber",
+        "leader_kind": "enemy_mech",
+        "size": 4,
+        "formation": "echelon",
+        "weight": 1,
+        "min_kills": 12
+      }
+    ]
+  },
   "difficulty": {
     "enemy_speed_scale": 1.4,
     "enemy_fire_rate_scale": 1.4,

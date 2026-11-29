@@ -18,6 +18,16 @@ var speed_scale: float = 1.0
 var fire_rate_scale: float = 1.0
 ## True for a boss escort (spawned during the Boss Fight).
 var escort: bool = false
+## The Squadron (#143) this enemy flies in: 0 for a lone enemy, otherwise an
+## id unique within the Run, shared by every member's order.
+var squadron_id: int = 0
+## Its slot in the formation (0 is the leader) and the squadron's size.
+var squadron_slot: int = 0
+var squadron_size: int = 0
+## The formation's shape (meaningful only when squadron_id is not 0).
+var formation: SquadronFormation.Shape = SquadronFormation.Shape.V
+## True for a squadron's leader (slot 0), the craft with the distinct accent.
+var leader: bool = false
 
 
 func _init(
@@ -38,6 +48,22 @@ func _init(
 	escort = order_escort
 
 
+## Makes this the order of `slot` in squadron `id` of `size` flying in `shape`.
+## Slot 0 is the leader. Returns the order, for chaining.
+func in_squadron(id: int, slot: int, size: int, shape: SquadronFormation.Shape) -> SpawnOrder:
+	squadron_id = id
+	squadron_slot = slot
+	squadron_size = size
+	formation = shape
+	leader = slot == 0
+	return self
+
+
+## True when the order is a squadron member's.
+func is_squadron() -> bool:
+	return squadron_id != 0
+
+
 ## True when both orders describe the same spawn (used by determinism tests).
 func equals(other: SpawnOrder) -> bool:
 	return (
@@ -48,4 +74,9 @@ func equals(other: SpawnOrder) -> bool:
 		and is_equal_approx(speed_scale, other.speed_scale)
 		and is_equal_approx(fire_rate_scale, other.fire_rate_scale)
 		and escort == other.escort
+		and squadron_id == other.squadron_id
+		and squadron_slot == other.squadron_slot
+		and squadron_size == other.squadron_size
+		and formation == other.formation
+		and leader == other.leader
 	)

@@ -10,6 +10,13 @@ extends RefCounted
 ## Every kill in the Skirmish raises the limit (up to limit_max), shrinks the
 ## buffer (down to buffer_min) and raises aggression (up to aggression_max).
 ## A kind joins the weighted pick once the Level has its min_kills kills.
+## Squadrons (#143): the first sweeps in the Level's squadrons.first_delay
+## seconds into the Skirmish, then one every squadrons.interval seconds, its
+## pattern a weighted pick among those open at the kill count. A squadron is
+## announced as one spawn order per member, the leader (slot 0) first, all at
+## the same angle and distance (game/ lays them out in the formation), sharing
+## an id that is unique within the director's life. It skips its turn when the
+## pool has no room for every member.
 ## Boss Warning: nothing new spawns; the survivors stay. Boss Fight: escorts
 ## from the boss's roster, up to its limit. Spawning stops while the player is
 ## destroyed and resumes when it respawns. Nothing ever exceeds the pool size.
@@ -36,6 +43,8 @@ var _aggression: float = 0.0
 var _cooldown: float = 0.0
 var _wave_left: float = 0.0
 var _waves: int = 0
+var _squadron_left: float = 0.0
+var _last_squadron_id: int = 0
 
 
 func _init(events: EventBus, rng: RandomNumberGenerator, levels: Array[LevelDefinition]) -> void:
@@ -85,6 +94,11 @@ func aggression() -> float:
 	return _aggression
 
 
+## The id of the last squadron announced (0 before the first).
+func last_squadron_id() -> int:
+	return _last_squadron_id
+
+
 ## Kills counted toward the ramp in this Level.
 func kills() -> int:
 	return _kills
@@ -104,6 +118,10 @@ func _tick_skirmish(delta: float) -> void:
 				side + _rng.randf_range(-tuning.wave_spread, tuning.wave_spread),
 				false
 			)
+	_squadron_left -= delta
+	if _squadron_left <= 0.0:
+		_squadron_left += _level.squadron_interval
+		_launch_squadron()
 	_cooldown -= delta
 	if _cooldown <= 0.0 and live_count() < floori(_limit):
 		_request(_level.roster, _rng.randf() * TAU, false)
@@ -135,6 +153,50 @@ func _request(roster: Array[LevelDefinition.RosterEntry], angle: float, escort: 
 	)
 	_pending += 1
 	_events.enemy.announce_spawn_requested(order)
+
+
+## Announces one squadron: a pattern picked by weight among those open now,
+## every member at one angle and distance, the leader first.
+func _launch_squadron() -> void:
+	var pattern: LevelDefinition.SquadronPattern = _pick_squadron()
+	if pattern == null or live_count() + pattern.size > _level.spawn.pool:
+		return
+	_last_squadron_id += 1
+	var angle: float = _rng.randf() * TAU
+	for slot: int in pattern.size:
+		var order: SpawnOrder = SpawnOrder.new(
+			pattern.leader_kind if slot == 0 else pattern.kind,
+			angle,
+			_level.spawn.spawn_distance,
+			_aggression,
+			_level.enemy_speed_scale,
+			_level.enemy_fire_rate_scale,
+			false
+		)
+		_pending += 1
+		_events.enemy.announce_spawn_requested(
+			order.in_squadron(_last_squadron_id, slot, pattern.size, pattern.formation)
+		)
+
+
+## A weighted pick among the squadron patterns open at the current kill count.
+func _pick_squadron() -> LevelDefinition.SquadronPattern:
+	var total: float = 0.0
+	for pattern: LevelDefinition.SquadronPattern in _level.squadrons:
+		if pattern.min_kills <= _kills:
+			total += pattern.weight
+	if total <= 0.0:
+		return null
+	var roll: float = _rng.randf() * total
+	var chosen: LevelDefinition.SquadronPattern = null
+	for pattern: LevelDefinition.SquadronPattern in _level.squadrons:
+		if pattern.min_kills > _kills:
+			continue
+		chosen = pattern
+		roll -= pattern.weight
+		if roll < 0.0:
+			break
+	return chosen
 
 
 ## A weighted pick among the roster entries open at the current kill count.
@@ -180,6 +242,7 @@ func _on_level_intro_started(
 	_aggression = tuning.aggression_start
 	_cooldown = 0.0
 	_wave_left = tuning.wave_interval
+	_squadron_left = _level.squadron_first_delay
 	_player_down = false
 
 

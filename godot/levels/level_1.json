@@ -73,6 +73,26 @@
     "wave_size_growth": 2,
     "wave_spread": 0.5
   },
+  "squadrons": {
+    "first_delay": 6,
+    "interval": 16,
+    "patterns": [
+      {
+        "kind": "fighter",
+        "size": 3,
+        "formation": "v",
+        "weight": 3,
+        "min_kills": 0
+      },
+      {
+        "kind": "fighter",
+        "size": 4,
+        "formation": "line",
+        "weight": 1,
+        "min_kills": 10
+      }
+    ]
+  },
   "difficulty": {
     "enemy_speed_scale": 1.0,
     "enemy_fire_rate_scale": 1.0,

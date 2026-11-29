@@ -1,0 +1,54 @@
+#!/bin/sh
+# The Level files against the Level Schema (schemas/level.schema.json), run by
+# scripts/test-shell. Squadrons (#143) are checked here with the real Schema;
+# core/level_definition.gd repeats the same rules at runtime
+# (test_level_parser_rejects_invalid_squadrons).
+
+# rejected <file>: true when the Level Schema refuses the file.
+rejected() {
+  # The schema's $id is not fetched: check-jsonschema reads the local file.
+  if check-jsonschema --schemafile schemas/level.schema.json "$1" >/dev/null 2>&1; then
+    printf '%s was accepted\n' "$1"
+    return 1
+  fi
+}
+
+test_level_squadrons_validate_against_schema() {
+  check-jsonschema --schemafile schemas/level.schema.json godot/levels/level_*.json >/dev/null || return 1
+  for level in godot/levels/level_*.json; do
+    count="$(jq '.squadrons.patterns | length' "${level}")"
+    [ "${count}" -ge 1 ] || {
+      printf '%s: no squadrons\n' "${level}"
+      return 1
+    }
+  done
+  # The Schema's shapes are exactly SquadronFormation's ids.
+  schema_ids="$(jq -r '."$defs".squadron.properties.formation.enum[]' schemas/level.schema.json | sort)"
+  code_ids="$(sed -n 's/^const IDS: Array\[StringName\] = \[\(.*\)\]$/\1/p' godot/types/squadron_formation.gd |
+    tr ',' '\n' | sed 's/[ &"]//g' | sort)"
+  [ -n "${schema_ids}" ] && [ "${schema_ids}" = "${code_ids}" ] || {
+    printf 'schema formations:\n%s\ncode formations:\n%s\n' "${schema_ids}" "${code_ids}"
+    return 1
+  }
+  # Level 1 itself passes (above), so each mutation is what the Schema refuses.
+  d="$(mktemp -d)"
+  status=0
+  for filter in \
+    '.squadrons.patterns[0].size = 2' \
+    '.squadrons.patterns[0].size = 7' \
+    '.squadrons.patterns[0].size = 3.5' \
+    '.squadrons.patterns[0].formation = "circle"' \
+    '.squadrons.patterns[0].kind = "zeppelin"' \
+    '.squadrons.patterns = []' \
+    '.squadrons.interval = 0' \
+    '.squadrons.patterns[0].colour = "red"' \
+    'del(.squadrons)'; do
+    jq "${filter}" godot/levels/level_1.json >"${d}/level_1.json" || status=1
+    rejected "${d}/level_1.json" || {
+      printf 'not rejected: %s\n' "${filter}"
+      status=1
+    }
+  done
+  rm -rf "${d}"
+  return "${status}"
+}

@@ -18,6 +18,7 @@
     "intro",
     "roster",
     "spawner",
+    "squadrons",
     "difficulty",
     "boss",
     "game_over"
@@ -156,6 +157,45 @@
               }
             }
           }
+        }
+      }
+    },
+    "squadron": {
+      "description": "One kind of Squadron (#143): `size` craft (the leader included) flying in `formation` on a shared path, then breaking into their own steering. `kind` flies the wing; `leader_kind`, when given, flies the lead. Every kind must be in the Level's roster (checked at runtime).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "size",
+        "formation",
+        "weight",
+        "min_kills"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/enemy_kind"
+        },
+        "leader_kind": {
+          "$ref": "#/$defs/enemy_kind"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 6
+        },
+        "formation": {
+          "enum": [
+            "v",
+            "line",
+            "echelon"
+          ]
+        },
+        "weight": {
+          "$ref": "#/$defs/positive"
+        },
+        "min_kills": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     }
@@ -406,6 +446,31 @@
           "type": "number",
           "minimum": 0,
           "maximum": 3.15
+        }
+      }
+    },
+    "squadrons": {
+      "description": "The Skirmish's Squadrons (#143): the first sweeps in first_delay seconds into the Skirmish, then one every interval seconds, picked by weight among the patterns open at the Level's kill count (at least one must be open from the first kill).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_delay",
+        "interval",
+        "patterns"
+      ],
+      "properties": {
+        "first_delay": {
+          "$ref": "#/$defs/non_negative"
+        },
+        "interval": {
+          "$ref": "#/$defs/positive"
+        },
+        "patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/squadron"
+          }
         }
       }
     },

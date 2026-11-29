@@ -78,6 +78,34 @@
     "wave_size_growth": 3,
     "wave_spread": 0.5
   },
+  "squadrons": {
+    "first_delay": 5,
+    "interval": 14,
+    "patterns": [
+      {
+        "kind": "fighter",
+        "size": 5,
+        "formation": "v",
+        "weight": 2,
+        "min_kills": 0
+      },
+      {
+        "kind": "interceptor",
+        "size": 4,
+        "formation": "echelon",
+        "weight": 1,
+        "min_kills": 5
+      },
+      {
+        "kind": "fighter",
+        "leader_kind": "interceptor",
+        "size": 5,
+        "formation": "line",
+        "weight": 2,
+        "min_kills": 10
+      }
+    ]
+  },
   "difficulty": {
     "enemy_speed_scale": 1.2,
     "enemy_fire_rate_scale": 1.2,

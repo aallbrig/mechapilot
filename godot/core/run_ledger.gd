@@ -7,8 +7,10 @@ extends RefCounted
 ## so the order of Run-level steps never depends on signal order.
 ##
 ## Listens: flow.game_state_changed, player.player_fired, player.player_hit,
-## player.repair_collected, enemy.enemy_hit, enemy.enemy_destroyed, boss.boss_hit.
+## player.repair_collected, enemy.enemy_hit, enemy.enemy_destroyed,
+## enemy.enemy_left_play_sphere, enemy.squadron_member_spawned, boss.boss_hit.
 ## Announces: run.kill_scored, run.score_changed, run.combo_changed,
+## run.squadron_cleared,
 ## player.armor_changed, player.invulnerability_started,
 ## player.invulnerability_ended, player.player_destroyed, player.life_lost,
 ## player.lives_changed and player.bonus_life_awarded.
@@ -17,10 +19,27 @@ extends RefCounted
 ## (GameState.is_timed) while the player is not down. Hits are ignored while
 ## invulnerable, while down, and outside timed phases. Damage resets the combo.
 ##
+## Squadrons (#143): when every member of a Squadron falls to a scoring shot
+## kill, the ledger adds RunRules.squadron_bonus() of the members' base points
+## (once; no combo, and not into the Boss Gauge) and announces squadron_cleared
+## at the last kill. A member that escapes the Play Sphere, crashes, or dies
+## without scoring spoils its squadron's bonus. A new Level forgets them all.
+##
 ## Developer commands (#116, through DevCommands): developer invulnerability
 ## (hits are ignored while it is on, and a Run started with it on is
 ## dev-assisted), award_points(), restore_armor() and award_life(). Any of them
 ## marks the Run dev-assisted; its summary carries the mark.
+
+
+## One Squadron's account: its size, the base points of the members shot so
+## far, and how many of them.
+class SquadronAccount:
+	extends RefCounted
+
+	var size: int = 0
+	var killed: int = 0
+	var points: int = 0
+
 
 var _events: EventBus
 var _phase: GameState.Phase = GameState.Phase.BOOT
@@ -41,6 +60,10 @@ var _level_hits: int = 0
 var _level_life_lost: bool = false
 var _dev_invulnerable: bool = false
 var _dev_assisted: bool = false
+## Squadrons in the air: squadron id -> account, and enemy id -> squadron id.
+## A spoiled squadron's account is dropped; its members stay mapped to it.
+var _squadrons: Dictionary[int, SquadronAccount] = {}
+var _squadron_of: Dictionary[int, int] = {}
 
 
 func _init(events: EventBus) -> void:
@@ -52,6 +75,8 @@ func _init(events: EventBus) -> void:
 		_events.player.repair_collected.connect(_on_repair_collected),
 		_events.enemy.enemy_hit.connect(_on_enemy_hit),
 		_events.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
+		_events.enemy.enemy_left_play_sphere.connect(_on_enemy_left_play_sphere),
+		_events.enemy.squadron_member_spawned.connect(_on_squadron_member_spawned),
 		_events.boss.boss_hit.connect(_on_boss_hit),
 	]
 	Subscriptions.require_ok("RunLedger", subscribed)
@@ -84,6 +109,8 @@ func start_level(level_number: int) -> void:
 	_level_shots = 0
 	_level_hits = 0
 	_level_life_lost = false
+	_squadrons.clear()
+	_squadron_of.clear()
 
 
 ## Brings the player back at full Armor with the respawn invulnerability.
@@ -240,9 +267,10 @@ func _on_boss_hit(_damage: int, _position: Vector3) -> void:
 
 
 func _on_enemy_destroyed(
-	_enemy_id: int, kind: EnemyKind.Kind, position: Vector3, cause: DestroyCause.Cause
+	enemy_id: int, kind: EnemyKind.Kind, position: Vector3, cause: DestroyCause.Cause
 ) -> void:
 	if cause != DestroyCause.Cause.SHOT or not GameState.is_timed(_phase) or _down:
+		_spoil_squadron(enemy_id)
 		return
 	_run_kills += 1
 	_level_kills += 1
@@ -254,6 +282,47 @@ func _on_enemy_destroyed(
 	var points: int = RunRules.kill_points(kind) * _multiplier
 	_events.run.announce_kill_scored(points, _multiplier, position)
 	_add_points(points)
+	_count_squadron_kill(enemy_id, kind, position)
+
+
+func _on_squadron_member_spawned(enemy_id: int, squadron_id: int, size: int, _leader: bool) -> void:
+	if squadron_id == 0 or _squadron_of.has(enemy_id):
+		return
+	_squadron_of[enemy_id] = squadron_id
+	if not _squadrons.has(squadron_id):
+		var account: SquadronAccount = SquadronAccount.new()
+		account.size = size
+		_squadrons[squadron_id] = account
+
+
+func _on_enemy_left_play_sphere(enemy_id: int) -> void:
+	_spoil_squadron(enemy_id)
+
+
+## A member fell without scoring (or escaped): its squadron pays no bonus.
+func _spoil_squadron(enemy_id: int) -> void:
+	if _squadron_of.has(enemy_id):
+		var _dropped: bool = _squadrons.erase(_squadron_of[enemy_id])
+
+
+## A member's scoring kill; the last one pays the squadron-clear bonus.
+func _count_squadron_kill(enemy_id: int, kind: EnemyKind.Kind, position: Vector3) -> void:
+	if not _squadron_of.has(enemy_id):
+		return
+	var squadron_id: int = _squadron_of[enemy_id]
+	# Counted once: a repeated report of this enemy finds no squadron.
+	var _forgotten: bool = _squadron_of.erase(enemy_id)
+	if not _squadrons.has(squadron_id):
+		return
+	var account: SquadronAccount = _squadrons[squadron_id]
+	account.killed += 1
+	account.points += RunRules.kill_points(kind)
+	if account.killed < account.size:
+		return
+	var _closed: bool = _squadrons.erase(squadron_id)
+	var bonus: int = RunRules.squadron_bonus(account.points)
+	_add_points(bonus)
+	_events.run.announce_squadron_cleared(squadron_id, bonus, position)
 
 
 func _on_player_hit(source: DamageSource.Source, position: Vector3, attack_damage: int) -> void:

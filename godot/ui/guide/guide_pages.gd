@@ -3,7 +3,7 @@ extends RefCounted
 ## The game guide's How to Play pages (#73, #75): one short illustrated page
 ## per topic, each with the controls of the current device.
 
-enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, BOSSES, LEVELS }
+enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, BOSSES, LEVELS }
 
 const TITLES: Dictionary[Topic, String] = {
 	Topic.CONTROLS: "CONTROLS",
@@ -12,6 +12,7 @@ const TITLES: Dictionary[Topic, String] = {
 	Topic.ARMOR: "ARMOR AND REPAIR KITS",
 	Topic.LIVES: "LIVES AND THE BONUS LIFE",
 	Topic.COMBOS: "COMBOS",
+	Topic.SQUADRONS: "SQUADRONS",
 	Topic.BOSSES: "THE BOSS GAUGE AND BOSSES",
 	Topic.LEVELS: "LEVELS",
 }
@@ -47,6 +48,11 @@ const BODIES: Dictionary[Topic, String] = {
 	(
 		"Kills within 1.2 seconds of each other raise the multiplier, up to x8, and"
 		+ " every kill scores times it. Taking a hit resets it."
+	),
+	Topic.SQUADRONS:
+	(
+		"Squadrons sweep in as one formation behind a ringed leader, then break apart"
+		+ " when you close in. Shoot down every one of them and they pay their points again."
 	),
 	Topic.BOSSES:
 	(

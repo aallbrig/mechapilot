@@ -7,7 +7,8 @@ extends Node3D
 ## drawn by the field's TelegraphGlows, one draw for every enemy, so an enemy
 ## costs just its model's draws. The model kit's contract holds: the nose
 ## points along +X, the top along +Y, and set_flash() swaps in the shared
-## white hit flash.
+## white hit flash. A Squadron leader (#143) wears the leader's accent: a
+## ring drawn by the field's LeaderMarks, one draw for every leader.
 
 ## The model's length (along +X) at a look_scale of 1, in world units.
 const MODEL_LENGTH: float = 2.4
@@ -27,6 +28,7 @@ var _glow: Node3D = Node3D.new()
 var _glow_energy: float = GLOW_IDLE
 var _glowing: bool = false
 var _flashing: bool = false
+var _leader: bool = false
 
 
 ## The model of `kind` at `size` times its base scale.
@@ -55,6 +57,15 @@ func set_flash(on: bool) -> void:
 
 func is_flashing() -> bool:
 	return _flashing
+
+
+## Wear the Squadron leader's accent, or not.
+func set_leader(on: bool) -> void:
+	_leader = on
+
+
+func is_leader() -> bool:
+	return _leader
 
 
 ## The attack telegraph: 0 is idle (no glow), 1 is about to fire.
