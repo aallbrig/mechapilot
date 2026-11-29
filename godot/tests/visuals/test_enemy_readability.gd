@@ -11,6 +11,18 @@ extends GdUnitTestSuite
 
 const SKY_COMMON: ShaderInclude = preload("res://game/visuals/sky/sky_common.gdshaderinc")
 const NIGHT_SKY: Shader = preload("res://game/visuals/sky/themes/night.gdshader")
+## sky_out()'s body, exactly: _sky_out() below is its mirror, so the shader
+## cannot change without the mirror (and the tests on it) changing too.
+const SKY_OUT_BODY: String = """vec3 sky_out(vec3 color) {
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak <= SKY_KNEE) {
+		return color;
+	}
+	float room = SKY_MAX - SKY_KNEE;
+	float eased = SKY_KNEE + room * (1.0 - exp((SKY_KNEE - peak) / room));
+	float heat = smoothstep(1.5 * SKY_MAX, 3.0 * SKY_MAX, peak) * SKY_HEAT;
+	return mix(color * (eased / peak), vec3(eased), heat);
+}"""
 
 
 func test_every_enemy_reads_against_every_level_sky() -> void:
@@ -170,11 +182,11 @@ func test_skies_never_bloom_over_enemies() -> void:
 	var wrong: Array[String] = []
 	var common: ShaderInclude = SKY_COMMON
 	var code: String = common.code if common != null else ""
-	var cap: float = 0.85
-	if not code.contains("const float SKY_MAX = 0.85;"):
-		wrong.append("sky_common's SKY_MAX is not 0.85")
-	if not code.contains("return min(color, vec3(SKY_MAX));"):
-		wrong.append("sky_out() does not cap at SKY_MAX")
+	var cap: float = _shader_const(code, "SKY_MAX")
+	if cap <= 0.0 or cap >= 1.0:
+		wrong.append("sky_common's SKY_MAX %s is not under the display's white" % cap)
+	if not code.contains(SKY_OUT_BODY):
+		wrong.append("sky_out() is not the hue-keeping cap that _sky_out() mirrors")
 	for sky_id: StringName in SkyLibrary.ids():
 		var sky: SkyEnvironment = SkyLibrary.instantiate(sky_id)
 		var shader: Shader = sky.sky_material().shader
@@ -190,6 +202,85 @@ func test_skies_never_bloom_over_enemies() -> void:
 			)
 		sky.free()
 	var _capped: GdUnitAssert = assert_array(wrong).is_empty()
+
+
+## The sky's cap must not grey the suns: capping each channel turned Level 1's
+## dawn sun into a flat grey patch. A warm sun pixel through sky_out() keeps
+## its hue within 3 degrees and at least 80% of its saturation, and stays
+## under the cap; the per-channel cap it replaced fails the same check.
+func test_sky_cap_keeps_warm_suns_warm() -> void:
+	var common: ShaderInclude = SKY_COMMON
+	var code: String = common.code if common != null else ""
+	var cap: float = _shader_const(code, "SKY_MAX")
+	var knee: float = _shader_const(code, "SKY_KNEE")
+	var heat: float = _shader_const(code, "SKY_HEAT")
+	var _body: GdUnitAssert = assert_bool(code.contains(SKY_OUT_BODY)).is_true()
+	var _knee: GdUnitAssert = assert_bool(knee > 0.0 and knee < cap).is_true()
+	var _heat: GdUnitAssert = assert_bool(heat >= 0.0 and heat <= 0.2).is_true()
+	var dawn: SkyEnvironment = SkyLibrary.instantiate(&"dawn")
+	var sun_param: Variant = dawn.sky_material().get_shader_parameter("sun_color")
+	var horizon_param: Variant = dawn.sky_material().get_shader_parameter("horizon_color")
+	dawn.free()
+	var sun: Color = sun_param if sun_param is Color else Color.BLACK
+	var horizon: Color = horizon_param if horizon_param is Color else Color.BLACK
+	var _warm: GdUnitAssert = assert_float(sun.s).is_greater(0.2)
+	var sky: PackedFloat32Array = PackedFloat32Array([cap, knee, heat])
+	var _kept: GdUnitAssert = assert_array(_greyed_suns(sun, horizon, sky, false)).is_empty()
+	var _replayed: GdUnitAssert = assert_array(_greyed_suns(sun, horizon, sky, true)).is_not_empty()
+
+
+## The ways a cap greys or blooms warm sun pixels: dawn's sun colour over its
+## horizon, from the halo's edge to the disc's core, through sky_out() (or,
+## replayed, the per-channel cap sky_out() replaced).
+func _greyed_suns(
+	sun: Color, horizon: Color, sky: PackedFloat32Array, per_channel: bool
+) -> Array[String]:
+	var cap: float = sky[0]
+	var wrong: Array[String] = []
+	for strength: float in [0.4, 0.8, 1.2, 1.6, 2.4]:
+		var pixel: Color = horizon + sun * strength
+		var drawn: Color = (
+			_per_channel_cap(pixel, cap) if per_channel else _sky_out(pixel, cap, sky[1], sky[2])
+		)
+		var hue_gap: float = absf(drawn.h - pixel.h) * 360.0
+		hue_gap = minf(hue_gap, 360.0 - hue_gap)
+		var peak: float = maxf(drawn.r, maxf(drawn.g, drawn.b))
+		if hue_gap > 3.0:
+			wrong.append("sun x%s: hue moved %.1f degrees" % [strength, hue_gap])
+		if drawn.s < pixel.s * 0.8:
+			wrong.append("sun x%s: saturation %.2f of %.2f" % [strength, drawn.s, pixel.s])
+		if peak > cap + 0.0001:
+			wrong.append("sun x%s: drawn at %.3f, over the cap" % [strength, peak])
+	return wrong
+
+
+## GDScript's copy of sky_common's sky_out() (SKY_OUT_BODY).
+static func _sky_out(color: Color, cap: float, knee: float, heat: float) -> Color:
+	var peak: float = maxf(color.r, maxf(color.g, color.b))
+	if peak <= knee:
+		return color
+	var room: float = cap - knee
+	var eased: float = knee + room * (1.0 - exp((knee - peak) / room))
+	var pale: float = smoothstep(1.5 * cap, 3.0 * cap, peak) * heat
+	var scaled: Color = color * (eased / peak)
+	var white: Color = Color(eased, eased, eased)
+	return Color(
+		lerpf(scaled.r, white.r, pale),
+		lerpf(scaled.g, white.g, pale),
+		lerpf(scaled.b, white.b, pale)
+	)
+
+
+## The cap sky_out() used to be, replayed: min(color, vec3(SKY_MAX)).
+static func _per_channel_cap(color: Color, cap: float) -> Color:
+	return Color(minf(color.r, cap), minf(color.g, cap), minf(color.b, cap))
+
+
+static func _shader_const(code: String, const_name: String) -> float:
+	var found: RegExMatch = (
+		RegEx.create_from_string("const float %s = ([0-9.]+);" % const_name).search(code)
+	)
+	return found.get_string(1).to_float() if found != null else -1.0
 
 
 ## The camera places that ReadabilityCapture.places() must cover: each sun

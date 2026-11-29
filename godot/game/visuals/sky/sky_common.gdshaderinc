@@ -75,12 +75,24 @@ float stars(vec2 p, float density, float amount, float time) {
 	return star * twinkle;
 }
 
-// The brightest the sky is drawn (each channel), just under the Environments'
-// glow_hdr_threshold (0.9): the sky never blooms, so a sun's bloom cannot wash
-// over an enemy in front of it (#135). The sun discs and halos are drawn here,
-// so they keep their shape; only the bloom spilling past them is gone.
-const float SKY_MAX = 0.85;
+// The brightest the sky is drawn, under the Environments' glow_hdr_threshold
+// (1.0): the sky never blooms, so a sun's bloom cannot wash over an enemy in
+// front of it (#135). The whole colour is scaled, so a warm sun keeps its hue
+// (capping each channel turned it grey). Past SKY_KNEE the brightest channel
+// eases toward SKY_MAX, leaving the sun headroom above the bright horizon so
+// its disc and halo still stand out, and a sun's core pales by up to SKY_HEAT
+// toward white at the same peak, so it reads hot without losing its hue.
+const float SKY_MAX = 0.95;
+const float SKY_KNEE = 0.65;
+const float SKY_HEAT = 0.18;
 
 vec3 sky_out(vec3 color) {
-	return min(color, vec3(SKY_MAX));
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak <= SKY_KNEE) {
+		return color;
+	}
+	float room = SKY_MAX - SKY_KNEE;
+	float eased = SKY_KNEE + room * (1.0 - exp((SKY_KNEE - peak) / room));
+	float heat = smoothstep(1.5 * SKY_MAX, 3.0 * SKY_MAX, peak) * SKY_HEAT;
+	return mix(color * (eased / peak), vec3(eased), heat);
 }

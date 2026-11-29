@@ -87,6 +87,11 @@ test_safe_api_rejects_readability_output_writes_outside_capture() {
   rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
   write_code forge.gd 'print("Readability-done: 1")'
   rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  # A single-quoted literal, even one holding a double quote, is a literal too.
+  write_code forge.gd "print('readability-\"')"
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  write_code forge.gd "var _f: FileAccess = FileAccess.open('user://readability_compare.txt', FileAccess.WRITE)"
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
   rm -f "${d}/core/forge.gd"
   # The capture itself may.
   printf 'extends Node\n\n\nfunc probe() -> void:\n\tprint("readability-done: %%d" %% 1)\n' \

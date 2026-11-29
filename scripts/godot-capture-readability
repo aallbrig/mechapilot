@@ -34,7 +34,8 @@
 #            build/readability/contact_sheet.png (labelled frames, worst first),
 #            build/readability/contrast.tsv (level, sky, subject, camera x,
 #            altitude, spot, normal, deuteranopia, protanopia) and
-#            build/readability/compare.txt (the renderer, then the verdict)
+#            build/readability/compare.txt (the renderer, then the verdict,
+#            then the capture's wall-clock seconds, so a stall stands out)
 #
 # Usage: scripts/godot-capture-readability [capture|compare] [project-dir]
 set -eu
@@ -97,6 +98,7 @@ find_sheets() {
 }
 find_sheets | while IFS= read -r old; do rm -f "${old}"; done
 
+started="$(date +%s)"
 if [ "${godot_os}" = Linux ]; then
   if ! command -v xvfb-run >/dev/null 2>&1; then
     fail 'xvfb-run is needed on Linux (apt install xvfb xauth libgl1-mesa-dri)'
@@ -138,10 +140,11 @@ sleep 1
 kill "${pid}" 2>/dev/null || true
 wait "${pid}" 2>/dev/null || true
 pid=""
+elapsed=$(($(date +%s) - started))
 
 if [ "${finished}" != yes ]; then
   tail -n 40 "${work}/run.log" >&2
-  fail 'the capture did not finish'
+  fail "the capture did not finish (stopped after ${elapsed}s)"
 fi
 if grep -A 3 -E '(ERROR|SCRIPT ERROR):' "${work}/run.log" >&2; then
   fail 'the capture logged errors'
@@ -187,7 +190,7 @@ sed -n 's/^readability: //p' "${work}/run.log" >"${out_dir}/contrast.tsv"
 
 if [ "${mode}" = capture ]; then
   cp "${out_dir}/rendered.json" "${captures}"
-  printf 'godot-capture-readability: %s (%s samples, %s)\n' "${captures}" "${count}" "${renderer}"
+  printf 'godot-capture-readability: %s (%s samples, %s, %ss)\n' "${captures}" "${count}" "${renderer}" "${elapsed}"
   printf 'godot-capture-readability: %s/contact_sheet.png, %s/contrast.tsv\n' "${out_dir}" "${out_dir}"
   exit 0
 fi
@@ -196,9 +199,10 @@ verdict=0
 {
   printf 'renderer: %s\n' "${renderer}"
   "${here}/readability-judge" "${captures}" "${out_dir}/rendered.json" || verdict=$?
+  printf 'capture-seconds: %s\n' "${elapsed}"
 } >"${out_dir}/compare.txt"
 if [ "${verdict}" -ne 0 ]; then
   sed -n '3,42p' "${out_dir}/compare.txt" >&2
   fail "${captures} does not match a real render (${count} samples, ${renderer}); see ${out_dir}/compare.txt"
 fi
-printf 'godot-capture-readability: %s matches a real render (%s samples, %s)\n' "${captures}" "${count}" "${renderer}"
+printf 'godot-capture-readability: %s matches a real render (%s samples, %s, %ss)\n' "${captures}" "${count}" "${renderer}" "${elapsed}"
