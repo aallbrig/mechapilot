@@ -187,8 +187,11 @@ let renderer = "unknown";
 try {
   await page.goto(`${url}index.html`, { waitUntil: "load" });
   renderer = await webglRenderer(page);
+  // Chromium falls back to software without a word when Metal is unavailable.
+  const fellBack = gl === "metal" && !/Metal/.test(renderer);
+  if (fellBack) problems.push(`PLAYTEST_GL=metal, but the renderer is ${renderer} (use PLAYTEST_GL=software)`);
   video = page.video();
-  for (const [i, step] of scenario.steps.entries()) {
+  for (const [i, step] of fellBack ? [] : scenario.steps.entries()) {
     try {
       await run(step);
     } catch (err) {

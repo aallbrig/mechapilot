@@ -70,6 +70,7 @@ test_playtest_scenarios_are_valid() {
     'FAIL no-captures: needs at least one capture' \
     'FAIL duplicate-capture: step 3: capture "a" is not unique' \
     'FAIL two-actions: step 2: needs exactly one of' \
+    'FAIL unconfirmed-click: step 3: the click at step 2 needs a marker step before this capture' \
     'FAIL touch-on-desktop: step 2: touch steps need a touch scenario'; do
     case "${out}" in
     *"${want}"*) ;;
@@ -79,6 +80,40 @@ test_playtest_scenarios_are_valid() {
       ;;
     esac
   done
+}
+
+# A stand-in Developer console: a full-viewport canvas whose "SUMMON BOSS"
+# button covers the $1 half (left or right). A click on it prints the marker
+# the game prints when the rules apply the command.
+console_page() {
+  mkdir -p "${d}/web"
+  test="$([ "$1" = left ] && printf 'e.clientX < innerWidth / 2' || printf 'e.clientX >= innerWidth / 2')"
+  printf '<!doctype html><title>x</title><style>body{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas id="canvas"></canvas><script>console.log("mechapilot: boot ok"); document.addEventListener("click", (e) => { if (%s) console.log("mechapilot: dev command FILL_BOSS_GAUGE applied"); });</script>\n' "${test}" >"${d}/web/index.html"
+}
+
+play_console_click() {
+  PLAYTEST_GL=software scripts/run-with-timeout 120 node tests/e2e/playtest/run.mjs \
+    --scenarios tests/fixtures/playtest/scenarios.mjs "${d}/web" console-click "${d}/out"
+}
+
+test_playtest_fails_when_a_console_click_misses() {
+  scratch
+  # The click (100, 100 UI pixels from the top-left) lands on the button.
+  console_page left
+  play_console_click || return 1
+  jq -e '[.frames[].name] == ["after-click"]' "${d}/out/moments.json" >/dev/null || return 1
+  # The console layout moved the button: the same click misses, and the
+  # scenario fails before it captures a frame of the wrong moment.
+  console_page right
+  out="$(play_console_click 2>&1)" && return 1
+  case "${out}" in
+  *'FAIL step 3 ('*'): no "mechapilot: dev command FILL_BOSS_GAUGE applied" within 3000 ms'*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  jq -e '.frames == []' "${d}/out/moments.json" >/dev/null || return 1
 }
 
 test_playtest_fails_on_console_error() {

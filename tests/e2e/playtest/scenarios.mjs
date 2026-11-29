@@ -22,7 +22,9 @@
 //   { click: [x, y], from: [ax, ay] } click a point given in UI pixels (the
 //                                    game's 640-pixel short side) from an
 //                                    anchor in canvas fractions ([0, 0] the
-//                                    top-left corner, [1, 1] the bottom-right)
+//                                    top-left corner, [1, 1] the bottom-right).
+//                                    A marker step must follow it before the
+//                                    next capture: the game's proof it landed.
 //
 // Level jumps use the Developer console's own buttons (#116); the game has no
 // test-only hooks.
@@ -68,16 +70,26 @@ const TOUCH_FLIGHT = [
 // one's centre in UI pixels from the top-left corner, measured from a capture
 // of the open console in the landscape 1280x720 viewport every-level uses. The
 // panel there is as wide as its content needs, so these hold for that
-// viewport only. A changed console layout breaks the jump loudly: the next
-// Level's play marker never prints.
+// viewport only. Each click is proven by the marker the game prints when the
+// rules apply the command (godot/game/run/play_markers.gd), so a click that
+// misses fails the playtest instead of capturing the wrong moment.
 const CONSOLE_BUTTONS = {
-  invulnerable: [609, 477],
-  boss: [609, 531],
-  skip: [807, 531],
+  invulnerable: { at: [609, 477], command: "TOGGLE_INVULNERABILITY" },
+  boss: { at: [609, 531], command: "FILL_BOSS_GAUGE" },
+  skip: { at: [807, 531], command: "SKIP_LEVEL" },
 };
-const consoleButton = (id) => ({ click: CONSOLE_BUTTONS[id], from: [0, 0] });
+const COMMAND_TIMEOUT_MS = 5_000;
+const BOSS_TIMEOUT_MS = 10_000;
+export const devCommandMarker = (command) => `mechapilot: dev command ${command} applied`;
+const BOSS_MARKER = "mechapilot: boss ";
 const TOGGLE_CONSOLE = { press: "Backquote" };
-const consoleCommand = (id) => [TOGGLE_CONSOLE, { wait: 400 }, consoleButton(id), { wait: 300 }, TOGGLE_CONSOLE];
+const consoleCommand = (id) => [
+  TOGGLE_CONSOLE,
+  { wait: 400 },
+  { click: CONSOLE_BUTTONS[id].at, from: [0, 0] },
+  { marker: devCommandMarker(CONSOLE_BUTTONS[id].command), timeoutMs: COMMAND_TIMEOUT_MS },
+  TOGGLE_CONSOLE,
+];
 
 const boot = (startTap = "centre") => [
   { marker: BOOT_MARKER, timeoutMs: BOOT_TIMEOUT_MS },
@@ -148,7 +160,9 @@ function everyLevel() {
     steps.push(...fly(4_000, level), { capture: `level-${level}-skirmish` });
     steps.push(...consoleCommand("boss"));
     steps.push(...fly(1_000, level + 1), { capture: `level-${level}-boss-warning` });
-    steps.push(...fly(6_000, level + 2), { capture: `level-${level}-boss-fight` });
+    // The boss arrives when the warning ends.
+    steps.push({ marker: BOSS_MARKER, timeoutMs: BOSS_TIMEOUT_MS });
+    steps.push(...fly(4_000, level + 2), { capture: `level-${level}-boss-fight` });
     // Skipping the last Level wins the Run: Victory, where Enter would play again.
     const last = level === LEVEL_COUNT;
     steps.push(...consoleCommand("skip"), { wait: 1_500 }, { capture: last ? "victory" : `level-${level}-clear` });
@@ -223,6 +237,8 @@ export function validateScenario(name, s) {
   if (!Array.isArray(s.steps) || s.steps.length === 0) return [...problems, `${name}: needs steps`];
   const names = new Set();
   let firstMarker = true;
+  // The step number of a click no marker has confirmed yet, or 0.
+  let unconfirmedClick = 0;
   s.steps.forEach((step, i) => {
     const at = (msg) => bad(`step ${i + 1}: ${msg}`);
     if (step === null || typeof step !== "object") return at("not an object");
@@ -239,8 +255,10 @@ export function validateScenario(name, s) {
         if (!isMs(step.timeoutMs)) at("marker needs timeoutMs");
         if (firstMarker && v !== BOOT_MARKER) at(`the first marker must be "${BOOT_MARKER}"`);
         firstMarker = false;
+        unconfirmedClick = 0;
         break;
       case "capture":
+        if (unconfirmedClick > 0) at(`the click at step ${unconfirmedClick} needs a marker step before this capture`);
         if (typeof v !== "string" || !NAME.test(v)) at("a capture name is lowercase kebab-case");
         else if (names.has(v)) at(`capture "${v}" is not unique`);
         else names.add(v);
@@ -268,9 +286,11 @@ export function validateScenario(name, s) {
       case "click":
         if (!isPoint(v, Number.isFinite)) at("click needs [x, y] UI pixels");
         if (!isPoint(step.from, isFraction)) at("click needs from: [ax, ay] canvas fractions");
+        unconfirmedClick = i + 1;
         break;
     }
   });
+  if (unconfirmedClick > 0) bad(`the click at step ${unconfirmedClick} needs a marker step after it`);
   if (names.size === 0) bad("needs at least one capture");
   if (firstMarker) bad("needs a marker step");
   return problems;

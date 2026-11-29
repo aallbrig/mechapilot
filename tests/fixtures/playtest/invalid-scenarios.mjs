@@ -12,6 +12,10 @@ export const scenarios = {
     description: "a step that does two things",
     steps: [{ marker: "mechapilot: boot ok", timeoutMs: 1_000 }, { capture: "a", wait: 10 }],
   },
+  "unconfirmed-click": {
+    description: "a click captured before any marker proves it landed",
+    steps: [{ marker: "mechapilot: boot ok", timeoutMs: 1_000 }, { click: [10, 10], from: [0, 0] }, { capture: "a" }],
+  },
   "touch-on-desktop": {
     description: "a touch step outside a touch scenario",
     steps: [{ marker: "mechapilot: boot ok", timeoutMs: 1_000 }, { touch: [[0.5, 0.5]], ms: 100 }, { capture: "a" }],
