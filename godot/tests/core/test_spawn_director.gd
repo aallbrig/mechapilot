@@ -4,6 +4,9 @@ extends GdUnitTestSuite
 
 const STEP: float = 1.0 / 60.0
 const SEED: int = 7331
+## Seconds between waves in the tests that time the trickle and the waves
+## apart: over twice what the trickle takes to fill Level 1's live limit.
+const WAVE_GAP: float = 40.0
 
 var _bus: EventBus
 var _levels: Array[LevelDefinition] = []
@@ -59,6 +62,18 @@ func _advance(director: SpawnDirector, seconds: float) -> void:
 	while left > 1e-6:
 		director.tick(minf(STEP, left))
 		left -= STEP
+
+
+## Level 1's spawn tuning with waves far enough apart (WAVE_GAP) for the
+## trickle to fill the live limit first, and one Squadron only after it has:
+## Level 1's own sky fills from the trickle, waves and Squadrons at once
+## (#142), and these tests time each alone.
+func _slow_waves() -> LevelDefinition.SpawnTuning:
+	var level: LevelDefinition = _levels[0]
+	level.spawn.wave_interval = WAVE_GAP
+	level.squadron_first_delay = WAVE_GAP * 0.5
+	level.squadron_interval = WAVE_GAP * 10.0
+	return level.spawn
 
 
 ## Orders made so far that are not Squadron members.
@@ -126,8 +141,8 @@ func test_spawn_director_limit_ramps_with_kills() -> void:
 
 
 func test_spawn_director_respects_live_limit() -> void:
+	var tuning: LevelDefinition.SpawnTuning = _slow_waves()
 	var director: SpawnDirector = _director(1)
-	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval - 1.0)
 	# A Squadron arrived meanwhile: its members count as live and hold the trickle back.
 	var squadron: int = _squadron_orders.size()
@@ -140,8 +155,8 @@ func test_spawn_director_respects_live_limit() -> void:
 
 
 func test_spawn_director_sends_waves_on_interval() -> void:
+	var tuning: LevelDefinition.SpawnTuning = _slow_waves()
 	var director: SpawnDirector = _director(1)
-	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval + STEP)
 	var first_wave: int = _lone_orders() - floori(tuning.limit_start)
 	_advance(director, tuning.wave_interval)
