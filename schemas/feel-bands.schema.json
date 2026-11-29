@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aallbrig/mechapilot/schemas/feel-bands.schema.json",
+  "title": "feel bands",
+  "description": "godot/tests/feel/bands.json: the target band of every metric the game-feel collector (#140) measures. FeelBands reads it; it is the single source of the bands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["about", "set_on", "bands"],
+  "properties": {
+    "about": { "type": "string", "minLength": 1 },
+    "set_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "When the bands were last set (YYYY-MM-DD)." },
+    "bands": {
+      "type": "array",
+      "minItems": 14,
+      "maxItems": 14,
+      "items": { "$ref": "#/$defs/band" },
+      "allOf": [
+        { "contains": { "properties": { "metric": { "const": "dead_air_share" } } } },
+        { "contains": { "properties": { "metric": { "const": "dead_air_longest_s" } } } },
+        { "contains": { "properties": { "metric": { "const": "first_contact_s" } } } },
+        { "contains": { "properties": { "metric": { "const": "enemies_on_screen_p50" } } } },
+        { "contains": { "properties": { "metric": { "const": "hostile_shots_on_screen_p50" } } } },
+        { "contains": { "properties": { "metric": { "const": "kills_per_min" } } } },
+        { "contains": { "properties": { "metric": { "const": "shots_per_kill" } } } },
+        { "contains": { "properties": { "metric": { "const": "close_calls_per_min" } } } },
+        { "contains": { "properties": { "metric": { "const": "damage_events_per_min" } } } },
+        { "contains": { "properties": { "metric": { "const": "skirmish_s" } } } },
+        { "contains": { "properties": { "metric": { "const": "boss_fight_s" } } } },
+        { "contains": { "properties": { "metric": { "const": "gauge_flat_longest_s" } } } },
+        { "contains": { "properties": { "metric": { "const": "kinds_seen_by_half" } } } },
+        { "contains": { "properties": { "metric": { "const": "untelegraphed_hits" } } } }
+      ]
+    }
+  },
+  "$defs": {
+    "metric": {
+      "enum": [
+        "dead_air_share",
+        "dead_air_longest_s",
+        "first_contact_s",
+        "enemies_on_screen_p50",
+        "hostile_shots_on_screen_p50",
+        "kills_per_min",
+        "shots_per_kill",
+        "close_calls_per_min",
+        "damage_events_per_min",
+        "skirmish_s",
+        "boss_fight_s",
+        "gauge_flat_longest_s",
+        "kinds_seen_by_half",
+        "untelegraphed_hits"
+      ]
+    },
+    "band": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "definition"],
+      "minProperties": 3,
+      "properties": {
+        "metric": { "$ref": "#/$defs/metric" },
+        "definition": { "type": "string", "minLength": 1 },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "min_by_level": {
+          "type": "array",
+          "description": "One minimum per Level, Level 1 first.",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "type": "number" }
+        },
+        "min_roster_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "At least this share of the Level's roster (1 = the whole roster)."
+        }
+      }
+    }
+  }
+}

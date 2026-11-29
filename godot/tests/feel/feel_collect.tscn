@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/feel/feel_collect.gd" id="1_collect"]
+
+[node name="FeelCollect" type="Node"]
+script = ExtResource("1_collect")

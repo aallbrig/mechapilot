@@ -180,3 +180,43 @@ func test_pause_freezes_level_timers() -> void:
 	var _then_skirmish: GdUnitAssert = assert_int(_h.machine.state()).is_equal(
 		GameState.Phase.SKIRMISH
 	)
+
+
+func test_progression_starts_each_run_at_the_start_level() -> void:
+	var started: Array[int] = []
+	var intros: Array[int] = []
+	var subscribed: Array[int] = [
+		_h.bus.run.run_started.connect(func(level: int) -> void: started.append(level)),
+		_h.bus.run.level_intro_started.connect(
+			func(level: int, _n: String, _o: String, _d: float) -> void: intros.append(level)
+		),
+	]
+	var _heard: GdUnitAssert = assert_int(subscribed.count(OK)).is_equal(subscribed.size())
+	var accepted: bool = _h.progression.set_start_level(3)
+	_h.start_run()
+	var gauge_threshold: int = _h.progression.current_level().boss.threshold
+	_h.advance(_h.levels[2].intro_duration + RunHarness.STEP)
+	_h.reach_boss_fight()
+	_h.defeat_boss()
+	_h.bus.flow.announce_continue_requested()
+	var _accepted: GdUnitAssert = assert_bool(accepted).is_true()
+	var _reported: GdUnitAssert = assert_int(_h.progression.start_level()).is_equal(3)
+	var _run_at_three: GdUnitAssert = assert_array(started).is_equal([3])
+	var _then_four: GdUnitAssert = assert_array(intros).is_equal([3, 4])
+	var _threes_gauge: GdUnitAssert = assert_int(gauge_threshold).is_equal(
+		_h.levels[2].boss.threshold
+	)
+	var _threes_boss: GdUnitAssert = assert_array(_h.summoned).is_equal([&"hornet"])
+	var _fresh: GdUnitAssert = assert_int(_h.ledger.lives()).is_equal(RunRules.START_LIVES)
+
+
+func test_progression_refuses_a_start_level_outside_the_levels() -> void:
+	var refused: Array[bool] = [
+		_h.progression.set_start_level(0),
+		_h.progression.set_start_level(RunRules.LEVEL_COUNT + 1),
+		_h.progression.set_start_level(-2),
+	]
+	_h.start_run()
+	var _refused: GdUnitAssert = assert_array(refused).is_equal([false, false, false])
+	var _still_one: GdUnitAssert = assert_int(_h.progression.start_level()).is_equal(1)
+	var _level_one: GdUnitAssert = assert_int(_h.progression.level_number()).is_equal(1)

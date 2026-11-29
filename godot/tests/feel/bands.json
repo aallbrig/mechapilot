@@ -1,0 +1,81 @@
+{
+  "about": "Target feel bands for an arcade aerial shooter in the Time Pilot mould: a sky that is never empty, constant low-grade threat, short tension spikes, and a boss every one to two minutes. Opinionated starting values, set on 2026-11-28 before any measurement; retune one only with a stated reason (owner feedback or a reference measurement), recorded in the PR that changes it. On screen means inside the gameplay camera's view frustum; the Skirmish is the part of a Level before the Boss Warning; the fight runs from the Skirmish to the boss's defeat. Times are game seconds.",
+  "set_on": "2026-11-28",
+  "bands": [
+    {
+      "metric": "dead_air_share",
+      "definition": "Share of Skirmish time with no enemy on screen",
+      "max": 0.05
+    },
+    {
+      "metric": "dead_air_longest_s",
+      "definition": "Longest Skirmish stretch with no enemy on screen, in seconds",
+      "max": 2.0
+    },
+    {
+      "metric": "first_contact_s",
+      "definition": "Seconds from the start of the Skirmish to the first enemy on screen",
+      "max": 2.0
+    },
+    {
+      "metric": "enemies_on_screen_p50",
+      "definition": "Median number of enemies on screen during the Skirmish, rising by about 1 per Level",
+      "min_by_level": [3, 4, 5, 6, 7, 8]
+    },
+    {
+      "metric": "hostile_shots_on_screen_p50",
+      "definition": "Median number of enemy projectiles on screen during the Skirmish: Level 1 at least 1, Level 6 at least 4, evenly between",
+      "min_by_level": [1, 1.6, 2.2, 2.8, 3.4, 4]
+    },
+    {
+      "metric": "kills_per_min",
+      "definition": "Shot kills per minute of Skirmish",
+      "min": 20,
+      "max": 45
+    },
+    {
+      "metric": "shots_per_kill",
+      "definition": "Player shots fired in the Skirmish per shot kill",
+      "min": 2,
+      "max": 8
+    },
+    {
+      "metric": "close_calls_per_min",
+      "definition": "Enemy projectiles or bodies passing within 1.5 units of the mech (surface to surface) without hitting, per minute of the fight",
+      "min": 4
+    },
+    {
+      "metric": "damage_events_per_min",
+      "definition": "Times the player was hit, per minute of the fight",
+      "min": 0.5,
+      "max": 4
+    },
+    {
+      "metric": "skirmish_s",
+      "definition": "Seconds from the start of the Skirmish to the Boss Warning",
+      "min": 60,
+      "max": 120
+    },
+    {
+      "metric": "boss_fight_s",
+      "definition": "Seconds from the Boss Warning to the boss's defeat",
+      "min": 25,
+      "max": 75
+    },
+    {
+      "metric": "gauge_flat_longest_s",
+      "definition": "Longest Skirmish stretch in which the Boss Gauge did not rise, in seconds",
+      "max": 10
+    },
+    {
+      "metric": "kinds_seen_by_half",
+      "definition": "Distinct enemy kinds seen on screen by the halfway point of the Skirmish; the band is the Level's whole roster",
+      "min_roster_share": 1.0
+    },
+    {
+      "metric": "untelegraphed_hits",
+      "definition": "Hits on the player whose hostile gave no warning (on screen, or the charge glow it fired from) at least 0.3 s before",
+      "max": 0
+    }
+  ]
+}

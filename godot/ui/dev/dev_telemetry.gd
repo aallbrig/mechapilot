@@ -326,6 +326,7 @@ func _log_enemy(c: EventBus.EnemyChannel) -> Array[int]:
 		c.enemy_destroyed.connect(_on_four.bind("enemy.enemy_destroyed")),
 		c.enemy_left_play_sphere.connect(_on_one.bind("enemy.enemy_left_play_sphere")),
 		c.squadron_member_spawned.connect(_on_four.bind("enemy.squadron_member_spawned")),
+		c.enemy_telegraph_started.connect(_on_three.bind("enemy.enemy_telegraph_started")),
 	]
 
 
@@ -337,6 +338,7 @@ func _log_boss(c: EventBus.BossChannel) -> Array[int]:
 		c.boss_damaged.connect(_on_two.bind("boss.boss_damaged")),
 		c.boss_phase_changed.connect(_on_two.bind("boss.boss_phase_changed")),
 		c.boss_defeated.connect(_on_two.bind("boss.boss_defeated")),
+		c.boss_telegraph_started.connect(_on_two.bind("boss.boss_telegraph_started")),
 	]
 
 

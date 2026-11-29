@@ -388,3 +388,22 @@ func test_field_reuses_parked_enemies() -> void:
 		var _hit: bool = _h.field.resolve_shot(enemy.position, 0.3, Vector3.LEFT)
 	var _pooled: GdUnitAssert = assert_int(_h.field.pooled_count()).is_equal(1)
 	var _five_ids: GdUnitAssert = assert_int(_h.destroyed.size()).is_equal(5)
+
+
+func test_enemy_telegraphs_are_announced_on_the_bus() -> void:
+	var enemy: Enemy = _h.order(EnemyKind.Kind.INTERCEPTOR, 0.0, 25.0, 1.0)
+	var record: FireLog = FireLog.new()
+	_watch(enemy, record)
+	var announced: Array[Array] = []
+	var err: int = _h.bus.enemy.enemy_telegraph_started.connect(
+		func(id: int, kind: EnemyKind.Kind, at: Vector3) -> void: announced.append([id, kind, at])
+	)
+	_advance_logged(10.0, record)
+	var _heard: GdUnitAssert = assert_int(err).is_equal(OK)
+	var _charged: GdUnitAssert = assert_int(record.telegraphs.size()).is_greater(0)
+	# One announcement per charge glow, naming the enemy that charged.
+	var _each: GdUnitAssert = assert_int(announced.size()).is_equal(record.telegraphs.size())
+	for payload: Array in announced:
+		var _who: GdUnitAssert = assert_array(payload.slice(0, 2)).is_equal(
+			[enemy.enemy_id, EnemyKind.Kind.INTERCEPTOR]
+		)

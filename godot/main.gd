@@ -22,6 +22,10 @@ var memory_stores: bool = false
 ## A seed for the rules' and the fight's random decisions (spawns, enemy speeds), or -1 for a random
 ## one. Tests set it before the scene enters the tree, so a run can be replayed.
 var rng_seed: int = -1
+## The Level every Run starts at (1 for players). Tests that measure one Level
+## from a fresh start (the feel collector, #140) set it before the scene enters
+## the tree; a number outside the Levels is refused with an error.
+var start_level: int = 1
 ## True: attach the touch controls as on a touch screen, whatever the display
 ## reports (a headless test has none). Tests set it before the scene enters the tree.
 var touch_screen: bool = false
@@ -58,6 +62,8 @@ func _ready() -> void:
 	_machine = GameStateMachine.new(Events)
 	_ledger = RunLedger.new(Events)
 	_progression = LevelProgression.new(Events, _machine, _ledger, BossHealth.new(Events), levels)
+	if start_level != 1 and not _progression.set_start_level(start_level):
+		push_error("mechapilot: no Level %d to start at" % start_level)
 	_director = SpawnDirector.new(Events, rng, levels)
 	_scoreboard = Scoreboard.new(Events, _store(LocalDocumentStore.Slot.SCOREBOARD))
 	_settings = Settings.new(Events, _store(LocalDocumentStore.Slot.SETTINGS))

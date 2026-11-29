@@ -308,6 +308,9 @@ class EnemyChannel:
 	## Reported by game/, just before a shot kill's enemy_destroyed: how far the
 	## enemy was from the player (units, on the play plane) when it was shot down.
 	signal kill_range_reported(enemy_id: int, distance: float)
+	## Reported by game/: an enemy's attack charge glow (its telegraph) started;
+	## the attack fires when the charge ends.
+	signal enemy_telegraph_started(enemy_id: int, kind: EnemyKind.Kind, position: Vector3)
 
 	func announce_spawn_requested(order: SpawnOrder) -> void:
 		spawn_requested.emit(order)
@@ -331,6 +334,11 @@ class EnemyChannel:
 	) -> void:
 		squadron_member_spawned.emit(enemy_id, squadron_id, size, leader)
 
+	func announce_enemy_telegraph_started(
+		enemy_id: int, kind: EnemyKind.Kind, position: Vector3
+	) -> void:
+		enemy_telegraph_started.emit(enemy_id, kind, position)
+
 	func announce_kill_range_reported(enemy_id: int, distance: float) -> void:
 		kill_range_reported.emit(enemy_id, distance)
 
@@ -351,6 +359,9 @@ class BossChannel:
 	signal boss_phase_changed(phase: int, phases: int)
 	## The boss was defeated, once, at `position`.
 	signal boss_defeated(boss_id: StringName, position: Vector3)
+	## Reported by game/: the telegraph of the boss's attack `attack_id` started
+	## (its glow brightens); the attack fires when it ends.
+	signal boss_telegraph_started(attack_id: StringName, position: Vector3)
 
 	func announce_boss_warning_started(boss_name: String, duration: float) -> void:
 		boss_warning_started.emit(boss_name, duration)
@@ -371,6 +382,9 @@ class BossChannel:
 
 	func announce_boss_defeated(boss_id: StringName, position: Vector3) -> void:
 		boss_defeated.emit(boss_id, position)
+
+	func announce_boss_telegraph_started(attack_id: StringName, position: Vector3) -> void:
+		boss_telegraph_started.emit(attack_id, position)
 
 
 ## Persisted player data: Scoreboard, Settings and Intel.

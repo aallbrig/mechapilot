@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aallbrig/mechapilot/schemas/feel-report.schema.json",
+  "title": "feel report",
+  "description": "build/feel/report.json, written by `task game:feel` (scripts/game-feel, godot/tests/feel/feel_report.gd): one row per Level per seed, then per Level the median and spread of every metric across its seeds, with the median's verdict against godot/tests/feel/bands.json. Times are game seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "bands_file", "clock", "seeds", "runs", "levels"],
+  "properties": {
+    "format": { "const": "mechapilot-feel-report/1" },
+    "bands_file": { "const": "godot/tests/feel/bands.json" },
+    "clock": { "type": "string", "minLength": 1 },
+    "seeds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "integer" }
+    },
+    "runs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/run" } },
+    "levels": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/level" } }
+  },
+  "$defs": {
+    "level_number": { "type": "integer", "minimum": 1, "maximum": 6 },
+    "roster": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["fighter", "heavy", "interceptor", "drone", "bomber", "enemy_mech"] }
+    },
+    "value": { "type": ["number", "null"], "description": "null: the Run (or no Run of the Level) measured it." },
+    "metric_names": {
+      "propertyNames": {
+        "enum": [
+          "dead_air_share",
+          "dead_air_longest_s",
+          "first_contact_s",
+          "enemies_on_screen_p50",
+          "hostile_shots_on_screen_p50",
+          "kills_per_min",
+          "shots_per_kill",
+          "close_calls_per_min",
+          "damage_events_per_min",
+          "skirmish_s",
+          "boss_fight_s",
+          "gauge_flat_longest_s",
+          "kinds_seen_by_half",
+          "untelegraphed_hits"
+        ]
+      },
+      "required": [
+        "dead_air_share",
+        "dead_air_longest_s",
+        "first_contact_s",
+        "enemies_on_screen_p50",
+        "hostile_shots_on_screen_p50",
+        "kills_per_min",
+        "shots_per_kill",
+        "close_calls_per_min",
+        "damage_events_per_min",
+        "skirmish_s",
+        "boss_fight_s",
+        "gauge_flat_longest_s",
+        "kinds_seen_by_half",
+        "untelegraphed_hits"
+      ]
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "seed", "outcome", "roster", "metrics"],
+      "properties": {
+        "level": { "$ref": "#/$defs/level_number" },
+        "seed": { "type": "integer" },
+        "outcome": {
+          "enum": ["cleared", "game_over", "skipped", "timeout", "playing"],
+          "description": "cleared: the boss was defeated; game_over: the last life was lost in the Level; timeout: the Run's time limit ran out."
+        },
+        "roster": { "$ref": "#/$defs/roster" },
+        "metrics": {
+          "type": "object",
+          "$ref": "#/$defs/metric_names",
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["median", "min", "max", "measured", "band", "verdict"],
+      "properties": {
+        "median": { "$ref": "#/$defs/value" },
+        "min": { "$ref": "#/$defs/value" },
+        "max": { "$ref": "#/$defs/value" },
+        "measured": { "type": "integer", "minimum": 0, "description": "How many of the Level's Runs measured it." },
+        "band": { "type": "string", "minLength": 1 },
+        "verdict": { "enum": ["in", "low", "high", "missing"] }
+      }
+    },
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "runs", "cleared", "roster", "metrics"],
+      "properties": {
+        "level": { "$ref": "#/$defs/level_number" },
+        "runs": { "type": "integer", "minimum": 1 },
+        "cleared": { "type": "integer", "minimum": 0 },
+        "roster": { "$ref": "#/$defs/roster" },
+        "metrics": {
+          "type": "object",
+          "$ref": "#/$defs/metric_names",
+          "additionalProperties": { "$ref": "#/$defs/summary" }
+        }
+      }
+    }
+  }
+}
