@@ -1,20 +1,20 @@
-# Building the feel collector
+# The feel collector
 
-Read this only when `task game:feel` does not exist yet. The collector is ordinary repo code under the gates: GdUnit4 or a headless script, ShellCheck, JSON Schema, the merge gate.
+`task game:feel` exists (#140). Read this to change or extend it; it is ordinary repo code under the gates.
 
 ## Shape
 
-- **The recorder** is a `FeelRecorder` (RefCounted) in `godot/tests/feel/`. It only listens to the Events bus and samples the scene once per physics tick. It never announces events and never calls the rules (the same contract as `godot/ui/dev/dev_telemetry.gd`).
+- **The recorder** is `FeelRecorder` (`godot/tests/feel/feel_recorder.gd`, RefCounted). It only listens to the Events bus and takes one `FeelFrame` per physics tick, which `FeelProbe` builds from the scene: every enemy, the boss and every hostile projectile, with its gap to the mech. It never announces and never calls the rules (the contract of `godot/ui/dev/dev_telemetry.gd`).
 - **Where its data comes from:**
-  - The on-screen counts come from the gameplay camera's frustum: `Camera3D.is_position_in_frustum`.
-  - Close calls come from each enemy projectile's and body's closest approach to the mech.
-  - Telegraph timing needs a bus announcement. Today, telegraphs are node-local signals: `Enemy.telegraphed`, `Boss.telegraphed` and `EnemyField.enemy_telegraphed`, which `main.gd` wires to SFX. Announce them on the bus as game code under the gates, and add them to the events catalogue in `godot/core/README.md`. Then the recorder still only listens.
-- **The driver** is a headless runner. It loads `main.tscn` with in-memory stores, seeds the rng, and drives the existing `Autopilot` in FIGHT mode through each Level and its boss. It reuses `godot/tests/test_playthrough.gd`'s setup: `TIME_FACTOR`, the 60 Hz fixed step and the memory stores. A Run always starts at Level 1, and `SKIP_LEVEL` carries the score, Armor and lives forward and marks the Run dev-assisted, so neither gives a fresh Level. Add a narrowly scoped start-Level hook for the driver: `LevelProgression` takes a start Level that only tests and Developer mode can set, and the Run starts through the normal Run-start announcement. Test the hook.
-- **What it writes:** `build/feel/report.json`, validated against `schemas/feel-report.schema.json`. It holds one row per Level per seed, the aggregate (median and spread across seeds), and a verdict per metric against [BANDS.md](BANDS.md). The bands move into a schema-validated `godot/tests/feel/bands.json`; make that file the single source and change BANDS.md to a pointer to it.
-- **Seeds:** use at least 5 per Level and record them in the report. A seed narrows a replay but does not pin it, because frame timing varies by machine. Report the spread across seeds.
+  - On-screen counts: the gameplay camera's frustum (`Camera3D.is_position_in_frustum`).
+  - Close calls: each hostile's gap to the mech, surface to surface, per tick.
+  - Telegraphs: the bus (`enemy.enemy_telegraph_started`, `boss.boss_telegraph_started`), never the nodes.
+- **One Run** is `FeelRun`: `main.tscn` with in-memory stores, a seed and `Main.start_level`, so every Level is played from a fresh Run that starts there. The `Autopilot` flies it in FIGHT mode through real input. GdUnit tests use it under `FeelRun.TIME_FACTOR`.
+- **The driver** is `FeelCollect` (`feel_collect.tscn`), which plays every Level with every seed in `FeelCollect.SEEDS`. `scripts/game-feel` runs it headless at `--fixed-fps 60`, validates the report against `schemas/feel-report.schema.json`, writes `build/feel/report.json` and prints the table. The report holds one row per Level per seed and, per Level, each metric's median, min, max and verdict.
+- **The bands** are `godot/tests/feel/bands.json` (see [BANDS.md](BANDS.md)).
 
 ## Gates
 
-- **A test per metric.** It drives the recorder from a scripted stand-in scene with known answers, for example: 3 enemies on screen for 2 s, then none for 1 s, gives a `dead_air_longest_s` of 1.0. Without this, every number in the report is unproven.
-- **`task game:feel`** runs locally and refuses CI when `CI` or `GITHUB_ACTIONS` is set, as `scripts/infra` does. CI runs only the recorder's unit tests, because a full feel run is minutes long and not part of the merge gate.
-- **No tuning in this PR.** The collector lands measuring the current game, unchanged. The first report goes in the PR body as the baseline.
+- **A test per metric** in `godot/tests/feel/test_feel_recorder.gd`, driven by scripted frames with known answers. A new metric needs one, a band and a schema entry.
+- **`task game:feel` is local only** and refuses CI. CI runs the recorder's unit tests and `tests/shell/test_game_feel`, which builds a report from `fixture_runs.json` through the real Godot and validates it.
+- **Bands only tighten**: `scripts/checks/feel-bands` (see [BANDS.md](BANDS.md)).

@@ -22,5 +22,6 @@ Measure first, then judge. A **feel report** comes from seeded autopilot Runs of
 ## Rules
 
 - The autopilot is a skill floor, not a player. Read its numbers as relative: compare runs, and avoid absolute claims like "players kill 30 per minute".
-- Use the same seeds and the same `TIME_FACTOR` for every run in a comparison. A delta smaller than the spread across seeds is noise; say so.
-- [BANDS.md](BANDS.md) is the single source of the target bands. Retune a band only with a stated reason (owner feedback, or a reference measurement), and record the change in the PR that makes it.
+- Use the same seeds (`FeelCollect.SEEDS`) and the same driver (`task game:feel`, headless at `--fixed-fps 60`) for every run in a comparison. A delta smaller than the spread across seeds (each metric's `min` and `max` in the report) is noise; say so.
+- `godot/tests/feel/bands.json` is the single source of the target bands ([BANDS.md](BANDS.md) explains it). Tighten a band freely. Never loosen one (remove a band or a bound, lower a minimum, raise a maximum) unless the owner asked for it: `task lint` refuses a loosening unless a branch commit carries `band-loosen: <metric> <reason>`, and the reason must be the owner's feedback. Record every band change in the PR that makes it.
+- Pacing tests assert against the bands with `FeelRun` (one Level, one seed) and `FeelBands.judge()`.

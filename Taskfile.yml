@@ -197,6 +197,7 @@ tasks:
       - scripts/checks/agent-loop-skill-commands
       - scripts/checks/nginx-config
       - scripts/checks/threat-models
+      - scripts/checks/feel-bands
       - scripts/checks/workflow-permissions
       - scripts/checks/actions-pinned
       - scripts/checks/production-dispatch-only

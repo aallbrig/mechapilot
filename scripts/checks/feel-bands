@@ -1,0 +1,112 @@
+#!/bin/sh
+# The feel bands may only be tightened (#140): compared with main's copy of
+# godot/tests/feel/bands.json (FEEL_BANDS_BASE, default origin/main, from the
+# merge-base), a branch may not loosen a band, that is remove a band or a
+# bound, lower a `min`, a `min_by_level` entry or a `min_roster_share`, or
+# raise a `max`, unless one of its commits carries the trailer
+#   band-loosen: <metric> <reason>
+# which reviewers then judge (the owner's feedback is the only accepted
+# reason). Tightening a band, adding a bound or adding a band is always fine.
+# This mirrors the threat-model downgrade guard (scripts/checks/threat-models).
+#
+# In CI the base ref must exist. Locally, without it, the comparison is
+# skipped with a note. The pre-commit hook sets FEEL_BANDS_PENDING_COMMIT: the
+# commit (and its trailer) does not exist yet, so a finding is only a note
+# there; pre-push and CI see the commits and always enforce.
+#
+# Usage: scripts/checks/feel-bands [repo-root]   (default: .)
+set -eu
+LC_ALL=C
+export LC_ALL
+
+root="${1:-.}"
+bands="godot/tests/feel/bands.json"
+base_ref="${FEEL_BANDS_BASE:-origin/main}"
+if [ ! -f "${root}/${bands}" ]; then
+  printf 'feel-bands: no %s in %s\n' "${bands}" "${root}" >&2
+  exit 1
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+status=0
+
+fail() {
+  if [ -n "${FEEL_BANDS_PENDING_COMMIT:-}" ] && [ -z "${CI:-}" ]; then
+    printf 'feel-bands: note (needs a trailer on this commit): %s\n' "$*" >&2
+  else
+    printf 'feel-bands: %s\n' "$*" >&2
+    status=1
+  fi
+}
+
+merge_base=""
+if git -C "${root}" rev-parse --quiet --verify "${base_ref}^{commit}" >/dev/null 2>&1; then
+  merge_base="$(git -C "${root}" merge-base "${base_ref}" HEAD 2>/dev/null || true)"
+fi
+if [ -z "${merge_base}" ]; then
+  if [ -n "${CI:-}" ]; then
+    printf 'feel-bands: no merge-base with %s: cannot compare against main'"'"'s bands (fetch it, or set FEEL_BANDS_BASE)\n' "${base_ref}" >&2
+    exit 1
+  fi
+  printf 'feel-bands: note: no %s here, so the bands are not compared against main\n' "${base_ref}" >&2
+  exit 0
+fi
+if ! git -C "${root}" cat-file -e "${merge_base}:${bands}" 2>/dev/null; then
+  printf 'feel-bands: ok (main has no bands yet)\n'
+  exit 0
+fi
+git -C "${root}" show "${merge_base}:${bands}" >"${work}/base.json"
+jq -e '.bands | type == "array"' "${work}/base.json" >/dev/null 2>&1 || {
+  printf 'feel-bands: main'"'"'s %s has no bands list\n' "${bands}" >&2
+  exit 1
+}
+jq -e '.bands | type == "array"' "${root}/${bands}" >/dev/null 2>&1 || {
+  printf 'feel-bands: %s has no bands list\n' "${bands}" >&2
+  exit 1
+}
+
+# Every loosening, one per line: <metric> TAB <what changed>.
+jq -r --slurpfile cur "${root}/${bands}" '
+  def num: if . == null then "none" else tostring end;
+  .bands[] as $o
+  | ([$cur[0].bands[] | select(.metric == $o.metric)] | .[0]) as $n
+  | if $n == null then [$o.metric, "band removed"]
+    else
+      (if ($o | has("min")) and (($n | has("min") | not) or $n.min < $o.min)
+       then [$o.metric, "min lowered from \($o.min) to \($n.min | num)"] else empty end),
+      (if ($o | has("max")) and (($n | has("max") | not) or $n.max > $o.max)
+       then [$o.metric, "max raised from \($o.max) to \($n.max | num)"] else empty end),
+      (if ($o | has("min_roster_share"))
+          and (($n | has("min_roster_share") | not) or $n.min_roster_share < $o.min_roster_share)
+       then [$o.metric, "min_roster_share lowered from \($o.min_roster_share) to \($n.min_roster_share | num)"]
+       else empty end),
+      (($o.min_by_level // []) | to_entries[] | . as $e
+        | (($n.min_by_level // [])[$e.key]) as $now
+        | if $now == null or $now < $e.value
+          then [$o.metric, "Level \($e.key + 1) minimum lowered from \($e.value) to \($now | num)"]
+          else empty end)
+    end
+  | @tsv
+' "${work}/base.json" >"${work}/loosened"
+
+# Loosening markers from every commit on the branch: a metric and a reason.
+git -C "${root}" log --format=%B "${merge_base}..HEAD" |
+  sed -n 's/^band-loosen:[[:space:]]*\([a-z][a-z0-9_]*\)[[:space:]][[:space:]]*[^[:space:]].*$/\1/p' |
+  sort -u >"${work}/allowed"
+
+tab="$(printf '\t')"
+count=0
+while IFS="${tab}" read -r metric what; do
+  count=$((count + 1))
+  if grep -qxF -- "${metric}" "${work}/allowed"; then
+    printf 'feel-bands: %s loosened (%s), allowed by its band-loosen trailer\n' "${metric}" "${what}" >&2
+    continue
+  fi
+  fail "${metric}: ${what}; bands may only be tightened (add a 'band-loosen: ${metric} <reason>' commit trailer if the owner asked for it)"
+done <"${work}/loosened"
+
+if [ "${status}" -eq 0 ]; then
+  printf 'feel-bands: ok (%s loosening(s) against %s, each allowed or pending)\n' "${count}" "${base_ref}"
+fi
+exit "${status}"
