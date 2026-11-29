@@ -212,6 +212,10 @@ func test_main_fights_the_stage_mech() -> void:
 	var _radius: GdUnitAssert = assert_float(_run().target().radius()).is_equal(
 		player.contact_radius()
 	)
+	# Enemies attack only from inside the flight camera's view (#151).
+	var _framed: GdUnitAssert = assert_object(_run().field().view).is_same(
+		_stage().camera_rig().view()
+	)
 
 
 func test_main_drops_repair_kits_in_the_sky() -> void:

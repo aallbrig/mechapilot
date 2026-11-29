@@ -39,7 +39,7 @@ func _init() -> void:
 	for node: Node in [input, shots, mech, link, camera, director]:
 		world.add_child(node)
 	link.link(bus, mech, input)
-	director.setup(bus, rng, run.levels, mech, shots, camera)
+	director.setup(bus, rng, run.levels, mech, shots, camera, PlayView.new())
 	var subscribed: Array[int] = [
 		bus.player.player_hit.connect(_on_player_hit),
 		bus.enemy.enemy_destroyed.connect(_on_destroyed),

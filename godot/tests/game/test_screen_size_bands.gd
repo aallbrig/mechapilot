@@ -125,29 +125,49 @@ func test_hud_and_popup_text_readable_size() -> void:
 
 ## The closer view and the Level's spawn ring fit together: with the camera on
 ## the mech, every enemy (even the longest kind) appears wholly outside the
-## landscape view, and still well inside the Play Sphere, so it flies in from
-## off screen instead of popping up in view or being culled at once.
+## landscape view, and its centre spawns inside the Play Sphere (a Squadron's
+## whole formation too), so it flies in from off screen instead of popping up in view
+## or being culled at once.
 func test_enemies_spawn_outside_the_landscape_view() -> void:
+	var levels: Array[LevelDefinition] = LevelLibrary.all_levels()
+	var _levels_seen: GdUnitAssert = assert_int(levels.size()).is_greater(0)
+	var _coherent: GdUnitAssert = assert_array(_spawn_incoherence(LANDSCAPE, levels)).is_empty()
+
+
+## The same on an upright phone, whose view is narrow but taller.
+func test_enemies_spawn_outside_the_portrait_view() -> void:
+	var levels: Array[LevelDefinition] = LevelLibrary.all_levels()
+	var _levels_seen: GdUnitAssert = assert_int(levels.size()).is_greater(0)
+	var _coherent: GdUnitAssert = assert_array(_spawn_incoherence(PORTRAIT, levels)).is_empty()
+
+
+## Every way `levels`' spawn rings break the rule on `screen`.
+func _spawn_incoherence(screen: Vector2i, levels: Array[LevelDefinition]) -> Array[String]:
 	var longest: float = 0.0
 	for kind: EnemyKind.Kind in EnemyKind.Kind.values():
 		longest = maxf(longest, EnemyLook.MODEL_LENGTH * EnemyProfile.of(kind).look_scale)
-	var aspect: float = float(LANDSCAPE.x) / float(LANDSCAPE.y)
+	var aspect: float = float(screen.x) / float(screen.y)
 	var half: Vector2 = CameraRig.visible_half_extents(
 		CameraRig.distance_for_aspect(aspect), aspect, CameraRig.FOV
 	)
-	var levels: Array[LevelDefinition] = LevelLibrary.all_levels()
 	var incoherent: Array[String] = []
 	for level: LevelDefinition in levels:
+		var formation: float = 0.0
+		for pattern: LevelDefinition.SquadronPattern in level.squadrons:
+			formation = maxf(formation, SquadronFormation.reach(pattern.formation, pattern.size))
 		var nearest: float = level.spawn.spawn_distance - longest * 0.5
+		# The Play Sphere culls by centre. Lone enemies spawn up to the jitter
+		# out; a Squadron's leader spawns on the ring and its slots trail it.
 		var farthest: float = (
-			level.spawn.spawn_distance + level.spawn.spawn_distance_jitter + longest * 0.5
+			level.spawn.spawn_distance + maxf(level.spawn.spawn_distance_jitter, formation)
 		)
 		if nearest <= half.length():
-			incoherent.append("%s spawns in view: %.1f" % [level.id, nearest])
+			incoherent.append("%s %s spawns in view: %.1f" % [screen, level.id, nearest])
 		if farthest >= level.play_sphere_radius:
-			incoherent.append("%s spawns at the sphere's edge: %.1f" % [level.id, farthest])
-	var _levels_seen: GdUnitAssert = assert_int(levels.size()).is_greater(0)
-	var _coherent: GdUnitAssert = assert_array(incoherent).is_empty()
+			incoherent.append(
+				"%s %s spawns at the sphere's edge: %.1f" % [screen, level.id, farthest]
+			)
+	return incoherent
 
 
 ## A SubViewport of `screen` pixels in this suite's tree.

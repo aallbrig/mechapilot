@@ -174,15 +174,18 @@ func muzzle(aim: Vector3) -> Vector3:
 
 
 ## Fly and attack for `delta` seconds against `target`, firing into `shots`
-## with the Level's `bullet_scale`.
-func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale: float) -> void:
+## with the Level's `bullet_scale`. It attacks only while `view` shows it (#151):
+## leaving the view mid-telegraph cancels the charge.
+func step(
+	delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale: float, view: PlayView
+) -> void:
 	if not _active or delta <= 0.0:
 		return
 	_age += delta
 	var target_at: Vector3 = target.position()
 	if not _in_formation:
 		velocity = EnemySteering.steer(
-			profile, velocity, position, target_at, speed, _age, _side, delta
+			profile, velocity, position, target_at, speed, _age, _side, delta, view
 		)
 	position += velocity * delta
 	position.z = 0.0
@@ -195,7 +198,8 @@ func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale
 			_look.set_flash(false)
 	if profile.attack == EnemyProfile.Attack.NONE:
 		return
-	match _cycle.tick(delta, _may_attack(target, bullet_scale)):
+	var armed: bool = view.shows(position, profile.radius) and _may_attack(target, bullet_scale)
+	match _cycle.tick(delta, armed):
 		AttackCycle.Step.TELEGRAPH:
 			telegraphed.emit(self)
 		AttackCycle.Step.FIRE:

@@ -81,7 +81,8 @@ func _ready() -> void:
 	_intel.restore()
 	_tutorial.restore()
 	_stage.use_levels(levels)
-	_run.setup(Events, rng, levels, _stage.player(), _stage.shots(), _stage.camera_rig().camera())
+	var rig: CameraRig = _stage.camera_rig()
+	_run.setup(Events, rng, levels, _stage.player(), _stage.shots(), rig.camera(), rig.view())
 	_wire_mech_feedback()
 	_machine.boot()
 	if _ui.visible_screens() == [&"Boot"]:

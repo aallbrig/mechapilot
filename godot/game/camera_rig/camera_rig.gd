@@ -44,6 +44,7 @@ const MIN_TIME_SCALE: float = 0.01
 var target: PlayerMech
 
 var _follow: LazyFollow = LazyFollow.new()
+var _view: PlayView = PlayView.new()
 var _camera: Camera3D = Camera3D.new()
 var _noise: FastNoiseLite = FastNoiseLite.new()
 var _aspect: float = 16.0 / 9.0
@@ -100,6 +101,12 @@ static func visible_half_extents(distance: float, aspect: float, fov: float) -> 
 
 func camera() -> Camera3D:
 	return _camera
+
+
+## What the camera shows of the play plane, refreshed every time it moves: the
+## enemies and the boss attack only from inside it (#151).
+func view() -> PlayView:
+	return _view
 
 
 func set_view_aspect(aspect: float) -> void:
@@ -171,3 +178,6 @@ func _place() -> void:
 	_camera.position = _follow.focus() + Vector3(0.0, 0.0, _distance) + jitter + _kick
 	_camera.rotation = Vector3(0.0, 0.0, _noise.get_noise_2d(t, t) * shake * SHAKE_ROLL)
 	_camera.fov = FOV - _punch
+	_view.centre = Vector3(_camera.position.x, _camera.position.y, 0.0)
+	_view.half = visible_half_extents(_distance, _aspect, _camera.fov)
+	_view.safe_half = safe_frame_for(_distance, _aspect, FOV)

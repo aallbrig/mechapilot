@@ -52,18 +52,21 @@ func _init() -> void:
 
 
 ## Wire the fight: the bus, its randomness, the Levels, the player `mech`, its
-## `shots` and the `camera` the indicators project through. Call once.
+## `shots`, the `camera` the indicators project through and the camera's
+## `view`, which enemies and the boss attack only from inside (#151). Call once.
 func setup(
 	events: EventBus,
 	rng: RandomNumberGenerator,
 	levels: Array[LevelDefinition],
 	mech: PlayerMech,
 	shots: ShotPool,
-	camera: Camera3D
+	camera: Camera3D,
+	view: PlayView
 ) -> void:
 	_shots = shots
 	_target = PlayerTarget.new(events, mech)
 	_field.setup(events, rng, levels, _target)
+	_field.view = view
 	_arena.setup(events, levels, _field)
 	_indicators.field = _field
 	_indicators.projector = CameraProjector.new(camera)

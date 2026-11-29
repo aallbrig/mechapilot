@@ -13,7 +13,9 @@ const ARRIVE_RADIUS: float = 4.0
 
 ## The velocity after easing `current` toward the behaviour's wish over `delta`.
 ## `speed` is this enemy's cruise speed; `age` its seconds alive (for sweeps);
-## `side` is +1 or -1 (which side of the player it works from).
+## `side` is +1 or -1 (which side of the player it works from). The spots that
+## STANDOFF and STRAFE hold are kept inside `view`'s safe frame (#151), so on a
+## narrow screen they close in and fight on screen instead of idling off it.
 static func steer(
 	profile: EnemyProfile,
 	current: Vector3,
@@ -22,7 +24,8 @@ static func steer(
 	speed: float,
 	age: float,
 	side: float,
-	delta: float
+	delta: float,
+	view: PlayView
 ) -> Vector3:
 	var to_target: Vector3 = Vector3(target.x - at.x, target.y - at.y, 0.0)
 	var want: Vector3 = Vector3.ZERO
@@ -44,15 +47,18 @@ static func steer(
 			return turned.normalized() * pace
 		EnemyProfile.Behaviour.STANDOFF:
 			var away: Vector3 = -FiringSolution.aimed(at, target)
-			var spot: Vector3 = target + away * profile.standoff
+			var spot: Vector3 = view.keep_inside(target + away * profile.standoff, profile.radius)
 			var orbit: Vector3 = away.rotated(Vector3.BACK, PI / 2.0 * side) * ORBIT_SHARE
 			want = _arrive(at, spot, speed) + orbit * speed
 			want = want.limit_length(speed)
 		EnemyProfile.Behaviour.STRAFE:
-			var spot: Vector3 = Vector3(
-				target.x + side * profile.standoff,
-				target.y + sin(age * profile.sweep_rate) * profile.sweep,
-				0.0
+			var spot: Vector3 = view.keep_inside(
+				Vector3(
+					target.x + side * profile.standoff,
+					target.y + sin(age * profile.sweep_rate) * profile.sweep,
+					0.0
+				),
+				profile.radius
 			)
 			want = _arrive(at, spot, speed)
 		EnemyProfile.Behaviour.CROSS:

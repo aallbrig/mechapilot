@@ -43,6 +43,11 @@ signal squadron_broke(position: Vector3, size: int)
 ## Hits one player shot deals to an enemy (Heavy: 4 HP = 4 shots).
 const PLAYER_SHOT_HITS: int = 1
 
+## What the camera shows (the CameraRig's, wired by the RunDirector): enemies
+## attack only from inside it, and hold their spots inside its safe frame
+## (#151). Unbounded until wired.
+var view: PlayView = PlayView.new()
+
 var _events: EventBus
 var _rng: RandomNumberGenerator
 var _levels: Array[LevelDefinition] = []
@@ -110,7 +115,7 @@ func step(delta: float) -> void:
 	_advance_flights(delta)
 	var bullet_scale: float = _level.enemy_bullet_speed_scale
 	for enemy: Enemy in active_enemies():
-		enemy.step(delta, _target, _shots, bullet_scale)
+		enemy.step(delta, _target, _shots, bullet_scale, view)
 		if _sphere.is_outside(enemy.position):
 			enemy.park()
 			_events.enemy.announce_enemy_left_play_sphere(enemy.enemy_id)
