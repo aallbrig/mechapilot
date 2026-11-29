@@ -12,6 +12,9 @@ const ARRIVE_RADIUS: float = 4.0
 ## STANDOFF: how far past its spot the circling pull carries an Interceptor
 ## before the arrive pull balances it (ARRIVE_RADIUS * ORBIT_SHARE, units).
 const ORBIT_REACH: float = ARRIVE_RADIUS * ORBIT_SHARE
+## CROSS: the least time (s) a crosser takes over the part of the view where
+## it may attack.
+const CROSS_DWELL: float = 3.0
 
 
 ## The velocity after easing `current` toward the behaviour's wish over `delta`.
@@ -70,10 +73,20 @@ static func steer(
 			want = _arrive(at, spot, speed)
 		EnemyProfile.Behaviour.CROSS:
 			var climb: float = (target.y + profile.altitude - at.y) * profile.turn
-			want = Vector3(signf(current.x) * speed, clampf(climb, -speed, speed), 0.0)
+			var pace: float = minf(speed, _crossing_speed(view, profile.radius))
+			want = Vector3(signf(current.x) * pace, clampf(climb, -speed, speed), 0.0)
 			if current.x == 0.0:
 				want.x = signf(to_target.x) * speed
 	return current.lerp(want, 1.0 - exp(-profile.turn * delta))
+
+
+## CROSS: the fastest a crosser may fly so that crossing the part of `view`
+## where it may attack (its body inside the view's inset) takes CROSS_DWELL
+## seconds. On a phone's narrow view a Bomber slows down, so it has time to
+## telegraph and drop on screen (#151); a wide view never slows it.
+static func _crossing_speed(view: PlayView, reach: float) -> float:
+	var span: float = 2.0 * (view.half.x - PlayView.MARGIN - reach)
+	return maxf(span, 0.0) / CROSS_DWELL
 
 
 ## Toward `spot` at `speed`, slowing inside ARRIVE_RADIUS.

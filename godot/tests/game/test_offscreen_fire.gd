@@ -17,11 +17,6 @@ const ENEMY_SECONDS: float = 15.0
 const BOSS_SECONDS: float = 40.0
 ## The least share of its landscape volleys an attacker fires on the phone.
 const PHONE_RATE: float = 0.5
-## Attackers whose phone rate is tuned in #142, not here: a Bomber's release
-## window (bombs land ahead of it) barely overlaps a phone's narrow strip, so
-## it crosses without the time to telegraph. Their landscape volleys and the
-## off-screen rule are still checked.
-const PHONE_RATE_IN_142: Array[String] = ["BOMBER"]
 ## The Level each kind first appears in (its bullet speed and roster).
 const LEVEL_OF: Dictionary[EnemyKind.Kind, int] = {
 	EnemyKind.Kind.FIGHTER: 1,
@@ -73,8 +68,7 @@ func test_enemies_never_fire_from_off_screen() -> void:
 	for attacker: String in attackers:
 		var wide: int = volleys["%s %s" % [SCREENS[0], attacker]]
 		var phone: int = volleys["%s %s" % [SCREENS[1], attacker]]
-		var phone_floor: int = 0 if attacker in PHONE_RATE_IN_142 else ceili(wide * PHONE_RATE)
-		if wide == 0 or phone < phone_floor:
+		if wide == 0 or phone < ceili(wide * PHONE_RATE):
 			short.append("%s: %d landscape, %d phone" % [attacker, wide, phone])
 	var _still_fight: GdUnitAssert = assert_array(short).is_empty()
 	var _none_off_screen: GdUnitAssert = assert_array(_off_screen).is_empty()
