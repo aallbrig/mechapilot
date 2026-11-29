@@ -5,8 +5,8 @@
 #   game  `task serve` once it is defined (#17); before that, build/web/ over
 #         python3's static server on MECHAFIGHTER_GAME_PORT (default 8060)
 #   site  `hugo server` on site/ (#30) on MECHAFIGHTER_SITE_PORT (default 1313)
-#   lan   the HTTPS LAN preview (`scripts/dev/lan up --foreground`, #77) once
-#         Docker is usable; until then it says why and waits
+#   lan   the HTTPS LAN preview following origin/main (`scripts/dev/lan follow`,
+#         #77, #172) once Docker is usable; until then it says why and waits
 #
 # SERVE_ONCE=1 reports what it would run (or what is missing) and exits 0
 # instead of serving or waiting, and DEV_REPO_ROOT overrides the repo root
@@ -80,7 +80,7 @@ while :; do
       task) exec task serve ;;
       python) exec python3 -m http.server --bind 127.0.0.1 --directory build/web "${game_port}" ;;
       hugo) exec hugo server --source site --bind 127.0.0.1 --port "${site_port}" ;;
-      lan) exec "${dev_dir}/lan" up --foreground ;;
+      lan) exec "${dev_dir}/lan" follow ;;
       *) exit 1 ;;
     esac
   fi

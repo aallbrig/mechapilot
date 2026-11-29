@@ -413,6 +413,11 @@ tasks:
     cmds:
       - scripts/dev/lan up
 
+  lan:follow:
+    desc: "Serve origin/main on the LAN preview and follow it: fetch every 2 minutes, rebuild in build/lan-worktree, swap with no downtime (needs Docker)"
+    cmds:
+      - scripts/dev/lan follow
+
   lan:down:
     desc: Stop the LAN preview (needs Docker)
     cmds:
