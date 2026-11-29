@@ -3,7 +3,7 @@ extends RefCounted
 ## The game guide's How to Play pages (#73, #75): one short illustrated page
 ## per topic, each with the controls of the current device.
 
-enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, BOSSES, LEVELS }
+enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, RISK, BOSSES, LEVELS }
 
 const TITLES: Dictionary[Topic, String] = {
 	Topic.CONTROLS: "CONTROLS",
@@ -13,6 +13,7 @@ const TITLES: Dictionary[Topic, String] = {
 	Topic.LIVES: "LIVES AND THE BONUS LIFE",
 	Topic.COMBOS: "COMBOS",
 	Topic.SQUADRONS: "SQUADRONS",
+	Topic.RISK: "GRAZES AND POINT BLANK",
 	Topic.BOSSES: "THE BOSS GAUGE AND BOSSES",
 	Topic.LEVELS: "LEVELS",
 }
@@ -46,8 +47,14 @@ const BODIES: Dictionary[Topic, String] = {
 	),
 	Topic.COMBOS:
 	(
-		"Kills within 1.2 seconds of each other raise the multiplier, up to x8, and"
-		+ " every kill scores times it. Taking a hit resets it."
+		"Kills within 2.5 seconds of each other raise the multiplier, up to x8, and"
+		+ " every kill scores times it. The bar under your score is the time left."
+		+ " Taking a hit resets it."
+	),
+	Topic.RISK:
+	(
+		"A shot or hull within 1.5 units of you without a hit: a graze, 50 points"
+		+ " and a full combo timer. A kill within 6 units is point blank: x1.5 points."
 	),
 	Topic.SQUADRONS:
 	(

@@ -2,9 +2,10 @@ class_name ScorePopups
 extends Node3D
 ## Score pop-ups in the sky (#26): every scored kill floats its points up from
 ## where the enemy died, with the Combo multiplier when there is one, bigger and
-## hotter as the Combo grows. Repair Kits pop "+ARMOR". A Squadron clear
-## (#143) slams a big "SQUADRON +N" in at the last kill, then lets it drift up.
-## Labels are pooled; the oldest is reused when all are showing.
+## hotter as the Combo grows. Repair Kits pop "+ARMOR"; a graze pops "GRAZE"
+## and a point-blank kill "POINT BLANK" (#144). A Squadron clear (#143) slams a
+## big "SQUADRON +N" in at the last kill, then lets it drift up. Labels are
+## pooled; the oldest is reused when all are showing.
 
 const POOL_SIZE: int = 12
 ## Pop-ups start a little above and in front of the kill, then rise.
@@ -34,6 +35,13 @@ const SQUADRON_FONT_SIZE: int = 112
 const SQUADRON_PUNCH: float = 2.2
 const SQUADRON_RISE: float = 3.5
 const SQUADRON_SECONDS: float = 1.6
+const GRAZE_COLOR: Color = Color(0.7, 0.95, 1.0)
+const GRAZE_TEXT: String = "GRAZE +%d"
+const GRAZE_FONT_SIZE: int = 44
+const POINT_BLANK_COLOR: Color = Color(1.0, 0.4, 0.9)
+const POINT_BLANK_TEXT: String = "POINT BLANK!"
+## The point-blank tag sits above the kill's own pop-up, so both read.
+const POINT_BLANK_LIFT: Vector3 = Vector3(0.0, 1.2, 0.0)
 
 var _labels: Array[Label3D] = []
 var _tweens: Array[Tween] = []
@@ -63,6 +71,8 @@ func bind(bus: EventBus) -> void:
 				bus.run.kill_scored.connect(_on_kill_scored),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.run.graze_scored.connect(_on_graze_scored),
+				bus.run.point_blank_scored.connect(_on_point_blank_scored),
 			]
 		)
 	)
@@ -126,3 +136,11 @@ func _on_squadron_cleared(_squadron_id: int, bonus: int, at: Vector3) -> void:
 	_tweens[index] = JuiceTween.slam_and_rise(
 		_labels[index], _tweens[index], SQUADRON_PUNCH, SQUADRON_RISE, SQUADRON_SECONDS
 	)
+
+
+func _on_graze_scored(points: int, at: Vector3) -> void:
+	var _index: int = _show(GRAZE_TEXT % points, at, GRAZE_COLOR, GRAZE_FONT_SIZE)
+
+
+func _on_point_blank_scored(_bonus: int, at: Vector3) -> void:
+	var _index: int = _show(POINT_BLANK_TEXT, at + POINT_BLANK_LIFT, POINT_BLANK_COLOR, FONT_SIZE)

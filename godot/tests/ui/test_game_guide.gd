@@ -70,6 +70,7 @@ func test_how_to_play_has_a_page_per_topic() -> void:
 				"LIVES AND THE BONUS LIFE",
 				"COMBOS",
 				"SQUADRONS",
+				"GRAZES AND POINT BLANK",
 				"THE BOSS GAUGE AND BOSSES",
 				"LEVELS",
 			]
@@ -104,6 +105,13 @@ func test_how_to_play_states_the_rules() -> void:
 		[
 			"ringed leader",
 			"pay their points again" if RunRules.SQUADRON_BONUS_SHARE == 1 else "unstated share",
+		],
+		GuidePages.Topic.RISK:
+		[
+			"within %.1f units of you" % RunRules.GRAZE_RADIUS,
+			"%d points" % RunRules.GRAZE_POINTS,
+			"within %d units is point blank" % int(RunRules.POINT_BLANK_RANGE),
+			"x%.1f points" % RunRules.POINT_BLANK_FACTOR,
 		],
 		GuidePages.Topic.LEVELS:
 		[

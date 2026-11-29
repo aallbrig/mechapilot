@@ -19,6 +19,8 @@ const UI_VOICES: int = 3
 const SHOT_PITCH_SPREAD: float = 0.1
 ## The Combo blip climbs this many semitones per Combo step.
 const COMBO_SEMITONES: float = 2.0
+## Grazes vary their pitch a little, so a stream of near misses sparkles.
+const GRAZE_PITCH_SPREAD: float = 0.08
 ## Blasts this size or bigger use the big boom; bigger blasts also pitch down.
 const BIG_BLAST: float = 2.0
 const BLAST_PITCH_PER_SIZE: float = 0.12
@@ -73,6 +75,8 @@ func bind(bus: EventBus) -> void:
 				bus.enemy.enemy_hit.connect(_on_enemy_hit),
 				bus.run.kill_scored.connect(_on_kill_scored),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.run.graze_scored.connect(_on_graze_scored),
+				bus.run.point_blank_scored.connect(_on_point_blank_scored),
 				bus.player.armor_changed.connect(_on_armor_changed),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
@@ -202,6 +206,14 @@ func _on_kill_scored(_points: int, multiplier: int, _position: Vector3) -> void:
 
 func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
 	play(SfxBank.Cue.SQUADRON_CLEAR, 1.0)
+
+
+func _on_graze_scored(_points: int, _position: Vector3) -> void:
+	play(SfxBank.Cue.GRAZE, 1.0 + rng.randf_range(-GRAZE_PITCH_SPREAD, GRAZE_PITCH_SPREAD))
+
+
+func _on_point_blank_scored(_bonus: int, _position: Vector3) -> void:
+	play(SfxBank.Cue.POINT_BLANK, 1.0)
 
 
 func _on_armor_changed(armor: int, max_armor: int, delta: int) -> void:

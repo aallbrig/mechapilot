@@ -37,6 +37,10 @@ enum Cue {
 	SQUADRON_CLEAR,
 	## A Squadron's formation breaking apart (#143): a quick split whoosh.
 	SQUADRON_BREAK,
+	## A graze (#144): a crisp, bright tick with a glassy overtone.
+	GRAZE,
+	## A point-blank kill (#144): a hard, low punch under a bright crack.
+	POINT_BLANK,
 }
 
 ## The cue of each screen sound, indexed by UiCue.Cue. These cues play on the UI
@@ -145,6 +149,16 @@ static func voices_for(cue: Cue) -> Array[SynthVoice]:
 			voices = [
 				SynthVoice.tone(0.3, 900.0, 300.0, 0.05).with_noise(0.4, 0.7, 0.5),
 				SynthVoice.tone(0.25, 600.0, 1200.0, 0.04).with_noise(0.4, 0.5, 0.6).after(0.05),
+			]
+		Cue.GRAZE:
+			voices = [
+				SynthVoice.tone(0.03, 3200.0, 2600.0, 0.12).with_noise(0.4, 0.15, 0.9),
+				SynthVoice.tone(0.06, 4800.0, 4800.0, 0.05).with_noise(0.4, 0.0, 1.0).after(0.01),
+			]
+		Cue.POINT_BLANK:
+			voices = [
+				SynthVoice.tone(0.14, 180.0, 60.0, 0.4).with_noise(0.4, 0.5, 0.5),
+				SynthVoice.tone(0.06, 1800.0, 900.0, 0.12).with_noise(0.35, 0.6, 0.7),
 			]
 		Cue.LEVEL_START:
 			voices = [

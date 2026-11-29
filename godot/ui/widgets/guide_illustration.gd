@@ -2,9 +2,9 @@ class_name GuideIllustration
 extends Control
 ## The small drawing on each How to Play page: two sticks, a mech with a flight
 ## path, a dropping shot arc, an Armor bar and a Repair Kit, life icons with a
-## 1UP, a combo counter, a Squadron's V behind its ringed leader, a filling
-## Boss Gauge, or the six Levels climbing to orbit. Drawn in code, so it
-## scales cleanly.
+## 1UP, a combo counter, a Squadron's V behind its ringed leader, a shot
+## grazing the mech, a filling Boss Gauge, or the six Levels climbing to
+## orbit. Drawn in code, so it scales cleanly.
 
 const SIZE: Vector2 = Vector2(320.0, 120.0)
 const MECH_COLOR: Color = Color(0.75, 0.9, 1.0)
@@ -20,6 +20,9 @@ const DASH: float = 10.0
 const STICK_SPREAD: float = 110.0
 const STICK_RADIUS: float = 30.0
 const STICK_TILT: float = 10.0
+## RISK: the graze band's ring around the mech, and the spark where a shot skims it.
+const GRAZE_RING: float = 34.0
+const GRAZE_SPARK: float = 7.0
 ## LEVELS: one dot per Level, coloured like its sky, climbing in steps.
 const LEVEL_STEP: Vector2 = Vector2(48.0, 14.0)
 const LEVEL_DOT: float = 13.0
@@ -123,6 +126,28 @@ func _draw() -> void:
 				-1,
 				32,
 				LEADER_COLOR
+			)
+		GuidePages.Topic.RISK:
+			# A shot skimming past the mech, sparking where it grazed.
+			var mech_at: Vector2 = middle + Vector2(-40.0, 20.0)
+			_mech(mech_at)
+			draw_arc(mech_at, GRAZE_RING, 0.0, TAU, 32, ACCENT, LINE_WIDTH * 0.5)
+			draw_dashed_line(
+				mech_at + Vector2(-150.0, -GRAZE_RING),
+				mech_at + Vector2(150.0, -GRAZE_RING),
+				DANGER,
+				LINE_WIDTH,
+				DASH
+			)
+			draw_circle(mech_at + Vector2(0.0, -GRAZE_RING), GRAZE_SPARK, Color.WHITE)
+			draw_string(
+				get_theme_default_font(),
+				middle + Vector2(60.0, 50.0),
+				"GRAZE",
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				32,
+				ACCENT
 			)
 		GuidePages.Topic.LEVELS:
 			# Six skies climbing from dawn to orbit, the boss waiting at the top.

@@ -3,7 +3,8 @@ extends Node
 ## Gamepad rumble (#73: on hits and on boss kills, and it can be turned off;
 ## #143: on a Squadron clear).
 ## A hit rumbles more the more Armor it costs; the player's death and a boss
-## kill rumble hard. The rumble setting silences it.
+## kill rumble hard. A graze ticks the light motor and a point-blank kill
+## thumps (#144). The rumble setting silences it.
 ##
 ## It vibrates the connected gamepads only once drive_input() is called
 ## (main.gd); tests read the `rumbled` signal instead.
@@ -26,6 +27,12 @@ const BOSS_SECONDS: float = 0.9
 const SQUADRON_WEAK: float = 0.6
 const SQUADRON_STRONG: float = 0.3
 const SQUADRON_SECONDS: float = 0.25
+## Grazes and point-blank kills (#144): a light tick and a thump.
+const GRAZE_WEAK: float = 0.2
+const GRAZE_SECONDS: float = 0.05
+const POINT_BLANK_WEAK: float = 0.3
+const POINT_BLANK_STRONG: float = 0.5
+const POINT_BLANK_SECONDS: float = 0.12
 
 var _settings: GameSettings = GameSettings.new()
 var _drives_input: bool = false
@@ -42,6 +49,8 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.run.graze_scored.connect(_on_graze_scored),
+				bus.run.point_blank_scored.connect(_on_point_blank_scored),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -80,6 +89,14 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 
 func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
 	_rumble(SQUADRON_WEAK, SQUADRON_STRONG, SQUADRON_SECONDS)
+
+
+func _on_graze_scored(_points: int, _position: Vector3) -> void:
+	_rumble(GRAZE_WEAK, 0.0, GRAZE_SECONDS)
+
+
+func _on_point_blank_scored(_bonus: int, _position: Vector3) -> void:
+	_rumble(POINT_BLANK_WEAK, POINT_BLANK_STRONG, POINT_BLANK_SECONDS)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

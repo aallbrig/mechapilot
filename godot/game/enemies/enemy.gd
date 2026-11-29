@@ -39,6 +39,8 @@ var speed: float = 0.0
 var escort: bool = false
 ## The Squadron it flies in (0 for none).
 var squadron_id: int = 0
+## Its near-miss state against the player (#144), stepped by the field.
+var graze: GrazeWatch.State = GrazeWatch.State.CLEAR
 
 var _look: EnemyLook
 var _cycle: AttackCycle
@@ -64,6 +66,7 @@ func activate(
 	rng: RandomNumberGenerator
 ) -> void:
 	enemy_id = id
+	graze = GrazeWatch.State.CLEAR
 	profile = EnemyProfile.of(enemy_kind)
 	if kind != enemy_kind or _look == null:
 		_replace_look(enemy_kind)

@@ -10,6 +10,7 @@ extends Node3D
 ##   explosions  ExplosionPool      pooled blasts, the boss defeat chain
 ##   popups      ScorePopups        score and Combo pop-ups
 ##   muzzle      MuzzleFlashes      a flash per shot
+##   sparks      GrazeSparks        a spark per graze and point-blank kill (#144)
 ##   overlay     ScreenOverlay      damage vignette, warning edge, desaturate
 ##   rumble      RumbleDirector     gamepad rumble
 ##   unlock      AudioUnlock        no audio before the first user gesture
@@ -23,6 +24,7 @@ var camera: CameraJuice = CameraJuice.new()
 var explosions: ExplosionPool = ExplosionPool.new()
 var popups: ScorePopups = ScorePopups.new()
 var muzzle: MuzzleFlashes = MuzzleFlashes.new()
+var sparks: GrazeSparks = GrazeSparks.new()
 var overlay: ScreenOverlay = ScreenOverlay.new()
 var rumble: RumbleDirector = RumbleDirector.new()
 var unlock: AudioUnlock = AudioUnlock.new()
@@ -39,6 +41,7 @@ func _init() -> void:
 		explosions,
 		popups,
 		muzzle,
+		sparks,
 		overlay,
 		rumble,
 		unlock,
@@ -57,6 +60,7 @@ func bind(bus: EventBus) -> void:
 	explosions.bind(bus)
 	popups.bind(bus)
 	muzzle.bind(bus)
+	sparks.bind(bus)
 	overlay.bind(bus)
 	rumble.bind(bus)
 	unlock.bind(bus)

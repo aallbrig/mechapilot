@@ -11,12 +11,14 @@ var _destroyed: Array[DestroyCause.Cause] = []
 var _bonus_lives: Array[int] = []
 var _armor_deltas: Array[int] = []
 var _next_id: int = 1
+var _combo_timer: Array[float] = []
 
 
 func before_test() -> void:
 	_bus = EventBus.new()
 	_ledger = RunLedger.new(_bus)
 	_lives_lost.clear()
+	_combo_timer.clear()
 	_destroyed.clear()
 	_bonus_lives.clear()
 	_armor_deltas.clear()
@@ -118,10 +120,10 @@ func test_ledger_combo_multiplies_kills_within_window() -> void:
 	var points: Array[int] = []
 	for i: int in 3:
 		points.append(_kill(EnemyKind.Kind.FIGHTER))
-		_advance(1.15)
+		_advance(RunRules.COMBO_WINDOW - 0.05)
 	var _rising: GdUnitAssert = assert_array(points).is_equal([100, 200, 300])
 	var _multiplier: GdUnitAssert = assert_int(_ledger.multiplier()).is_equal(3)
-	var _window: GdUnitAssert = assert_float(RunRules.COMBO_WINDOW).is_equal(1.2)
+	var _window: GdUnitAssert = assert_float(RunRules.COMBO_WINDOW).is_equal(2.5)
 
 
 func test_ledger_combo_caps_at_8() -> void:
@@ -134,9 +136,9 @@ func test_ledger_combo_caps_at_8() -> void:
 
 func test_ledger_combo_resets_after_window() -> void:
 	var _first: int = _kill(EnemyKind.Kind.FIGHTER)
-	_advance(1.15)
+	_advance(RunRules.COMBO_WINDOW - 0.05)
 	var just_inside: int = _kill(EnemyKind.Kind.FIGHTER)
-	_advance(1.25)
+	_advance(RunRules.COMBO_WINDOW + 0.05)
 	var reset_to: int = _ledger.multiplier()
 	var just_outside: int = _kill(EnemyKind.Kind.FIGHTER)
 	var _inside: GdUnitAssert = assert_int(just_inside).is_equal(200)
@@ -194,3 +196,68 @@ func test_ledger_time_excludes_intro() -> void:
 	var _seconds: GdUnitAssert = assert_float(summary.time_seconds).is_equal_approx(65.5, 0.05)
 	var _format: GdUnitAssert = assert_str(summary.formatted_time()).is_equal("01:05")
 	var _long: GdUnitAssert = assert_str(RunSummary.format_mm_ss(3599.9)).is_equal("59:59")
+
+
+func _graze() -> int:
+	var prior: int = _ledger.score()
+	_bus.player.announce_graze_reported(Vector3.ZERO)
+	return _ledger.score() - prior
+
+
+func _on_combo_timer(seconds_left: float, _window: float) -> void:
+	_combo_timer.append(seconds_left)
+
+
+func test_ledger_graze_scores_only_in_timed_play_and_at_risk() -> void:
+	var in_play: int = _graze()
+	_enter(GameState.Phase.LEVEL_INTRO)
+	var in_intro: int = _graze()
+	_enter(GameState.Phase.SKIRMISH)
+	var _hurt: int = _hit(DamageSource.Source.ENEMY_BULLET)
+	var while_invulnerable: int = _graze()
+	_advance(RunRules.HIT_INVULNERABILITY + STEP)
+	for i: int in 10:
+		var _more: int = _hit(DamageSource.Source.ENEMY_COLLISION)
+		_advance(RunRules.HIT_INVULNERABILITY + STEP)
+	var while_down: int = _graze()
+	var _points: GdUnitAssert = assert_int(in_play).is_equal(RunRules.GRAZE_POINTS)
+	var _intro: GdUnitAssert = assert_int(in_intro).is_equal(0)
+	var _shielded: GdUnitAssert = assert_int(while_invulnerable).is_equal(0)
+	var _down: GdUnitAssert = assert_bool(_ledger.is_down()).is_true()
+	var _no_down_graze: GdUnitAssert = assert_int(while_down).is_equal(0)
+	var _radius: GdUnitAssert = assert_float(RunRules.GRAZE_RADIUS).is_equal(1.5)
+
+
+func test_ledger_combo_timer_announces_refill_drain_and_reset() -> void:
+	var connected: int = _bus.run.combo_timer_changed.connect(_on_combo_timer)
+	var _first: int = _kill(EnemyKind.Kind.FIGHTER)
+	var refill: float = _combo_timer[-1]
+	_advance(1.0)
+	var drained: float = _combo_timer[-1]
+	var _graze_points: int = _graze()
+	var grazed: float = _combo_timer[-1]
+	var _hurt: int = _hit(DamageSource.Source.ENEMY_BULLET)
+	var _ok: GdUnitAssert = assert_int(connected).is_equal(OK)
+	var _full: GdUnitAssert = assert_float(refill).is_equal(RunRules.COMBO_WINDOW)
+	var _drains: GdUnitAssert = assert_float(drained).is_equal_approx(
+		RunRules.COMBO_WINDOW - 1.0, 0.02
+	)
+	var _graze_refills: GdUnitAssert = assert_float(grazed).is_equal(RunRules.COMBO_WINDOW)
+	var _damage_resets: GdUnitAssert = assert_float(_combo_timer[-1]).is_equal(0.0)
+
+
+func test_ledger_point_blank_needs_the_kills_own_range() -> void:
+	_bus.enemy.announce_kill_range_reported(_next_id + 1, 1.0)
+	var other_range: int = _kill(EnemyKind.Kind.FIGHTER)
+	_advance(RunRules.COMBO_WINDOW + STEP)
+	var no_range: int = _kill(EnemyKind.Kind.FIGHTER)
+	_advance(RunRules.COMBO_WINDOW + STEP)
+	_bus.enemy.announce_kill_range_reported(_next_id, RunRules.POINT_BLANK_RANGE)
+	var at_range: int = _kill(EnemyKind.Kind.HEAVY)
+	_advance(RunRules.COMBO_WINDOW + STEP)
+	_bus.enemy.announce_kill_range_reported(_next_id, 2.0)
+	var crash: int = _kill(EnemyKind.Kind.FIGHTER, DestroyCause.Cause.COLLISION)
+	var _other: GdUnitAssert = assert_int(other_range).is_equal(100)
+	var _none: GdUnitAssert = assert_int(no_range).is_equal(100)
+	var _edge: GdUnitAssert = assert_int(at_range).is_equal(450)
+	var _crash: GdUnitAssert = assert_int(crash).is_equal(0)
