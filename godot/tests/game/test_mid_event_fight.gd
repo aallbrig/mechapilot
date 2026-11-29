@@ -6,6 +6,8 @@ extends GdUnitTestSuite
 
 ## The Ace duel's length in these tests (Level 3's event lasts this long).
 const DUEL_TIME: float = 30.0
+## A human pilot's reaction time to an attack, in these tests.
+const REACTION: float = 0.25
 
 var _h: FightHarness
 var _ace_hits: Array[int] = []
@@ -164,23 +166,36 @@ func test_ace_hurts_a_pilot_who_flies_straight() -> void:
 	var _still_dueling: GdUnitAssert = assert_int(ace.state()).is_equal(AceFighter.State.DUELING)
 
 
-## A pilot who reads the telegraph can slip every attack: circle the Ace, and
-## reverse the circle each time its guns fire or it starts a dive.
+## A pilot who reads the attacks can slip every one with a human reaction
+## time: circle the Ace, and reverse the circle REACTION after its guns fire
+## or its dive starts.
 func test_ace_attacks_can_all_be_dodged() -> void:
 	var ace: AceFighter = _summon_vesper()
-	var state: Array[int] = [1, 0, 0]
-	var _t: int = ace.telegraphed.connect(func(_a: AceFighter) -> void: _arm(state))
-	var _f: int = ace.fired.connect(func(_a: AceFighter) -> void: _reverse_on_fire(state))
-	var dodge: PilotIntent = PilotIntent.new()
-	var elapsed: float = 0.0
-	while elapsed < DUEL_TIME:
-		var away: Vector3 = _h.mech.position - ace.position
-		var side: Vector2 = Vector2(-away.y, away.x).normalized() * float(state[0])
-		dodge.move = side
-		_h.advance(FightHarness.STEP, dodge)
-		elapsed += FightHarness.STEP
-	var _many: GdUnitAssert = assert_int(state[2]).is_greater_equal(AceFighter.DIVE_EVERY * 2)
+	var attacks: int = _dodge_duel(ace, REACTION)
+	var _many: GdUnitAssert = assert_int(attacks).is_greater_equal(AceFighter.DIVE_EVERY * 2)
 	var _untouched: GdUnitAssert = assert_array(_h.player_hits).is_empty()
+
+
+## The dive commits to its line: it rams a pilot who flies straight, but not
+## one who turns REACTION after it starts (a tracking dive rams both).
+func test_ace_dive_commits_to_its_line() -> void:
+	var ace: AceFighter = _summon_vesper()
+	var course: PilotIntent = PilotIntent.new()
+	course.move = Vector2(0.0, 1.0)
+	var elapsed: float = 0.0
+	var dive_steps: int = 0
+	while elapsed < DUEL_TIME:
+		_h.advance(FightHarness.STEP, course)
+		elapsed += FightHarness.STEP
+		dive_steps += int(ace.is_diving())
+	var _dived: GdUnitAssert = assert_int(dive_steps).is_greater(0)
+	var straight_rams: int = _h.player_hits.count(DamageSource.Source.ENEMY_COLLISION)
+	_h.dispose()
+	before_test()
+	var _attacks: int = _dodge_duel(_summon_vesper(), REACTION)
+	var late_rams: int = _h.player_hits.count(DamageSource.Source.ENEMY_COLLISION)
+	var _rams_straight: GdUnitAssert = assert_int(straight_rams).is_greater(0)
+	var _slipped: GdUnitAssert = assert_int(late_rams).is_equal(0)
 
 
 func test_wing_members_are_placed_and_reported() -> void:
@@ -208,12 +223,38 @@ static func _arm(state: Array[int]) -> void:
 	state[2] += 1
 
 
-## The dodger's state: [circle direction, armed, attacks seen]. The first
-## shot of an attack (or its dive) after a telegraph reverses the circle.
-static func _reverse_on_fire(state: Array[int]) -> void:
-	if state[1] == 1:
-		state[0] = -state[0]
-		state[1] = 0
+## Flies the duel as a dodger: circle `ace`, and reverse the circle
+## `reaction` seconds after each attack's first shot or dive. Returns the
+## attacks seen.
+func _dodge_duel(ace: AceFighter, reaction: float) -> int:
+	# [circle direction, armed by a telegraph, attacks seen, reversal due in].
+	var state: Array[float] = [1.0, 0.0, 0.0, 0.0]
+	var _t: int = ace.telegraphed.connect(func(_a: AceFighter) -> void: _arm_dodger(state))
+	var _f: int = ace.fired.connect(func(_a: AceFighter) -> void: _react(state, reaction))
+	var dodge: PilotIntent = PilotIntent.new()
+	var elapsed: float = 0.0
+	while elapsed < DUEL_TIME:
+		if state[3] > 0.0:
+			state[3] -= FightHarness.STEP
+			if state[3] <= 0.0:
+				state[0] = -state[0]
+		var away: Vector3 = _h.mech.position - ace.position
+		dodge.move = Vector2(-away.y, away.x).normalized() * state[0]
+		_h.advance(FightHarness.STEP, dodge)
+		elapsed += FightHarness.STEP
+	return roundi(state[2])
+
+
+static func _arm_dodger(state: Array[float]) -> void:
+	state[1] = 1.0
+	state[2] += 1.0
+
+
+## The first shot (or dive) after a telegraph: reverse `reaction` from now.
+static func _react(state: Array[float], reaction: float) -> void:
+	if state[1] > 0.0:
+		state[1] = 0.0
+		state[3] = reaction
 
 
 ## Starts the Run and skips to Level `number`'s Skirmish.

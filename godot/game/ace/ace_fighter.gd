@@ -9,9 +9,10 @@ extends Node3D
 ##             AttackCycle telegraph, at least RunRules.MIN_TELEGRAPH), then
 ##             fires a burst of rounds, every one arced onto where the player
 ##             will be (it leads a pilot who flies straight); every
-##             DIVE_EVERY-th attack is a dive instead, which bends toward the
-##             player at DIVE_TURN. A pilot who changes course once the guns
-##             fire slips the burst; one who turns hard slips the dive.
+##             DIVE_EVERY-th attack is a dive instead, launched at where the
+##             player will be and then committed: it flies straight. A pilot
+##             who changes course once the guns fire or the dive starts, even
+##             a human reaction later, slips it.
 ##   Leaving   its time is up: it climbs away and is gone.
 ##   Downed    shot down: it falls, spinning and flashing, and is gone.
 ##
@@ -48,9 +49,6 @@ const BURST_GAP: float = 0.12
 const DIVE_EVERY: int = 3
 const DIVE_SPEED: float = 26.0 * Pace.GAME_SPEED
 const DIVE_TIME: float = 0.8
-## How fast the dive bends toward the player (rad/s): it tracks a straight
-## flyer but not a hard turn.
-const DIVE_TURN: float = 1.6
 ## Leaving: it climbs away at this speed for this long.
 const LEAVE_SPEED: float = 30.0 * Pace.GAME_SPEED
 const LEAVE_TIME: float = 1.6
@@ -216,7 +214,6 @@ func _step_duel(
 	var before: Vector3 = position
 	if _diving:
 		_dive_left -= delta
-		velocity = _steer(velocity, target.position() - position, DIVE_TURN * delta)
 		position += velocity * delta
 		_diving = _dive_left > 0.0
 		if not _diving:
@@ -250,6 +247,7 @@ func _step_duel(
 			if _attacks % DIVE_EVERY == 0:
 				_diving = true
 				_dive_left = DIVE_TIME
+				# Aimed once, at the lead point, then committed: no tracking.
 				velocity = (FiringSolution.aimed(position, _lead(target, DIVE_SPEED)) * DIVE_SPEED)
 			else:
 				_burst_left = definition.burst
@@ -285,16 +283,6 @@ func _fire_round(shots: EnemyShotPool, bullet_scale: float) -> void:
 ## Where the player will be when something of `speed` from here reaches them.
 func _lead(target: CombatTarget, speed: float) -> Vector3:
 	return FiringSolution.lead(position, target.position(), target.velocity(), speed)
-
-
-## `heading` turned toward `toward` by at most `max_turn` radians, same speed.
-static func _steer(heading: Vector3, toward: Vector3, max_turn: float) -> Vector3:
-	var from_angle: float = atan2(heading.y, heading.x)
-	var turn: float = clampf(
-		angle_difference(from_angle, atan2(toward.y, toward.x)), -max_turn, max_turn
-	)
-	var angle: float = from_angle + turn
-	return Vector3(cos(angle), sin(angle), 0.0) * heading.length()
 
 
 func _touches(target: CombatTarget) -> bool:
