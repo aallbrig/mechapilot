@@ -11,6 +11,9 @@
 #   fixture   builds a report from the committed rows in
 #             godot/tests/feel/fixture_runs.json instead of playing (seconds),
 #             so the shell suite can check the report end to end.
+#   repeat    plays one Level with one seed twice, from two fresh games
+#             (godot/tests/feel/feel_repeat.tscn), so the shell suite can check
+#             that a seed replays exactly. Short enough for CI.
 #
 # Either way the report is validated against schemas/feel-report.schema.json
 # before it is written, and a table of every Level's medians and verdicts is
@@ -18,9 +21,10 @@
 # --fixed-fps 60: every frame is one 60 Hz physics step and the game runs as
 # fast as the machine allows, so a Run's game time does not depend on the host.
 #
-# Usage: scripts/game-feel [collect|fixture] [report-file] [project-dir]
-#   report-file defaults to build/feel/report.json (collect) or
-#   build/feel/fixture-report.json (fixture).
+# Usage: scripts/game-feel [collect|fixture|repeat] [report-file] [project-dir]
+#   report-file defaults to build/feel/report.json (collect),
+#   build/feel/fixture-report.json (fixture) or build/feel/repeat-report.json
+#   (repeat).
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -45,8 +49,14 @@ case "${mode}" in
     default_out="build/feel/fixture-report.json"
     timeout_secs="${GAME_FEEL_TIMEOUT:-300}"
     ;;
+  repeat)
+    scene="res://tests/feel/feel_repeat.tscn"
+    prefix="feel_repeat"
+    default_out="build/feel/repeat-report.json"
+    timeout_secs="${GAME_FEEL_TIMEOUT:-600}"
+    ;;
   *)
-    printf 'usage: game-feel [collect|fixture] [report-file] [project-dir]\n' >&2
+    printf 'usage: game-feel [collect|fixture|repeat] [report-file] [project-dir]\n' >&2
     exit 64
     ;;
 esac

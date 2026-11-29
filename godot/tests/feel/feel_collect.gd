@@ -12,6 +12,11 @@ extends Node
 ## report from the committed rows in fixture_runs.json instead, so the shell
 ## suite can check a report end to end in seconds. It writes
 ## user://feel_fixture_report.json and user://feel_fixture_done.txt.
+##
+## With `repeat_level` (feel_repeat.tscn) it plays that Level with
+## `repeat_seed` twice, from two fresh games, so the shell suite can check that
+## a seed replays exactly (test_feel_run_is_deterministic). It writes
+## user://feel_repeat_report.json and user://feel_repeat_done.txt.
 
 ## The seeds every Level is played with. Keep them when comparing two reports.
 const SEEDS: Array[int] = [8484, 1401, 2718, 3141, 5772]
@@ -20,6 +25,10 @@ const SETTLE_S: float = 0.05
 
 ## Build the report from fixture_runs.json instead of playing.
 @export var from_fixture: bool = false
+## Play only this Level (twice, with repeat_seed); 0 plays every Level.
+@export var repeat_level: int = 0
+## The seed of both repeat Runs.
+@export var repeat_seed: int = 0
 
 
 func _ready() -> void:
@@ -33,6 +42,9 @@ func _collect() -> void:
 	var runs: Array[FeelMetrics] = []
 	if from_fixture:
 		runs = _fixture_runs()
+	elif repeat_level > 0:
+		for _time: int in range(2):
+			runs.append(await _play(repeat_level, repeat_seed))
 	else:
 		for level: int in range(1, LevelLibrary.all_levels().size() + 1):
 			for seed_value: int in SEEDS:
@@ -43,6 +55,9 @@ func _collect() -> void:
 	if from_fixture:
 		_write(FileAccess.open("user://feel_fixture_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_fixture_done.txt", FileAccess.WRITE), summary)
+	elif repeat_level > 0:
+		_write(FileAccess.open("user://feel_repeat_report.json", FileAccess.WRITE), text)
+		_write(FileAccess.open("user://feel_repeat_done.txt", FileAccess.WRITE), summary)
 	else:
 		_write(FileAccess.open("user://feel_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_done.txt", FileAccess.WRITE), summary)
@@ -58,10 +73,10 @@ func _write(file: FileAccess, text: String) -> void:
 
 func _play(level: int, seed_value: int) -> FeelMetrics:
 	var run: FeelRun = FeelRun.new(level, seed_value)
-	var main: Main = run.build_main()
-	add_child(main)
-	var metrics: FeelMetrics = await run.play(main)
-	main.queue_free()
+	var view: SubViewportContainer = run.build()
+	add_child(view)
+	var metrics: FeelMetrics = await run.play()
+	view.queue_free()
 	var timer: Timer = Timer.new()
 	add_child(timer)
 	timer.start(SETTLE_S)

@@ -26,6 +26,12 @@ var rng_seed: int = -1
 ## from a fresh start (the feel collector, #140) set it before the scene enters
 ## the tree; a number outside the Levels is refused with an error.
 var start_level: int = 1
+## True: hit-stop and slow-mo count frames, not the wall clock, as they do when
+## Movie Maker renders. Only for a game driven with --fixed-fps, where a frame
+## is a fixed slice of game time however fast the machine runs it: the feel
+## collector (#140) sets it before the scene enters the tree, so a seed replays
+## exactly. Players keep the wall clock, which is right at a varying frame rate.
+var fixed_frames: bool = false
 ## True: attach the touch controls as on a touch screen, whatever the display
 ## reports (a headless test has none). Tests set it before the scene enters the tree.
 var touch_screen: bool = false
@@ -106,8 +112,9 @@ func _physics_process(delta: float) -> void:
 
 func _wire_feedback() -> void:
 	_feedback.bind(Events)
-	# Movie Maker renders at a fixed FPS: hit-stop and slow-mo count frames.
-	_feedback.time.fixed_frames = Engine.get_write_movie_path() != ""
+	# Movie Maker and the feel collector run at a fixed FPS: hit-stop and
+	# slow-mo count frames.
+	_feedback.time.fixed_frames = fixed_frames or Engine.get_write_movie_path() != ""
 	_feedback.drive_engine()
 	_check(_run.field().enemy_telegraphed.connect(_feedback.sfx.play_charge) as Error)
 	_check(_run.field().squadron_broke.connect(_feedback.sfx.play_squadron_break) as Error)

@@ -72,3 +72,26 @@ test_feel_report_scores_every_band() {
   rows="$(wc -l <"${d}/table.tsv")" || return 1
   [ "${rows}" -eq 28 ]
 }
+
+# A seed replays exactly: the repeat mode plays Level 3 with seed 8484 twice,
+# from two fresh games, as task game:feel drives them (--fixed-fps 60), and
+# both Runs record the same outcome and the same value for every metric. Hit-stop
+# and slow-mo count frames there (Main.fixed_frames), never the wall clock, so
+# the machine's speed cannot change a Run.
+test_feel_run_is_deterministic() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  r="${d}/report.json"
+  scripts/game-feel repeat "${r}" >"${d}/table.tsv" 2>"${d}/err.log" || {
+    cat "${d}/err.log" >&2
+    return 1
+  }
+  feel_expect "${r}" '.runs | length' 2 || return 1
+  feel_expect "${r}" '.runs | map("\(.level) \(.seed)") | unique | join(",")' "3 8484" || return 1
+  feel_expect "${r}" '.runs[0].outcome != "timeout"' true || return 1
+  feel_expect "${r}" '.runs[0].metrics | length' 14 || return 1
+  if ! feel_expect "${r}" '.runs[0] == .runs[1]' true; then
+    jq -c '.runs[]' "${r}" >&2
+    return 1
+  fi
+}

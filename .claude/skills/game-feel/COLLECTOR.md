@@ -6,11 +6,12 @@
 
 - **The recorder** is `FeelRecorder` (`godot/tests/feel/feel_recorder.gd`, RefCounted). It only listens to the Events bus and takes one `FeelFrame` per physics tick, which `FeelProbe` builds from the scene: every enemy, the boss and every hostile projectile, with its gap to the mech. It never announces and never calls the rules (the contract of `godot/ui/dev/dev_telemetry.gd`).
 - **Where its data comes from:**
-  - On-screen counts: the gameplay camera's frustum (`Camera3D.is_position_in_frustum`).
+  - On-screen counts: the gameplay camera's frustum (`Camera3D.is_position_in_frustum`), in the shipped 1280x720 landscape view (`FeelRun.VIEW_SIZE`), whatever the root window is.
   - Close calls: each hostile's gap to the mech, surface to surface, per tick.
   - Telegraphs: the bus (`enemy.enemy_telegraph_started`, `boss.boss_telegraph_started`), never the nodes.
-- **One Run** is `FeelRun`: `main.tscn` with in-memory stores, a seed and `Main.start_level`, so every Level is played from a fresh Run that starts there. The `Autopilot` flies it in FIGHT mode through real input. GdUnit tests use it under `FeelRun.TIME_FACTOR`.
+- **One Run** is `FeelRun`: `main.tscn` with in-memory stores, a seed and `Main.start_level`, so every Level is played from a fresh Run that starts there. The `Autopilot` flies it in FIGHT mode through real input. It sets `Main.fixed_frames`, so hit-stop and slow-mo count frames instead of the wall clock. GdUnit tests use it under `FeelRun.TIME_FACTOR` (`scene_runner(run.build())`, then `await run.play()`). Their frames follow the wall clock, so a GdUnit pacing test judges bands, never exact values.
 - **The driver** is `FeelCollect` (`feel_collect.tscn`), which plays every Level with every seed in `FeelCollect.SEEDS`. `scripts/game-feel` runs it headless at `--fixed-fps 60`, validates the report against `schemas/feel-report.schema.json`, writes `build/feel/report.json` and prints the table. The report holds one row per Level per seed and, per Level, each metric's median, min, max and verdict.
+- **Determinism.** Under `scripts/game-feel` a seed replays exactly: `scripts/game-feel repeat` plays Level 3 with seed 8484 twice, and `test_feel_run_is_deterministic` requires both Runs to be identical.
 - **The bands** are `godot/tests/feel/bands.json` (see [BANDS.md](BANDS.md)).
 
 ## Gates
