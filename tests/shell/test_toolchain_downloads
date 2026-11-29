@@ -51,7 +51,7 @@ test_toolchain_downloads_have_timeouts() {
     grep -E '(^|[^A-Za-z0-9_-])curl([[:space:]]|$)' "${d}/lines" >"${d}/curls" || true
     while IFS= read -r line; do
       curls=$((curls + 1))
-      for flag in --connect-timeout --speed-limit --speed-time --max-time --retry-all-errors; do
+      for flag in --connect-timeout --speed-limit --speed-time --max-time --retry-max-time --retry-all-errors; do
         case " ${line} " in
         *" ${flag} "*) ;;
         *)
@@ -84,7 +84,7 @@ test_toolchain_downloads_have_timeouts() {
   # The defaults are the issue's limits.
   fetch_with_stub "${d}" -u MECHAPILOT_FETCH_CONNECT_TIMEOUT -u MECHAPILOT_FETCH_SPEED_TIME \
     -u MECHAPILOT_FETCH_MAX_TIME -u MECHAPILOT_FETCH_RETRY || return 1
-  want="--proto =https --tlsv1.2 -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 20 --max-time 300 --retry 5 --retry-delay 5 --retry-all-errors -o ${d}/out https://example.invalid/x"
+  want="--proto =https --tlsv1.2 -fsSL --connect-timeout 15 --speed-limit 10240 --speed-time 20 --max-time 300 --retry 5 --retry-delay 5 --retry-max-time 300 --retry-all-errors -o ${d}/out https://example.invalid/x"
   got="$(cat "${d}/log")"
   [ "${got}" = "${want}" ] || {
     printf 'curl ran with: %s\n' "${got}"
@@ -96,7 +96,9 @@ test_toolchain_downloads_have_timeouts() {
     MECHAPILOT_FETCH_SPEED_TIME=21 MECHAPILOT_FETCH_SPEED_TIME=0 \
     MECHAPILOT_FETCH_MAX_TIME=301 MECHAPILOT_FETCH_MAX_TIME=0 MECHAPILOT_FETCH_MAX_TIME=3x \
     MECHAPILOT_FETCH_MAX_TIME=-1 MECHAPILOT_FETCH_MAX_TIME=010 MECHAPILOT_FETCH_MAX_TIME=' 3' \
-    MECHAPILOT_FETCH_RETRY=6 MECHAPILOT_FETCH_RETRY=-1; do
+    MECHAPILOT_FETCH_RETRY=6 MECHAPILOT_FETCH_RETRY=-1 \
+    MECHAPILOT_FETCH_CONNECT_TIMEOUT=99999999999999999999 MECHAPILOT_FETCH_SPEED_TIME=99999999999999999999 \
+    MECHAPILOT_FETCH_MAX_TIME=99999999999999999999 MECHAPILOT_FETCH_RETRY=99999999999999999999; do
     if fetch_with_stub "${d}" "${bad}" 2>/dev/null; then
       printf 'override not refused: %s\n' "${bad}"
       return 1
@@ -175,5 +177,89 @@ while True:
     return 1
   }
   [ ! -s "${d}/out" ] || return 1
+  rm -rf "${d}"
+}
+
+# A local TLS server that answers with headers and 1 KiB of a 1 MiB body, then
+# sends nothing more: the stall comes mid-transfer, after the connection is up,
+# so only the speed limit can catch it before the max time.
+test_install_download_fails_fast_on_mid_transfer_stall() {
+  d="$(mktemp -d)"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+    -addext subjectAltName=IP:127.0.0.1 -keyout "${d}/key.pem" -out "${d}/cert.pem" 2>/dev/null || return 1
+  cat >"${d}/trickle.py" <<'SERVER'
+import os, socket, ssl, sys
+
+cert, key, portfile, log = sys.argv[1:5]
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(cert, key)
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+s.listen(8)
+with open(portfile + ".tmp", "w") as f:
+    f.write(str(s.getsockname()[1]))
+os.rename(portfile + ".tmp", portfile)
+held = []
+s.settimeout(60)
+while True:
+    try:
+        c, _ = s.accept()
+        t = ctx.wrap_socket(c, server_side=True)
+        t.recv(4096)
+        t.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\n\r\n" + b"x" * 1024)
+    except socket.timeout:
+        break
+    except (ssl.SSLError, OSError):
+        continue
+    held.append(t)
+    with open(log, "a") as f:
+        f.write("sent\n")
+SERVER
+  python3 -I "${d}/trickle.py" "${d}/cert.pem" "${d}/key.pem" "${d}/port" "${d}/sent" &
+  server=$!
+  tries=0
+  while [ ! -s "${d}/port" ]; do
+    tries=$((tries + 1))
+    [ "${tries}" -le 100 ] || {
+      kill "${server}"
+      return 1
+    }
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  port="$(cat "${d}/port")"
+  driver "${d}"
+  repo="$(pwd)"
+  start="$(date +%s)"
+  rc=0
+  # The max time (15 s) is well past the speed time (2 s), so a 28 that says
+  # "too slow" can only be the stall detector.
+  env CURL_CA_BUNDLE="${d}/cert.pem" MECHAPILOT_FETCH_CONNECT_TIMEOUT=5 \
+    MECHAPILOT_FETCH_SPEED_TIME=2 MECHAPILOT_FETCH_MAX_TIME=15 MECHAPILOT_FETCH_RETRY=1 \
+    "${d}/fetch" "${repo}" "https://127.0.0.1:${port}/bubblewrap.deb" "${d}/out" 2>"${d}/err" || rc=$?
+  elapsed=$(($(date +%s) - start))
+  kill "${server}"
+  wait "${server}" 2>/dev/null || true
+  [ "${rc}" -eq 28 ] || {
+    printf 'exit %s:\n' "${rc}"
+    cat "${d}/err"
+    return 1
+  }
+  grep -q 'too slow' "${d}/err" || {
+    printf 'not the speed limit:\n'
+    cat "${d}/err"
+    return 1
+  }
+  # Both attempts reached the body before stalling: the stall was retried.
+  sent="$(grep -c sent "${d}/sent")" || return 1
+  [ "${sent}" -eq 2 ] || {
+    printf '%s transfers, expected 2\n' "${sent}"
+    return 1
+  }
+  # Two 2 s stalls and one 5 s retry delay, with slack; the max time alone
+  # would take over 35 s.
+  [ "${elapsed}" -le 20 ] || {
+    printf 'took %s s\n' "${elapsed}"
+    return 1
+  }
   rm -rf "${d}"
 }
