@@ -402,12 +402,22 @@ func _build_panel() -> void:
 	_inputs = _text_label(DIM)
 	info.add_child(_inputs)
 	info.add_child(_section("EVENTS"))
+	# The event log takes only the height left over (#150): it sits on the
+	# bottom of a clipping box with no minimum height and grows upwards, so a
+	# full log hides its oldest lines instead of pushing the panel (and the
+	# command buttons) off the bottom of the screen.
+	var events_box: Control = Control.new()
+	events_box.name = "EventLogBox"
+	events_box.clip_contents = true
+	events_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.add_child(events_box)
 	_events_label = _text_label(DIM)
 	_events_label.name = "EventLog"
-	_events_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_events_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_events_label.clip_text = true
-	info.add_child(_events_label)
+	_events_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_events_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	events_box.add_child(_events_label)
 	_build = _text_label(DIM)
 	_build.text = build_text()
 	_build.add_theme_font_size_override(&"font_size", SECTION_SIZE)

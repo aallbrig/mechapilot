@@ -2,7 +2,9 @@ class_name LevelClearScreen
 extends UiScreen
 ## Level Clear (#73): the tally (kills, accuracy, Armor bonus, no-death bonus)
 ## counts up with sound, then "Press to continue" starts the next Level.
-## Confirm during the count skips to the end.
+## Confirm during the count skips to the end. Input held from flight never
+## skips it (#149): the held-input guard starts when the screen appears and
+## again when Continue appears.
 
 var _header: Label
 var _tally: TallyBoard
@@ -12,6 +14,7 @@ var _last: LevelTally = null
 
 
 func _ready() -> void:
+	guards_held_input = true
 	var content: VBoxContainer = UiBuild.centered_panel(self)
 	_header = UiBuild.label("LEVEL CLEAR", &"HeaderLabel")
 	content.add_child(_header)
@@ -94,6 +97,7 @@ func _on_tally_finished() -> void:
 	_on_device_changed()
 	TweenFx.pop(_continue)
 	if is_visible_in_tree():
+		guard_held_input()
 		focus_default()
 
 

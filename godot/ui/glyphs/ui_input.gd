@@ -6,6 +6,12 @@ extends RefCounted
 ## `pause` action exists (game/input, #22), it is honoured as well.
 
 const PAUSE_ACTION: StringName = &"pause"
+## End-of-Run screens ignore every press for this long after they appear, and
+## any input held since before they appeared until it is released (#149,
+## UiInputGuard): a player still firing must see their result.
+const HELD_INPUT_GUARD: float = 0.4
+## A stick this far from the centre counts as pressed (UiInputGuard).
+const STICK_PRESS: float = 0.5
 const PAUSE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P]
 
 

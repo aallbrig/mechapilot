@@ -10,6 +10,11 @@ extends UiScreen
 ## scoreboard_qualified in the same frame, in whichever order the listeners
 ## were connected. So entering the screen resets it, and it shows initials
 ## whenever the tally is done, the Run qualified and nothing was submitted yet.
+##
+## Input held from flight never skips any of it (#149, UiScreen's held-input
+## guard): the guard starts when the screen appears and again when the
+## initials or the actions appear, so a held or still-mashed fire button can
+## neither skip the tally, nor submit the initials, nor start a new Run.
 
 ## True for the Victory screen, false for Game Over.
 @export var victory: bool = false
@@ -26,6 +31,7 @@ var _submitted: bool = false
 
 
 func _ready() -> void:
+	guards_held_input = true
 	var content: VBoxContainer = UiBuild.centered_panel(self)
 	_header = UiBuild.label("VICTORY" if victory else "GAME OVER", &"HeaderLabel")
 	content.add_child(_header)
@@ -144,8 +150,10 @@ func _start_tally() -> void:
 		_tally.add_row("Level reached", _summary.level_reached)
 		_tally.add_text_row("Time", _summary.formatted_time())
 		_tally.add_row("Kills", _summary.kills)
-	_show_stage()
+	# Play first: a cleared tally counts as finished, and the initials must
+	# not show over a tally that is about to count up.
 	_tally.play()
+	_show_stage()
 
 
 func _on_tally_finished() -> void:
@@ -170,10 +178,12 @@ func _show_stage() -> void:
 	if not is_visible_in_tree():
 		return
 	if asking and not was_asking:
+		guard_held_input()
 		TweenFx.pop(_picker)
 		cue(UiCue.Cue.POP)
 		focus_default()
 	elif _actions.visible and not had_actions:
+		guard_held_input()
 		var items: Array[Control] = []
 		for child: Node in _actions.get_children():
 			items.append(child as Control)
