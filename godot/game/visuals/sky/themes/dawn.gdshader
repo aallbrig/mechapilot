@@ -17,5 +17,5 @@ void sky() {
 	float streak = value_noise(vec2(p.x * 3.0, p.y * 28.0));
 	color += streak_color * smoothstep(0.62, 0.9, streak) * smoothstep(0.75, 0.15, h) * 0.18;
 	color += sun_glow(p, sun_position, sun_radius, sun_color, sun_halo);
-	COLOR = color;
+	COLOR = sky_out(color);
 }

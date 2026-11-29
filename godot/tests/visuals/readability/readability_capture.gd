@@ -11,14 +11,19 @@ extends Node
 ## saved for ReadabilityFrames, with ReadabilityFingerprint's fingerprint.
 ##
 ## The headless tests have no GPU, so this runs only through
-## scripts/godot-capture-readability (`task godot:capture:readability`), on a
-## machine with a display. It writes user://readability_captures.json, a
-## labelled contact sheet of the frames (worst contrast first) to
-## user://readability_contact_sheet.png, its comparison with the committed
-## captures to user://readability_compare.txt, and user://readability_done.txt
-## last. Run with --fixed-fps, every frame advances the clock by the same step,
-## so the animated skies (clouds, rain, stars, searchlights) are rendered at
-## the same moments every time.
+## scripts/godot-capture-readability (`task godot:capture:readability`, and
+## `godot:capture:verify` in the ci check), on a display. Its results go to
+## stdout, which that script owns and project code cannot rewrite: one
+## "readability-sample:" line per sample (as JSON), then "readability-
+## fingerprint:", "readability-view:" and "readability-renderer:" lines, the
+## contrast table ("readability:" lines) and "readability-done:" last. The
+## script assembles captures.json from those lines, or has
+## scripts/readability-judge compare them with the committed captures; it
+## rejects a missing, extra or repeated line. Only the labelled contact sheet
+## (worst contrast first, for people) goes to
+## user://readability_contact_sheet.png. Run with --fixed-fps, every frame
+## advances the clock by the same step, so the animated skies (clouds, rain,
+## stars, searchlights) are rendered at the same moments every time.
 
 ## The phone portrait viewport the frames are rendered at (9:19.5).
 const VIEW_SIZE: Vector2i = Vector2i(540, 1170)
@@ -28,6 +33,15 @@ const VIEW_SIZE: Vector2i = Vector2i(540, 1170)
 ## above +280, and below -420 only Edge of Orbit's Earth (the deepest feature,
 ## its limb's band at the spawn horizon) fills the screen.
 const ALTITUDES: Array[int] = [-420, -280, -140, 0, 140, 280]
+## The sky also scrolls sideways, and flight is not bounded horizontally, so
+## the camera is also moved to put each fixed feature of a sky behind the
+## spots: every sun (its sky material's sun_position) and each Night Raid
+## searchlight (rooted at these sky x positions in night.gdshader, at the
+## horizon). See places().
+const SEARCHLIGHT_ROOTS: Array[float] = [-0.9, -0.15, 0.7]
+## sky_common.gdshaderinc's default parallax (sky units per world unit), for a
+## sky material that leaves it unset.
+const SKY_PARALLAX: Vector2 = Vector2(0.0015, 0.004)
 ## Where the subject sits on the play plane, relative to the camera's focus:
 ## high, level and low on screen (the sky's gradient runs top to bottom).
 const SPOTS: Array[Vector2] = [Vector2(0.0, 16.0), Vector2(0.0, 0.0), Vector2(0.0, -16.0)]
@@ -45,7 +59,7 @@ const TILE: int = 160
 const SHEET_COLUMNS: int = 9
 const SHEET_TILES: int = 162
 
-var _rows: Array[String] = []
+var _samples: int = 0
 var _tiles: Array[Dictionary] = []
 
 
@@ -60,14 +74,10 @@ func _run() -> void:
 		push_error("ReadabilityCapture: %s" % error)
 	for level: LevelDefinition in levels:
 		await _capture_level(level)
-	_write_captures()
-	_compare()
+	_print_header()
 	await _write_sheet()
 	_report()
-	var done: FileAccess = FileAccess.open("user://readability_done.txt", FileAccess.WRITE)
-	if done != null:
-		var _stored: bool = done.store_line("%d samples" % _rows.size())
-		done.close()
+	print("readability-done: %d" % _samples)
 
 
 func _capture_level(level: LevelDefinition) -> void:
@@ -90,8 +100,8 @@ func _capture_level(level: LevelDefinition) -> void:
 	matte_camera.near = camera.near
 	matte_camera.far = camera.far
 	matte_camera.current = true
-	for altitude: int in ALTITUDES:
-		var focus: Vector3 = Vector3(0.0, float(altitude), 0.0)
+	for place: Vector2i in places(level):
+		var focus: Vector3 = Vector3(float(place.x), float(place.y), 0.0)
 		rig.snap_to(focus)
 		sky.follow(camera.global_position)
 		matte_camera.global_transform = camera.global_transform
@@ -108,11 +118,43 @@ func _capture_level(level: LevelDefinition) -> void:
 					await RenderingServer.frame_post_draw
 				var frame: Image = scene.get_texture().get_image()
 				var mask: Image = matte.get_texture().get_image()
-				_keep(level, subject, altitude, spot, frame, mask)
+				_keep(level, subject, place, spot, frame, mask)
 				shown.free()
 				outline.free()
 	scene.free()
 	matte.free()
+
+
+## Where the camera is put for a Level, as (x, altitude) in world units: every
+## ALTITUDES altitude at x = 0, then one place per fixed sky feature that puts
+## the feature at the middle of the screen (sky coordinates are the view
+## direction plus the camera's position times the parallax).
+static func places(level: LevelDefinition) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for altitude: int in ALTITUDES:
+		out.append(Vector2i(0, altitude))
+	var sky: SkyEnvironment = SkyLibrary.for_level(level)
+	var material: ShaderMaterial = sky.sky_material()
+	var parallax: Vector2 = SKY_PARALLAX
+	var horizon: float = 0.0
+	var features: Array[Vector2] = []
+	if material != null:
+		var set_parallax: Variant = material.get_shader_parameter(&"parallax")
+		if set_parallax is Vector2:
+			parallax = set_parallax
+		var set_horizon: Variant = material.get_shader_parameter(&"horizon_height")
+		if set_horizon is float:
+			horizon = set_horizon
+		var sun: Variant = material.get_shader_parameter(&"sun_position")
+		if sun is Vector2:
+			features.append(sun)
+	if sky.sky_id == &"night":
+		for root: float in SEARCHLIGHT_ROOTS:
+			features.append(Vector2(root, horizon))
+	sky.free()
+	for feature: Vector2 in features:
+		out.append(Vector2i(roundi(feature.x / parallax.x), roundi(feature.y / parallax.y)))
+	return out
 
 
 ## Every enemy id (EnemyKind.IDS) and then the player.
@@ -156,7 +198,12 @@ func _flash(subject: Node3D) -> void:
 
 ## Measure one frame against its matte and keep the sample.
 func _keep(
-	level: LevelDefinition, subject: StringName, altitude: int, spot: int, frame: Image, mask: Image
+	level: LevelDefinition,
+	subject: StringName,
+	place: Vector2i,
+	spot: int,
+	frame: Image,
+	mask: Image
 ) -> void:
 	frame.convert(Image.FORMAT_RGBA8)
 	mask.convert(Image.FORMAT_RGBA8)
@@ -186,7 +233,8 @@ func _keep(
 	sample.level = level.number
 	sample.theme = level.sky_theme
 	sample.subject = subject
-	sample.altitude = altitude
+	sample.camera_x = place.x
+	sample.altitude = place.y
 	sample.spot = spot
 	sample.silhouette = _strided(silhouette)
 	sample.sky = _strided(sky)
@@ -194,12 +242,14 @@ func _keep(
 		"level": sample.level,
 		"theme": String(sample.theme),
 		"subject": String(sample.subject),
+		"camera_x": sample.camera_x,
 		"altitude": sample.altitude,
 		"spot": sample.spot,
 		"silhouette": ReadabilityFrames.encode(sample.silhouette),
 		"sky": ReadabilityFrames.encode(sample.sky),
 	}
-	_rows.append(JSON.stringify(row))
+	print("readability-sample: %s" % JSON.stringify(row))
+	_samples += 1
 	var centre: Vector2i = box.get_center()
 	var crop: Rect2i = Rect2i(centre - Vector2i(TILE >> 1, TILE >> 1), Vector2i(TILE, TILE))
 	crop.position = crop.position.clamp(Vector2i.ZERO, VIEW_SIZE - crop.size)
@@ -260,47 +310,22 @@ static func _strided(pixels: PackedColorArray) -> PackedColorArray:
 	return out
 
 
-func _write_captures() -> void:
-	var file: FileAccess = FileAccess.open("user://readability_captures.json", FileAccess.WRITE)
-	if file == null:
-		push_error("ReadabilityCapture: cannot write the captures")
-		return
-	var api: String = "gl_compatibility %s" % RenderingServer.get_video_adapter_api_version()
-	var text: String = (
-		'{\n"fingerprint": %s,\n"renderer": %s,\n"view": [%d, %d],\n"samples": [\n%s\n]\n}\n'
-		% [
-			JSON.stringify(ReadabilityFingerprint.compute()),
-			JSON.stringify(api),
-			VIEW_SIZE.x,
-			VIEW_SIZE.y,
-			",\n".join(_rows),
-		]
+## The run's header lines: the fingerprint of the render inputs, the view
+## size, and the renderer (API, adapter and vendor, for the record: a driver
+## update can move the frames).
+func _print_header() -> void:
+	print("readability-fingerprint: %s" % ReadabilityFingerprint.compute())
+	print("readability-view: %d %d" % [VIEW_SIZE.x, VIEW_SIZE.y])
+	print(
+		(
+			"readability-renderer: gl_compatibility %s | %s | %s"
+			% [
+				RenderingServer.get_video_adapter_api_version(),
+				RenderingServer.get_video_adapter_name(),
+				RenderingServer.get_video_adapter_vendor(),
+			]
+		)
 	)
-	var _stored: bool = file.store_string(text)
-	file.close()
-
-
-## Compare the frames just rendered with the committed captures and write the
-## verdict to user://readability_compare.txt: "match", or "mismatch" and one
-## difference per line. `godot-capture-readability compare` (run by CI) fails
-## on a mismatch, so committed captures that a real render does not reproduce
-## never pass.
-func _compare() -> void:
-	var rendered: ReadabilityFrames = ReadabilityFrames.new()
-	var file: FileAccess = FileAccess.open("user://readability_captures.json", FileAccess.READ)
-	if file == null:
-		rendered.errors.append("the rendered captures could not be read back")
-	else:
-		rendered.read_json(file.get_as_text())
-		file.close()
-	var found: Array[String] = ReadabilityFrames.committed().differences(rendered)
-	var verdict: String = "match" if found.is_empty() else "mismatch"
-	var report: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)
-	if report != null:
-		var lines: Array[String] = [verdict]
-		lines.append_array(found)
-		var _stored: bool = report.store_string("\n".join(lines) + "\n")
-		report.close()
 
 
 ## The worst SHEET_TILES tiles, worst contrast (normal vision) first, each
@@ -331,11 +356,12 @@ func _write_sheet() -> void:
 		label.clip_text = true
 		label.add_theme_font_size_override(&"font_size", 12)
 		label.text = (
-			"L%d %s %s a%d s%d\n%.2f:1 (d %.2f p %.2f)"
+			"L%d %s %s x%d a%d s%d\n%.2f:1 (d %.2f p %.2f)"
 			% [
 				sample.level,
 				sample.theme,
 				sample.subject,
+				sample.camera_x,
 				sample.altitude,
 				sample.spot,
 				sample.contrast(ReadabilityFrames.Vision.NORMAL),
@@ -358,11 +384,12 @@ func _report() -> void:
 		var sample: ReadabilityFrames.Sample = tile["sample"]
 		print(
 			(
-				"readability: %d\t%s\t%s\t%d\t%d\t%.2f\t%.2f\t%.2f"
+				"readability: %d\t%s\t%s\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f"
 				% [
 					sample.level,
 					sample.theme,
 					sample.subject,
+					sample.camera_x,
 					sample.altitude,
 					sample.spot,
 					sample.contrast(ReadabilityFrames.Vision.NORMAL),

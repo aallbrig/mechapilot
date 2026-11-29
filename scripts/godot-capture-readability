@@ -7,12 +7,17 @@
 # the readability tests measure are rendered here: every enemy kind and the
 # player mech in front of every Level's sky, through the gameplay camera
 # (godot/tests/visuals/readability/readability_capture.gd). The tests only read
-# the committed captures, so CI runs `compare` (task godot:capture:verify): it
-# renders them again and fails unless every sample matches the committed one
-# within ReadabilityFrames' colour tolerance and the real render itself passes
-# the readability bar (every enemy 3:1 under every vision, the player distinct).
-# Committed captures that the real visuals do not produce (forged, or stale
-# with a hand-edited fingerprint) fail there.
+# the committed captures, so CI runs `compare` (task godot:capture:verify).
+#
+# Trust: the capture's Godot process also runs all project code, so nothing it
+# writes to user:// is read here. Its results come on its stdout, which this
+# script owns (the sandbox cannot reach the log): one line per sample and one
+# each of fingerprint, view, renderer and done. A missing, repeated or extra
+# line is rejected, so a line printed by other project code is caught as a
+# duplicate or an unknown sample. The verdict is scripts/readability-judge's
+# exit status (outside Godot): every committed sample must be rendered, match
+# within its colour tolerance, and the render must itself pass the readability
+# bar (every enemy 3:1 under every vision, the player distinct).
 #
 # Where it renders:
 #   macOS   the desktop Compatibility renderer, in a window
@@ -25,9 +30,11 @@
 #
 # Writes:
 #   capture: godot/tests/visuals/readability/captures.json (committed)
-#   both:    build/readability/contact_sheet.png (labelled frames, worst first),
-#            build/readability/contrast.tsv (level, sky, subject, spot,
-#            normal, deuteranopia, protanopia) and build/readability/compare.txt
+#   both:    build/readability/rendered.json (this render),
+#            build/readability/contact_sheet.png (labelled frames, worst first),
+#            build/readability/contrast.tsv (level, sky, subject, camera x,
+#            altitude, spot, normal, deuteranopia, protanopia) and
+#            build/readability/compare.txt (the renderer, then the verdict)
 #
 # Usage: scripts/godot-capture-readability [capture|compare] [project-dir]
 set -eu
@@ -70,28 +77,29 @@ cleanup() {
   rm -rf "${work}"
 }
 trap cleanup EXIT
+fail() {
+  printf 'godot-capture-readability: %s\n' "$1" >&2
+  exit 1
+}
 
 "${here}/godot-import" "${project}" >"${work}/import.log" 2>&1 || {
   cat "${work}/import.log" >&2
   exit 1
 }
 
-# user:// is under the install's editor_data (self-contained mode), which
+# The contact sheet is the one output left in user:// (for people, never
+# judged): under the install's editor_data (self-contained mode), which
 # godot-run binds to the box on Linux, or under the private HOME.
 box="${work}/box"
 mkdir -p "${box}"
-find_output() {
-  find "${godot_home}/editor_data" "${work}" -type f -name "$1" -path '*Mecha Fighter*' 2>/dev/null | head -n 1
+find_sheets() {
+  find "${godot_home}/editor_data" "${work}" -type f -name readability_contact_sheet.png -path '*Mecha Fighter*' 2>/dev/null
 }
-for name in readability_done.txt readability_captures.json readability_contact_sheet.png readability_compare.txt; do
-  old="$(find_output "${name}")"
-  if [ -n "${old}" ]; then rm -f "${old}"; fi
-done
+find_sheets | while IFS= read -r old; do rm -f "${old}"; done
 
 if [ "${godot_os}" = Linux ]; then
   if ! command -v xvfb-run >/dev/null 2>&1; then
-    printf 'godot-capture-readability: xvfb-run is needed on Linux (apt install xvfb xauth libgl1-mesa-dri)\n' >&2
-    exit 1
+    fail 'xvfb-run is needed on Linux (apt install xvfb xauth libgl1-mesa-dri)'
   fi
   # The box's project copy needs its own import cache.
   "${here}/godot-run" "${box}" "${project}" -- --import >"${work}/box-import.log" 2>&1 || {
@@ -113,50 +121,84 @@ fi
 pid=$!
 
 waited=0
-done_file=""
+finished=no
 while [ "${waited}" -lt "${timeout_secs}" ]; do
-  done_file="$(find_output readability_done.txt)"
-  if [ -n "${done_file}" ]; then break; fi
+  if grep -q '^readability-done: ' "${work}/run.log"; then
+    finished=yes
+    break
+  fi
   if ! kill -0 "${pid}" 2>/dev/null; then break; fi
   # A script error leaves the scene idle: stop at once.
   if grep -q 'SCRIPT ERROR:' "${work}/run.log"; then break; fi
   sleep 1
   waited=$((waited + 1))
 done
+# Let the last lines reach the log, then stop the scene.
+sleep 1
 kill "${pid}" 2>/dev/null || true
 wait "${pid}" 2>/dev/null || true
 pid=""
 
-if [ -z "${done_file}" ]; then
+if [ "${finished}" != yes ]; then
   tail -n 40 "${work}/run.log" >&2
-  printf 'godot-capture-readability: the capture did not finish\n' >&2
-  exit 1
+  fail 'the capture did not finish'
 fi
 if grep -A 3 -E '(ERROR|SCRIPT ERROR):' "${work}/run.log" >&2; then
-  printf 'godot-capture-readability: the capture logged errors\n' >&2
-  exit 1
+  fail 'the capture logged errors'
 fi
 
-user_dir="$(dirname "${done_file}")"
+# one <tag>: the value of the one line "readability-<tag>: <value>" (fails on
+# none or several).
+one() {
+  sed -n "s/^readability-$1: //p" "${work}/run.log" >"${work}/$1"
+  count="$(wc -l <"${work}/$1" | tr -d ' ')"
+  [ "${count}" -eq 1 ] || fail "expected one readability-$1 line, found ${count}"
+  cat "${work}/$1"
+}
+fingerprint="$(one fingerprint)"
+view="$(one view)"
+renderer="$(one renderer)"
+count="$(one "done")"
+printf '%s\n' "${fingerprint}" | grep -qxE '[0-9a-f]{64}' || fail 'malformed fingerprint line'
+printf '%s\n' "${view}" | grep -qxE '[0-9]+ [0-9]+' || fail 'malformed view line'
+printf '%s\n' "${count}" | grep -qxE '[0-9]+' || fail 'malformed done line'
+sed -n 's/^readability-sample: //p' "${work}/run.log" >"${work}/samples"
+lines="$(wc -l <"${work}/samples" | tr -d ' ')"
+[ "${lines}" -eq "${count}" ] || fail "the capture reported ${count} samples but printed ${lines}"
+jq -c . "${work}/samples" >"${work}/samples.json" 2>"${work}/jq.log" || fail 'a sample line is not JSON'
+
+# The committed form: one sample per line; the renderer's API only (the adapter
+# and vendor go to the compare report).
+api="$(printf '%s\n' "${renderer}" | sed 's/ | .*//')"
+view_list="$(printf "%s" "${view}" | tr " " ",")"
 mkdir -p "${out_dir}"
-cp "${user_dir}/readability_contact_sheet.png" "${out_dir}/contact_sheet.png"
-cp "${user_dir}/readability_compare.txt" "${out_dir}/compare.txt"
-cp "${user_dir}/readability_captures.json" "${out_dir}/rendered.json"
+{
+  printf '{\n"fingerprint": "%s",\n' "${fingerprint}"
+  jq -Rn --arg r "${api}" '"\"renderer\": \($r | tojson),"' -r
+  printf '"view": [%s],\n"samples": [\n' "${view_list}"
+  sed '$!s/$/,/' "${work}/samples.json"
+  printf ']\n}\n'
+} >"${out_dir}/rendered.json"
+jq -e . "${out_dir}/rendered.json" >/dev/null || fail 'assembled captures are not JSON'
+
+sheet="$(find_sheets | head -n 1)"
+if [ -n "${sheet}" ]; then cp "${sheet}" "${out_dir}/contact_sheet.png"; fi
 sed -n 's/^readability: //p' "${work}/run.log" >"${out_dir}/contrast.tsv"
-summary="$(cat "${done_file}")"
-verdict="$(head -n 1 "${out_dir}/compare.txt")"
 
 if [ "${mode}" = capture ]; then
-  cp "${user_dir}/readability_captures.json" "${captures}"
-  printf 'godot-capture-readability: %s (%s)\n' "${captures}" "${summary}"
+  cp "${out_dir}/rendered.json" "${captures}"
+  printf 'godot-capture-readability: %s (%s samples, %s)\n' "${captures}" "${count}" "${renderer}"
   printf 'godot-capture-readability: %s/contact_sheet.png, %s/contrast.tsv\n' "${out_dir}" "${out_dir}"
   exit 0
 fi
 
-if [ "${verdict}" != match ]; then
-  sed -n '2,41p' "${out_dir}/compare.txt" >&2
-  printf 'godot-capture-readability: %s does not match a real render (%s); see %s/compare.txt\n' \
-    "${captures}" "${summary}" "${out_dir}" >&2
-  exit 1
+verdict=0
+{
+  printf 'renderer: %s\n' "${renderer}"
+  "${here}/readability-judge" "${captures}" "${out_dir}/rendered.json" || verdict=$?
+} >"${out_dir}/compare.txt"
+if [ "${verdict}" -ne 0 ]; then
+  sed -n '3,42p' "${out_dir}/compare.txt" >&2
+  fail "${captures} does not match a real render (${count} samples, ${renderer}); see ${out_dir}/compare.txt"
 fi
-printf 'godot-capture-readability: %s matches a real render (%s)\n' "${captures}" "${summary}"
+printf 'godot-capture-readability: %s matches a real render (%s samples, %s)\n' "${captures}" "${count}" "${renderer}"

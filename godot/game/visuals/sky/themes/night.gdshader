@@ -33,5 +33,5 @@ void sky() {
 	float beams = beam(p, -0.9, 0.0, TIME) + beam(p, -0.15, 2.1, TIME);
 	beams += beam(p, 0.7, 4.2, TIME);
 	color += beam_color * beams * beam_strength;
-	COLOR = color;
+	COLOR = sky_out(color);
 }

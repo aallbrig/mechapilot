@@ -22,14 +22,14 @@ size = Vector3(0.36, 0.32, 0.38)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3"]
 resource_name = "frame"
-albedo_color = Color(0.12, 0.16, 0.36, 1)
+albedo_color = Color(0.08, 0.18, 0.75, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_9"]
 size = Vector3(0.5, 0.16, 0.44)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
 resource_name = "metal"
-albedo_color = Color(0.55, 0.58, 0.63, 1)
+albedo_color = Color(0.3, 0.45, 0.9, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_10"]
 size = Vector3(0.42, 0.45, 0.3)

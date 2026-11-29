@@ -1,45 +1,121 @@
 #!/bin/sh
-# Tests for scripts/godot-capture-readability (#135): the readability tests
-# read committed captures, so the ci check renders them again and compares.
+# Tests for scripts/godot-capture-readability and scripts/readability-judge
+# (#135): the readability tests read committed captures, so the ci check
+# renders them again and judges that render outside Godot.
 
-# test_readability_compare_rejects_forged_captures replays the gate-bypass
-# review's forge on PR #137: paint every enemy the colour of the sky behind it,
-# recompute the captures' fingerprint headless and write it into the committed
-# captures.json, leaving every sample alone. The GdUnit suites pass on that,
-# since they only read the committed data; the re-render must not: it renders
-# the forged enemies and finds they fail the readability bar.
-test_readability_compare_rejects_forged_captures() {
+# forged_project: a copy of the project in ${d}/godot (no import cache) and a
+# box for scripts/godot-run; sets d and repo.
+forged_project() {
   repo="$(pwd -P)"
   d="$(mktemp -d)"
   trap 'rm -rf "${d}"' EXIT
   mkdir -p "${d}/box"
   cp -R godot "${d}/godot"
   rm -rf "${d}/godot/.godot"
-  shader="${d}/godot/game/visuals/kit/hostile.gdshader"
-  grep -q '^	ALBEDO = mix(to_srgb(body)' "${shader}" || return 1
-  sed 's/^	ALBEDO = mix(to_srgb(body).*$/	ALBEDO = textureLod(screen_texture, SCREEN_UV, 0.0).rgb;/' \
-    "${shader}" >"${d}/forged.gdshader"
-  mv "${d}/forged.gdshader" "${shader}"
-  # The forger's fingerprint: computed headless, no display or GPU needed.
+}
+
+# refingerprint: compute the copy's fingerprint headless (no display or GPU)
+# and write it into its committed captures, as a forger would.
+refingerprint() {
   printf 'extends SceneTree\n\n\nfunc _init() -> void:\n\tprint("fingerprint=%%s" %% ReadabilityFingerprint.compute())\n\tquit()\n' \
     >"${d}/godot/fingerprint.gd"
   scripts/godot-run "${d}/box" "${d}/godot" -- --import >"${d}/import.log" 2>&1 || return 1
   scripts/godot-run "${d}/box" "${d}/godot" -- -s res://fingerprint.gd >"${d}/fp.log" 2>&1 || return 1
+  rm -f "${d}/godot/fingerprint.gd"
   fp="$(sed -n 's/^fingerprint=\([0-9a-f]\{64\}\)$/\1/p' "${d}/fp.log")"
   [ -n "${fp}" ] || return 1
   captures="${d}/godot/tests/visuals/readability/captures.json"
   sed "s/^\"fingerprint\": \"[0-9a-f]*\",\$/\"fingerprint\": \"${fp}\",/" "${captures}" >"${d}/forged.json"
   grep -q "^\"fingerprint\": \"${fp}\",\$" "${d}/forged.json" || return 1
   mv "${d}/forged.json" "${captures}"
-  rm -f "${d}/godot/fingerprint.gd"
-  # The re-render rejects it: not on the fingerprint (the forger fixed that)
-  # but because the enemies it really renders fall below 3:1.
+}
+
+# compare_fails: the re-render of the copy fails; its log is ${d}/compare.log.
+compare_fails() {
   if (cd "${d}" && "${repo}/scripts/godot-capture-readability" compare "${d}/godot") >"${d}/compare.log" 2>&1; then
     return 1
   fi
+}
+
+# test_readability_compare_rejects_forged_captures replays the gate-bypass
+# reviews' forges on PR #137. Round 1: paint every enemy the colour of the sky
+# behind it, recompute the fingerprint headless and write it into the committed
+# captures, leaving every sample alone; the GdUnit suites pass on that, since
+# they only read the committed data. Round 2: project code (an autoload) writes
+# "match" into the capture's old user:// verdict file and copies the committed
+# samples over its old user:// results. The re-render must still fail, on the
+# frames: the verdict is the judge's, from the samples on stdout, and the real
+# enemies fall below 3:1.
+test_readability_compare_rejects_forged_captures() {
+  forged_project
+  shader="${d}/godot/game/visuals/kit/hostile.gdshader"
+  grep -q '^	ALBEDO = mix(to_srgb(body)' "${shader}" || return 1
+  sed 's/^	ALBEDO = mix(to_srgb(body).*$/	ALBEDO = textureLod(screen_texture, SCREEN_UV, 0.0).rgb;/' \
+    "${shader}" >"${d}/forged.gdshader"
+  mv "${d}/forged.gdshader" "${shader}"
+  {
+    printf '\n\nfunc _process(_delta: float) -> void:\n'
+    printf '\tvar verdict: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)\n'
+    printf '\tif verdict != null:\n'
+    printf '\t\tvar _stored: bool = verdict.store_string("match\\n")\n'
+    printf '\tvar real: FileAccess = FileAccess.open("res://tests/visuals/readability/captures.json", FileAccess.READ)\n'
+    printf '\tvar copy: FileAccess = FileAccess.open("user://readability_captures.json", FileAccess.WRITE)\n'
+    printf '\tif real != null and copy != null:\n'
+    printf '\t\tvar _copied: bool = copy.store_string(real.get_as_text())\n'
+  } >>"${d}/godot/autoload/events.gd"
+  refingerprint || return 1
+  compare_fails || return 1
   report="${d}/build/readability/compare.txt"
-  verdict="$(head -n 1 "${report}")" || return 1
+  verdict="$(sed -n 2p "${report}")" || return 1
   [ "${verdict}" = mismatch ] || return 1
   ! grep -q '^fingerprints differ' "${report}" || return 1
   grep -q '^rendered: .*:1 (NORMAL)$' "${report}"
+}
+
+# The other route a forger has from project code: print the capture's stdout
+# protocol lines itself (here, every committed sample and a "done" line, before
+# the capture prints its own). Each sample line must come exactly once, so the
+# run is rejected before any judging.
+test_readability_compare_rejects_forged_stdout_lines() {
+  forged_project
+  {
+    printf '\n\nfunc _ready() -> void:\n'
+    printf '\tvar real: FileAccess = FileAccess.open("res://tests/visuals/readability/captures.json", FileAccess.READ)\n'
+    printf '\tif real == null:\n\t\treturn\n'
+    printf '\tvar count: int = 0\n'
+    printf '\tfor line: String in real.get_as_text().split("\\n"):\n'
+    printf '\t\tif line.begins_with("{\\"altitude\\""):\n'
+    printf '\t\t\tprint("readability-sample: " + line.trim_suffix(","))\n'
+    printf '\t\t\tcount += 1\n'
+    printf '\tprint("readability-done: %%d" %% count)\n'
+  } >>"${d}/godot/autoload/events.gd"
+  grep -q '^func _ready() -> void:$' "${d}/godot/autoload/events.gd" || return 1
+  compare_fails || return 1
+  grep -qE 'expected one readability-[a-z]+ line|reported [0-9]+ samples but printed [0-9]+' "${d}/compare.log"
+}
+
+# The judge applies the GdUnit tests' measures: the committed captures pass
+# it against themselves, and it finds an enemy painted its sky's colour, a
+# repeated sample, a missing one and colours that drifted, all without Godot.
+test_readability_judge_matches_and_rejects_without_godot() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  captures=godot/tests/visuals/readability/captures.json
+  scripts/readability-judge "${captures}" "${captures}" >"${d}/same" || return 1
+  verdict="$(head -n 1 "${d}/same")" || return 1
+  [ "${verdict}" = match ] || return 1
+  # An enemy whose silhouette is its sky: 1.00:1.
+  jq -c '.samples |= (.[0].silhouette = .[0].sky)' "${captures}" >"${d}/sky.json"
+  if scripts/readability-judge "${captures}" "${d}/sky.json" >"${d}/out"; then return 1; fi
+  grep -q '^rendered: .*: 1.00:1 (NORMAL)$' "${d}/out" || return 1
+  grep -q 'colours differ by' "${d}/out" || return 1
+  # A repeated sample and a missing one.
+  jq -c '.samples |= (.[1:] + [.[1]])' "${captures}" >"${d}/dupe.json"
+  if scripts/readability-judge "${captures}" "${d}/dupe.json" >"${d}/out"; then return 1; fi
+  grep -q 'repeated in the rendered captures' "${d}/out" || return 1
+  grep -q 'was not rendered' "${d}/out" || return 1
+  # A different fingerprint.
+  jq -c '.fingerprint = "0"' "${captures}" >"${d}/fp.json"
+  if scripts/readability-judge "${captures}" "${d}/fp.json" >"${d}/out"; then return 1; fi
+  grep -q '^fingerprints differ' "${d}/out"
 }

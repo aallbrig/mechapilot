@@ -21,5 +21,5 @@ void sky() {
 	float bolt = smoothstep(0.012, 0.0, abs(p.x - bolt_x - jag)) * step(horizon_height, p.y);
 	float glow = flash * 0.55 * (0.6 + churn);
 	color += flash_color * (glow + bolt * smoothstep(0.5, 1.0, flash) * 2.0);
-	COLOR = color;
+	COLOR = sky_out(color);
 }

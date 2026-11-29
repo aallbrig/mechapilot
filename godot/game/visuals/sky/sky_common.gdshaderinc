@@ -74,3 +74,13 @@ float stars(vec2 p, float density, float amount, float time) {
 	float twinkle = 0.65 + 0.35 * sin(time * (1.5 + rnd * 3.0) + rnd * 40.0);
 	return star * twinkle;
 }
+
+// The brightest the sky is drawn (each channel), just under the Environments'
+// glow_hdr_threshold (0.9): the sky never blooms, so a sun's bloom cannot wash
+// over an enemy in front of it (#135). The sun discs and halos are drawn here,
+// so they keep their shape; only the bloom spilling past them is gone.
+const float SKY_MAX = 0.85;
+
+vec3 sky_out(vec3 color) {
+	return min(color, vec3(SKY_MAX));
+}

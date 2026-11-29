@@ -5,10 +5,13 @@ extends RefCounted
 ## The headless test run has no GPU (its renderer is a dummy), so the frames are
 ## rendered by ReadabilityCapture with the game's real renderer, sky, lighting,
 ## fog, glow and gameplay camera (`task godot:capture:readability`), and saved
-## as data in CAPTURES: for every Level, spot on screen and subject (each enemy
-## kind and the player mech), the rendered pixels of the subject's silhouette
-## and of the sky in a ring around it. The captures carry the fingerprint of the
-## render inputs they were made from (ReadabilityFingerprint): when a model,
+## as data in captures.json: for every Level, camera place, spot on screen and
+## subject (each enemy kind and the player mech), the rendered pixels of the
+## subject's silhouette and of the sky in a ring around it. The ci check renders
+## them again and scripts/readability-judge applies the same measures to that
+## render (keep the two in step: tests/shell/test_readability_capture checks
+## the judge). The captures carry the fingerprint of the render inputs they
+## were made from (ReadabilityFingerprint): when a model,
 ## material, shader, sky or the camera changes, the captures are stale and the
 ## readability tests fail until they are captured again.
 ##
@@ -34,11 +37,6 @@ const MIN_CONTRAST: float = 3.0
 ## (alike()).
 const MIN_HUE_GAP: float = 60.0
 const MIN_PLAYER_CONTRAST: float = 3.0
-## How far a re-render's mean colours may stray from the committed captures'
-## (differences()). GPUs and drivers round and blend differently, and the
-## skies' value noise lands differently on Mesa's llvmpipe than on Metal: the
-## measured worst was 0.058, behind Edge of Orbit's Earth (#135).
-const COMPARE_COLOR: float = 0.08
 ## Machado et al. (2009), severity 1.0, rows of a 3x3 matrix on linear RGB.
 const DEUTERANOPIA_MATRIX: PackedFloat32Array = [
 	0.367322,
@@ -79,7 +77,8 @@ class Sample:
 	var theme: StringName = &""
 	## An enemy id (EnemyKind.IDS) or PLAYER.
 	var subject: StringName = &""
-	## The camera's altitude (one of ReadabilityCapture.ALTITUDES).
+	## Where the camera was (ReadabilityCapture.places()): x and altitude.
+	var camera_x: int = 0
 	var altitude: int = 0
 	## Which spot on screen (ReadabilityCapture.SPOTS).
 	var spot: int = 0
@@ -90,7 +89,14 @@ class Sample:
 		return subject == PLAYER
 
 	func label() -> String:
-		return "level %d %s, %s at altitude %d spot %d" % [level, theme, subject, altitude, spot]
+		return (
+			"level %d %s, %s at camera (%d, %d) spot %d"
+			% [level, theme, subject, camera_x, altitude, spot]
+		)
+
+	## Where the camera was, as ReadabilityCapture.places() lists it.
+	func place() -> Vector2i:
+		return Vector2i(camera_x, altitude)
 
 	## The contrast between the silhouette and the sky around it.
 	func contrast(vision: Vision) -> float:
@@ -140,6 +146,7 @@ func read_json(text: String) -> void:
 		sample.level = _number(_field(entry, "level", 0))
 		sample.theme = StringName(str(_field(entry, "theme", "")))
 		sample.subject = StringName(str(_field(entry, "subject", "")))
+		sample.camera_x = _number(_field(entry, "camera_x", -1))
 		sample.altitude = _number(_field(entry, "altitude", -1))
 		sample.spot = _number(_field(entry, "spot", -1))
 		sample.silhouette = decode(str(_field(entry, "silhouette", "")))
@@ -158,51 +165,12 @@ func of_level(level: int, subject: StringName = &"") -> Array[Sample]:
 	return out
 
 
-## The sample of one subject at one altitude and spot in one Level, or null.
-func find(level: int, subject: StringName, altitude: int, spot: int) -> Sample:
+## The sample of one subject at one camera place and spot in one Level, or null.
+func find(level: int, subject: StringName, place: Vector2i, spot: int) -> Sample:
 	for sample: Sample in of_level(level, subject):
-		if sample.altitude == altitude and sample.spot == spot:
+		if sample.place() == place and sample.spot == spot:
 			return sample
 	return null
-
-
-## Why `rendered`, the same visuals rendered again (on another machine or
-## GPU, by the ci check), does not vouch for these committed captures: a
-## different fingerprint, a missing or extra sample, a silhouette or sky whose
-## mean colour differs by more than COMPARE_COLOR in any linear channel, or a
-## rendered frame that itself fails the readability bar (low_contrast() under
-## any vision, or alike()). So a committed capture that claims a pass the real
-## visuals do not earn fails, whatever its numbers. Empty when they agree.
-func differences(rendered: ReadabilityFrames) -> Array[String]:
-	var out: Array[String] = []
-	out.append_array(errors)
-	out.append_array(rendered.errors)
-	if fingerprint != rendered.fingerprint:
-		out.append("fingerprints differ: %s, rendered %s" % [fingerprint, rendered.fingerprint])
-	if samples.size() != rendered.samples.size():
-		out.append("%d samples, rendered %d" % [samples.size(), rendered.samples.size()])
-	for sample: Sample in samples:
-		var other: Sample = rendered.find(
-			sample.level, sample.subject, sample.altitude, sample.spot
-		)
-		if other == null:
-			out.append("%s was not rendered" % sample.label())
-			continue
-		var silhouette_gap: float = _colour_gap(sample.silhouette, other.silhouette)
-		var sky_gap: float = _colour_gap(sample.sky, other.sky)
-		if silhouette_gap > COMPARE_COLOR or sky_gap > COMPARE_COLOR:
-			out.append(
-				(
-					"%s: colours differ by %.3f (silhouette), %.3f (sky)"
-					% [sample.label(), silhouette_gap, sky_gap]
-				)
-			)
-	for vision: Vision in [Vision.NORMAL, Vision.DEUTERANOPIA, Vision.PROTANOPIA]:
-		for low: String in rendered.low_contrast(vision):
-			out.append("rendered: %s" % low)
-	for alike_pair: String in rendered.alike():
-		out.append("rendered: %s" % alike_pair)
-	return out
 
 
 ## Every enemy sample under `vision` with less than MIN_CONTRAST against its
@@ -222,7 +190,7 @@ func low_contrast(vision: Vision) -> Array[String]:
 	return low
 
 
-## Every enemy sample the player at the same place (Level, altitude and spot,
+## Every enemy sample the player at the same place (Level, camera and spot,
 ## so in front of the same sky) does not stand apart from: dominant hues
 ## (colour_gap()) less than MIN_HUE_GAP apart and luminances less than
 ## MIN_PLAYER_CONTRAST apart.
@@ -260,24 +228,10 @@ func player_enemy_pairs() -> int:
 func _beside(player: Sample) -> Array[Sample]:
 	var out: Array[Sample] = []
 	for enemy: Sample in of_level(player.level):
-		if enemy.is_player() or enemy.altitude != player.altitude or enemy.spot != player.spot:
+		if enemy.is_player() or enemy.place() != player.place() or enemy.spot != player.spot:
 			continue
 		out.append(enemy)
 	return out
-
-
-## The mean linear colour of some pixels.
-static func mean_colour(pixels: PackedColorArray) -> Vector3:
-	var total: Vector3 = Vector3.ZERO
-	for pixel: Color in pixels:
-		total += seen(pixel, Vision.NORMAL)
-	return total / maxf(pixels.size(), 1.0)
-
-
-## The largest per-channel gap between two sets of pixels' mean linear colours.
-static func _colour_gap(a: PackedColorArray, b: PackedColorArray) -> float:
-	var gap: Vector3 = (mean_colour(a) - mean_colour(b)).abs()
-	return maxf(gap.x, maxf(gap.y, gap.z))
 
 
 ## Pixels as hex: three bytes (R, G, B) per pixel.
@@ -372,15 +326,12 @@ static func dominant_hue(pixels: PackedColorArray) -> float:
 	return fposmod(rad_to_deg(atan2(sines[best], cosines[best])), 360.0)
 
 
-## How far apart two dominant hues (dominant_hue(), -1 for none) are: their
-## distance around the wheel; 180 (as far as hues go) when exactly one has a
-## hue, since a coloured silhouette never reads as a grey or white one; -1
-## when neither has one (they can only differ in luminance).
+## How far apart two dominant hues (dominant_hue(), -1 for none) are around
+## the wheel, or -1 when either has none: a silhouette with no dominant hue
+## has no hue to differ by, so it can only stand apart on luminance.
 static func colour_gap(a: float, b: float) -> float:
-	if a < 0.0 and b < 0.0:
-		return -1.0
 	if a < 0.0 or b < 0.0:
-		return 180.0
+		return -1.0
 	return hue_distance(a, b)
 
 
