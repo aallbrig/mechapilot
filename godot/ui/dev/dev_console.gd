@@ -7,6 +7,9 @@ extends Control
 ##   button shows in the bottom-right corner (touch and mouse), and backquote
 ##   or gamepad Select (Back) opens and closes the console. With Developer
 ##   mode off nothing opens it, and turning it off closes it.
+## - While it is open, the keys 1 to 9 (top row or keypad) run the commands in
+##   COMMANDS order, so keyboard players and scripted playtests reach every
+##   command without the pointer or the layout. The panel's key map shows them.
 ## - It never takes gameplay input: every part of it except its buttons
 ##   ignores the pointer, so a touch anywhere else reaches the touch controls,
 ##   and its buttons never take keyboard or gamepad focus.
@@ -60,6 +63,12 @@ const COMMANDS: Array[Array] = [
 	[&"debug_draw", "DEBUG DRAW", -1],
 	[&"copy", "COPY DIAG", -1],
 ]
+## The key that runs each command while the console is open, in COMMANDS order
+## (the keypad's digits work too).
+const COMMAND_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
+const KEYPAD_KEYS: Array[Key] = [
+	KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9
+]
 const DEBUG_DRAW: StringName = &"debug_draw"
 const COPY: StringName = &"copy"
 const INVULNERABLE: StringName = &"invulnerable"
@@ -83,6 +92,7 @@ var _touches: Label
 var _inputs: Label
 var _events_label: Label
 var _build: Label
+var _keys_help: Label
 var _fps_badge: Label
 var _commands: Dictionary[StringName, Button] = {}
 var _juices: Array[ControlJuice] = []
@@ -169,8 +179,19 @@ func event_log() -> Array[String]:
 
 ## Every line of text the console shows now.
 func shown_text() -> String:
-	return "\n".join(
-		[_status.text, _state.text, _touches.text, _inputs.text, _events_label.text, _build.text]
+	return (
+		"\n"
+		. join(
+			[
+				_status.text,
+				_state.text,
+				_touches.text,
+				_inputs.text,
+				_events_label.text,
+				_keys_help.text,
+				_build.text,
+			]
+		)
 	)
 
 
@@ -236,6 +257,48 @@ func _input(event: InputEvent) -> void:
 	_telemetry.note_input(event, size, _on_button(event))
 	if _is_toggle(event):
 		toggle()
+		return
+	var index: int = _command_key(event)
+	if _open and index >= 0:
+		accept_event()
+		run_command_key(index)
+
+
+## Runs the command at `index` in COMMANDS, as its key does (#150): only while
+## the console is open, and not while the command is unavailable.
+func run_command_key(index: int) -> void:
+	if not _open or index < 0 or index >= COMMANDS.size():
+		return
+	var id: StringName = COMMANDS[index][0]
+	var button: Button = _commands[id]
+	if button.disabled:
+		return
+	TweenFx.punch(button, OPEN_PUNCH)
+	_cue(UiCue.Cue.CONFIRM)
+	var command: int = COMMANDS[index][2]
+	_on_command_pressed(id, command)
+
+
+## The key map shown in the panel: each command's key and label.
+static func key_map_text() -> String:
+	var parts: Array[String] = []
+	for i: int in COMMANDS.size():
+		parts.append("%d %s" % [i + 1, COMMANDS[i][1]])
+	return "KEYS  " + "   ".join(parts) + "   ` CLOSE"
+
+
+## The command index a fresh digit key press runs, or -1.
+static func _command_key(event: InputEvent) -> int:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return -1
+	for code: Key in [key.physical_keycode, key.keycode]:
+		var index: int = COMMAND_KEYS.find(code)
+		if index < 0:
+			index = KEYPAD_KEYS.find(code)
+		if index >= 0 and index < COMMANDS.size():
+			return index
+	return -1
 
 
 func _is_toggle(event: InputEvent) -> bool:
@@ -418,6 +481,12 @@ func _build_panel() -> void:
 	_events_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_events_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	events_box.add_child(_events_label)
+	_keys_help = _text_label(ACCENT)
+	_keys_help.name = "KeyMap"
+	_keys_help.text = key_map_text()
+	_keys_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_keys_help.add_theme_font_size_override(&"font_size", SECTION_SIZE)
+	info.add_child(_keys_help)
 	_build = _text_label(DIM)
 	_build.text = build_text()
 	_build.add_theme_font_size_override(&"font_size", SECTION_SIZE)
