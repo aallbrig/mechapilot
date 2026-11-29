@@ -73,7 +73,7 @@ func _kill(kind: EnemyKind.Kind, cause: DestroyCause.Cause = DestroyCause.Cause.
 
 func _hit(source: DamageSource.Source, attack_damage: int = 0) -> int:
 	var prior: int = _ledger.armor()
-	_bus.player.announce_player_hit(source, Vector3.ZERO, attack_damage)
+	_bus.player.announce_player_hit(source, Vector3.ZERO, attack_damage, Attacker.new())
 	return prior - _ledger.armor()
 
 

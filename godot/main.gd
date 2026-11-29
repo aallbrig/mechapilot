@@ -82,6 +82,8 @@ func _ready() -> void:
 	_tutorial.restore()
 	_stage.use_levels(levels)
 	_run.setup(Events, rng, levels, _stage.player(), _stage.shots(), _stage.camera_rig().camera())
+	# The death slow-mo frames the killer (#152).
+	_check(_run.hit_marker().killer_framed.connect(_stage.camera_rig().frame_killer) as Error)
 	_wire_mech_feedback()
 	_machine.boot()
 	if _ui.visible_screens() == [&"Boot"]:

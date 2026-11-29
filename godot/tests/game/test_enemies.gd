@@ -372,7 +372,8 @@ func test_level_clear_clears_remaining_enemies() -> void:
 		Vector3(0.0, 15.0, 0.0),
 		Vector3.UP,
 		1.0,
-		Vector3.ZERO
+		Vector3.ZERO,
+		Attacker.new()
 	)
 	var shots_before: int = _h.field.shots().live_shots().size()
 	_h.bus.flow.announce_game_state_changed(GameState.Phase.BOSS_FIGHT, GameState.Phase.LEVEL_CLEAR)

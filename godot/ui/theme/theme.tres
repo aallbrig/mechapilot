@@ -209,6 +209,22 @@ corner_radius_bottom_left = 8
 content_margin_left = 12.0
 content_margin_right = 12.0
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tip"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 16.0
+content_margin_bottom = 4.0
+bg_color = Color(0.02, 0.05, 0.14, 0.8)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.2, 0.8, 1, 0.55)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_scroll"]
 bg_color = Color(0.2, 0.8, 1, 0.5)
 corner_radius_top_left = 4
@@ -249,6 +265,12 @@ Button/styles/hover = SubResource("StyleBoxFlat_button_hover")
 Button/styles/hover_pressed = SubResource("StyleBoxFlat_button_pressed")
 Button/styles/normal = SubResource("StyleBoxFlat_button_normal")
 Button/styles/pressed = SubResource("StyleBoxFlat_button_pressed")
+CauseLabel/base_type = &"Label"
+CauseLabel/colors/font_color = Color(1, 0.3, 0.25, 1)
+CauseLabel/colors/font_outline_color = Color(0.1, 0, 0.02, 1)
+CauseLabel/constants/outline_size = 10
+CauseLabel/font_sizes/font_size = 36
+CauseLabel/fonts/font = SubResource("FontVariation_header")
 CheckButton/colors/font_color = Color(0.9, 0.97, 1, 1)
 CheckButton/colors/font_focus_color = Color(1, 1, 0.8, 1)
 CheckButton/colors/font_hover_color = Color(1, 1, 0.8, 1)
@@ -320,6 +342,8 @@ TallyLabel/colors/font_outline_color = Color(0, 0, 0.1, 1)
 TallyLabel/constants/outline_size = 8
 TallyLabel/font_sizes/font_size = 30
 TallyLabel/fonts/font = SubResource("FontVariation_header")
+TipPanel/base_type = &"PanelContainer"
+TipPanel/styles/panel = SubResource("StyleBoxFlat_tip")
 TitleLabel/base_type = &"Label"
 TitleLabel/colors/font_color = Color(1, 1, 1, 1)
 TitleLabel/colors/font_outline_color = Color(0, 0.05, 0.2, 1)

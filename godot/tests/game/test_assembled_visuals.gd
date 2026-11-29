@@ -162,7 +162,8 @@ func test_full_wave_with_boss_stays_within_draw_budget() -> void:
 			_h.mech.position + Vector3(cos(angle), sin(angle), 0.0) * RING * 0.5,
 			Vector3.LEFT,
 			1.0,
-			Vector3.ZERO
+			Vector3.ZERO,
+			Attacker.new()
 		)
 	shells.show_shots()
 	var shells_drawn: int = shells.drawn_count()

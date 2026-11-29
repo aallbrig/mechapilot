@@ -70,18 +70,24 @@ func test_dev_commands_act_through_rules_and_mark_run() -> void:
 	var assisted: bool = _run.ledger.summary(false).dev_assisted
 	_command(DevCommand.Command.ADD_LIFE)
 	var lives_after: int = _run.ledger.lives()
-	_run.bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+	_run.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+	)
 	var hurt: int = _run.ledger.armor()
 	_run.advance(RunRules.HIT_INVULNERABILITY + RunHarness.STEP)
 	_command(DevCommand.Command.RESTORE_ARMOR)
 	var restored: int = _run.ledger.armor()
 	_command(DevCommand.Command.TOGGLE_INVULNERABILITY)
-	_run.bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+	_run.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+	)
 	var shielded: int = _run.ledger.armor()
 	var window_opened: bool = _run.ledger.is_invulnerable()
 	_run.advance(RunRules.HIT_INVULNERABILITY + RunHarness.STEP)
 	_command(DevCommand.Command.TOGGLE_INVULNERABILITY)
-	_run.bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+	_run.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+	)
 	var unshielded: int = _run.ledger.armor()
 	# Kill all enemies: the field destroys them as shot kills, and the ledger scores them.
 	var placed: Array[Enemy] = [
@@ -260,7 +266,9 @@ func test_developer_mode_off_clears_invulnerability() -> void:
 	_command(DevCommand.Command.TOGGLE_INVULNERABILITY)
 	_run.bus.flow.announce_play_requested()
 	_run.advance(_run.levels[0].intro_duration + RunHarness.STEP)
-	_run.bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+	_run.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+	)
 	var _off: GdUnitAssert = assert_array(status_after_off).is_equal([false, false])
 	var _hit: GdUnitAssert = assert_int(_run.ledger.armor()).is_equal(
 		RunRules.MAX_ARMOR - RunRules.COLLISION_DAMAGE

@@ -83,7 +83,9 @@ func advance(seconds: float, intent: PilotIntent = PilotIntent.new()) -> void:
 		left -= step
 
 
-func _on_player_hit(source: DamageSource.Source, _position: Vector3, _attack_damage: int) -> void:
+func _on_player_hit(
+	source: DamageSource.Source, _position: Vector3, _attack_damage: int, _attacker: Attacker
+) -> void:
 	player_hits.append(source)
 
 

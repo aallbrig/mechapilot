@@ -37,7 +37,8 @@ const BODIES: Dictionary[Topic, String] = {
 	Topic.ARMOR:
 	(
 		"You have 100 Armor. A crash costs 25, a bullet 10, a bomb or missile 20."
-		+ " After a hit you blink, safe for a moment. Fly through a Repair Kit for +30."
+		+ " After a hit you blink, safe for a moment, and a red arrow points to what"
+		+ " hit you. Fly through a Repair Kit for +30."
 	),
 	Topic.LIVES:
 	(

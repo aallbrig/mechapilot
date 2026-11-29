@@ -140,7 +140,9 @@ func _strike_until_counted(seconds: float) -> Array[int]:
 	for frame: int in roundi(seconds / STEP):
 		var armor_before: int = _h.run.ledger.armor()
 		var hits_before: int = _h.player_hits.size()
-		var _struck: bool = target.strike(DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT)
+		var _struck: bool = target.strike(
+			DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT, Attacker.new()
+		)
 		if _h.player_hits.size() > hits_before:
 			if _h.run.ledger.armor() == armor_before:
 				phantom += 1
@@ -158,7 +160,9 @@ func test_respawn_window_refuses_hits_until_the_ledger_window_ends() -> void:
 	var target: CombatTarget = _h.director.target()
 	var guard: int = 0
 	while not _h.run.ledger.is_down() and guard < 20:
-		var _crash: bool = target.strike(DamageSource.Source.ENEMY_COLLISION, 0, Vector3.LEFT)
+		var _crash: bool = target.strike(
+			DamageSource.Source.ENEMY_COLLISION, 0, Vector3.LEFT, Attacker.new()
+		)
 		_h.advance(RunRules.HIT_INVULNERABILITY + STEP)
 		guard += 1
 	while _h.run.ledger.is_down() and guard < 1000:
@@ -173,7 +177,7 @@ func test_respawn_window_refuses_hits_until_the_ledger_window_ends() -> void:
 func test_hit_window_refuses_hits_until_the_ledger_window_ends() -> void:
 	_h.reach_skirmish()
 	var _first: bool = _h.director.target().strike(
-		DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT
+		DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT, Attacker.new()
 	)
 	_h.advance(STEP)
 	var result: Array[int] = _strike_until_counted(RunRules.HIT_INVULNERABILITY + 0.5)

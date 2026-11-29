@@ -302,7 +302,7 @@ func _log_run(c: EventBus.RunChannel) -> Array[int]:
 func _log_player(c: EventBus.PlayerChannel) -> Array[int]:
 	return [
 		c.player_fired.connect(_on_two.bind("player.player_fired")),
-		c.player_hit.connect(_on_three.bind("player.player_hit")),
+		c.player_hit.connect(_on_four.bind("player.player_hit")),
 		c.armor_changed.connect(_on_three.bind("player.armor_changed")),
 		c.invulnerability_started.connect(_on_one.bind("player.invulnerability_started")),
 		c.invulnerability_ended.connect(_log.bind("player.invulnerability_ended", [])),

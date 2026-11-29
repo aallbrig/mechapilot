@@ -2,7 +2,12 @@ class_name Hud
 extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
 ## combo, the Boss Gauge and, in the Boss Fight, the boss's health bar, plus
-## the first-flight tutorial prompts (run.tutorial_prompt_*) with glyphs. The
+## the first-flight tutorial prompts (run.tutorial_prompt_*) with glyphs, and
+## what hit the player (#152): a cause label per hit ("RAMMED BY FIGHTER"),
+## held through a death, and on the first death of a Run a hint on how to
+## avoid that cause. Tips sit in the strip at the bottom edge, above the Boss
+## Gauge, clear of where the player flies, and hide from a death until the
+## respawn's invulnerability ends. The
 ## pause keys (Esc, P, Start) are routed by UiRoot. The one on-screen pause
 ## button is the touch controls' (game/input/touch_controls.gd, #25 and #84).
 ## Everything lets the pointer through to the game, so touches reach the sticks.
@@ -28,6 +33,14 @@ const ONE_UP_POP: float = 0.1
 const ONE_UP_HOLD: float = 0.8
 const ONE_UP_FADE: float = 0.4
 const GAUGE_FULL_PUNCH: float = 0.2
+## The cause label (#152): seconds it holds after a hit the mech survives,
+## then fades; its pop on a hit and its punch on a death.
+const CAUSE_HOLD: float = 1.2
+const CAUSE_FADE: float = 0.3
+const CAUSE_POP: float = 0.4
+const DEATH_PUNCH: float = 0.5
+## The gap between the tips and the Boss Gauge at the bottom edge.
+const TIP_GAP: int = 4
 
 var _top_row: HBoxContainer
 var _armor_bar: ProgressBar
@@ -41,6 +54,14 @@ var _boss_name: Label
 var _boss_bar: ProgressBar
 var _one_up: Label
 var _tutorial: TutorialBanner
+var _cause: Label
+var _cause_tween: Tween
+var _death_hint: TutorialBanner
+var _last_source: DamageSource.Source = DamageSource.Source.ENEMY_COLLISION
+var _last_attacker: Attacker = null
+var _down: bool = false
+var _respawning: bool = false
+var _deaths: int = 0
 
 
 func _ready() -> void:
@@ -58,6 +79,11 @@ func _ready() -> void:
 	clearance.custom_minimum_size = PAUSE_CLEARANCE
 	clearance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top_row.add_child(clearance)
+	_cause = UiBuild.label("", &"CauseLabel")
+	_cause.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Keeps its room while hidden (transparent), so the boss bar never jumps.
+	_cause.modulate.a = 0.0
+	layout.add_child(_cause)
 	_boss_row = _bar_row("BOSS", &"BossBar")
 	_boss_name = _boss_row.get_child(0) as Label
 	_boss_bar = _boss_row.get_child(1) as ProgressBar
@@ -70,18 +96,23 @@ func _ready() -> void:
 	add_child(_one_up)
 	var bottom: MarginContainer = UiBuild.full_margin()
 	add_child(bottom)
-	var bottom_box: VBoxContainer = UiBuild.column()
+	var bottom_box: VBoxContainer = UiBuild.column(TIP_GAP)
 	bottom_box.alignment = BoxContainer.ALIGNMENT_END
 	bottom.add_child(bottom_box)
 	_tutorial = TutorialBanner.new()
 	_tutorial.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bottom_box.add_child(_tutorial)
+	_death_hint = TutorialBanner.new()
+	_death_hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bottom_box.add_child(_death_hint)
 	# The Boss Gauge (#127) sits last, at the bottom centre between the thumb
 	# zones, so the top of the screen stays on the sky.
 	_gauge_row = _bar_row("BOSS GAUGE", &"GaugeBar", GAUGE_BAR_SIZE)
 	(_gauge_row.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gauge_bar = _gauge_row.get_child(1) as ProgressBar
 	bottom_box.add_child(_gauge_row)
+	var _fit: int = resized.connect(_fit_tips)
+	_fit_tips()
 	_reset()
 
 
@@ -147,6 +178,21 @@ func tutorial_text() -> String:
 	return _tutorial.text()
 
 
+## The tutorial prompt's banner, in canvas coordinates.
+func tutorial_rect() -> Rect2:
+	return _tutorial.get_global_rect()
+
+
+## The cause label shown ("" when none).
+func cause_text() -> String:
+	return _cause.text if _cause.modulate.a > 0.0 else ""
+
+
+## The first-death hint shown, glyphs in brackets ("" when none).
+func death_hint_text() -> String:
+	return _death_hint.text()
+
+
 func _subscribe() -> void:
 	var _ok: bool = _require(
 		[
@@ -164,6 +210,10 @@ func _subscribe() -> void:
 			_bus.boss.boss_defeated.connect(_on_boss_defeated),
 			_bus.run.tutorial_prompt_shown.connect(_on_tutorial_prompt_shown),
 			_bus.run.tutorial_prompt_dismissed.connect(_tutorial.dismiss),
+			_bus.player.player_hit.connect(_on_player_hit),
+			_bus.player.player_destroyed.connect(_on_player_destroyed),
+			_bus.player.player_respawned.connect(_on_player_respawned),
+			_bus.player.invulnerability_ended.connect(_on_invulnerability_ended),
 		]
 	)
 
@@ -173,7 +223,8 @@ func _on_device_changed() -> void:
 
 
 func _on_tutorial_prompt_shown(prompt: TutorialPrompt.Id) -> void:
-	cue(UiCue.Cue.POP)
+	if not _tutorial.is_held():
+		cue(UiCue.Cue.POP)
 	_tutorial.show_prompt(prompt)
 
 
@@ -182,6 +233,8 @@ func _request_pause() -> void:
 
 
 func _reset() -> void:
+	_clear_death()
+	_deaths = 0
 	_score.text = UiFormat.score(0)
 	_combo.visible = false
 	_gauge_bar.value = 0.0
@@ -197,6 +250,7 @@ func _on_run_started(_level_number: int) -> void:
 func _on_level_intro_started(
 	_level_number: int, _level_name: String, _objective: String, _duration: float
 ) -> void:
+	_clear_death()
 	# The Level Intro card owns the middle of the screen: the gauge waits.
 	_boss_row.visible = false
 	_gauge_row.visible = false
@@ -269,6 +323,86 @@ func _on_boss_damaged(health: int, max_health: int) -> void:
 
 func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 	_boss_row.visible = false
+
+
+func _on_player_hit(
+	source: DamageSource.Source, _position: Vector3, _attack_damage: int, attacker: Attacker
+) -> void:
+	_last_source = source
+	_last_attacker = attacker
+	_show_cause(HitCauseText.label(source, attacker))
+
+
+func _on_player_destroyed(_position: Vector3, _cause_kind: DestroyCause.Cause) -> void:
+	_down = true
+	_deaths += 1
+	_tutorial.hold(true)
+	# The Run ledger announces the death from inside its player_hit handler, so
+	# the killing hit may reach this screen just after: wait a frame for it.
+	var wait: Tween = TweenFx.make(self)
+	var _next_frame: CallbackTweener = wait.tween_callback(_show_death.bind(_deaths))
+
+
+func _show_death(death: int) -> void:
+	if not _down or death != _deaths or _last_attacker == null:
+		return
+	cue(UiCue.Cue.POP)
+	_show_cause(HitCauseText.label(_last_source, _last_attacker))
+	if death == 1:
+		_death_hint.show_words(HitCauseText.hint(_last_source))
+
+
+func _on_player_respawned() -> void:
+	_respawning = _down
+	_down = false
+	_hide_cause()
+	_death_hint.clear()
+
+
+func _on_invulnerability_ended() -> void:
+	if _respawning:
+		_respawning = false
+		_tutorial.hold(false)
+
+
+func _clear_death() -> void:
+	_down = false
+	_respawning = false
+	_last_attacker = null
+	_hide_cause()
+	_death_hint.clear()
+	_tutorial.hold(false)
+
+
+## Shows `text` as the cause: it pops in, and fades after CAUSE_HOLD unless
+## the mech is down (then it stays until the respawn).
+func _show_cause(text: String) -> void:
+	if _cause_tween != null:
+		_cause_tween.kill()
+	_cause.text = text
+	_cause.modulate.a = 1.0
+	if _down:
+		TweenFx.punch(_cause, DEATH_PUNCH)
+		return
+	TweenFx.pop(_cause, CAUSE_POP)
+	_cause_tween = TweenFx.make(_cause)
+	var _hold: IntervalTweener = _cause_tween.tween_interval(CAUSE_HOLD)
+	var _fade: PropertyTweener = _cause_tween.tween_property(_cause, "modulate:a", 0.0, CAUSE_FADE)
+
+
+func _hide_cause() -> void:
+	if _cause_tween != null:
+		_cause_tween.kill()
+		_cause_tween = null
+	_cause.modulate.a = 0.0
+
+
+## Keeps the tips within the screen's safe width, on one line where it fits,
+## so they stay in the strip at the bottom edge.
+func _fit_tips() -> void:
+	var room: float = size.x - 2.0 * UiBuild.SCREEN_MARGIN
+	_tutorial.fit_width(room)
+	_death_hint.fit_width(room)
 
 
 ## Sets the bar's value at once (tests and logic read it) and tweens what it

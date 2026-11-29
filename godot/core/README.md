@@ -34,7 +34,7 @@ Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `
 
 `main.gd` constructs the rules on `Events`, restores the stores (`Settings`, `Scoreboard`, `IntelCodex`, `TutorialProgress`), calls `GameStateMachine.boot()`, and on every physics step (60 Hz) ticks `RunLedger`, then `LevelProgression`, then `SpawnDirector`, then `TutorialCoach`. Nothing ticks while Paused.
 
-The fight is `game/run/RunDirector` (in `main.tscn`): `main.gd` hands it the stage's mech, shot pool and camera. Each physics step it advances the `EnemyField`, then the `BossArena`, then runs every live player shot past the boss and the enemies (`ShotReferee`); it also owns the off-screen indicators. Enemies and bosses hit the mech through `PlayerTarget`, so `CombatTarget.strike()` is the one place `player_hit` is announced.
+The fight is `game/run/RunDirector` (in `main.tscn`): `main.gd` hands it the stage's mech, shot pool and camera. Each physics step it advances the `EnemyField`, then the `BossArena`, then runs every live player shot past the boss and the enemies (`ShotReferee`); it also owns the off-screen indicators and the `HitMarker` (#152), which points an arrow from the mech at whatever just hit it, makes that attacker blink and, on a death, asks the camera rig to frame the killer. Enemies and bosses hit the mech through `PlayerTarget`, so `CombatTarget.strike()` is the one place `player_hit` is announced; it carries the `Attacker` (the enemy kind and id, or the boss) that each enemy, boss and enemy shot holds.
 
 ## Events
 
@@ -78,15 +78,15 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
 | `player_fired` | `origin, direction: Vector3` | player mech (*reported*, `PlayerBusLink`) | muzzle juice, SFX; `RunLedger` (accuracy) |
-| `player_hit` | `source: DamageSource.Source, position: Vector3, attack_damage: int` (boss attacks only) | `CombatTarget.strike()` only (*reported*, through `PlayerTarget`: once per hit, refused while the mech's window is open) | `RunLedger` |
+| `player_hit` | `source: DamageSource.Source, position: Vector3, attack_damage: int` (boss attacks only), `attacker: Attacker` | `CombatTarget.strike()` only (*reported*, through `PlayerTarget`: once per hit, refused while the mech's window is open) | `RunLedger`; HUD (cause label, first-death hint); `HitMarker` (arrow, attacker blink, killer framing) |
 | `armor_changed` | `armor, max_armor, delta: int` | `RunLedger` | HUD armor bar, hit flash, vignette, shake, rumble |
 | `invulnerability_started` | `duration: float` | `RunLedger` | player mech (blink) |
-| `invulnerability_ended` | | `RunLedger` | player mech |
-| `player_destroyed` | `position: Vector3, cause: DestroyCause.Cause` | `RunLedger` (Armor 0) | death ragdoll, slow-mo; `SpawnDirector` (stops) |
+| `invulnerability_ended` | | `RunLedger` | player mech; HUD (tips back after a respawn) |
+| `player_destroyed` | `position: Vector3, cause: DestroyCause.Cause` | `RunLedger` (Armor 0) | death ragdoll, slow-mo; `SpawnDirector` (stops); HUD (holds the cause, hides tips); `HitMarker` (frames the killer) |
 | `life_lost` | `lives_left: int` | `RunLedger` | HUD; `LevelProgression` (respawn or Game Over) |
 | `lives_changed` | `lives: int` | `RunLedger` | HUD |
 | `bonus_life_awarded` | `lives: int` | `RunLedger` | "1UP" juice, SFX |
-| `player_respawned` | | `LevelProgression` (after `RunRules.RESPAWN_DELAY`) | player mech (reset); `SpawnDirector` (resumes) |
+| `player_respawned` | | `LevelProgression` (after `RunRules.RESPAWN_DELAY`) | player mech (reset); `SpawnDirector` (resumes); HUD, `HitMarker` (clear the cause) |
 | `repair_kit_dropped` | `position: Vector3` | `SpawnDirector` | Repair Kit spawner, tutorial |
 | `repair_collected` | `position: Vector3` | Repair Kit (*reported*, `PlayerBusLink`) | `RunLedger` (+30 Armor), juice; `TutorialCoach` |
 | `player_moved` | | player mech (*reported*: the pilot steered; once per Skirmish is enough) | `TutorialCoach` |

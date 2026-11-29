@@ -325,7 +325,9 @@ func _count_squadron_kill(enemy_id: int, kind: EnemyKind.Kind, position: Vector3
 	_events.run.announce_squadron_cleared(squadron_id, bonus, position)
 
 
-func _on_player_hit(source: DamageSource.Source, position: Vector3, attack_damage: int) -> void:
+func _on_player_hit(
+	source: DamageSource.Source, position: Vector3, attack_damage: int, _attacker: Attacker
+) -> void:
 	if not GameState.is_timed(_phase) or _down or _invulnerable_left > 0.0:
 		return
 	if _dev_invulnerable:

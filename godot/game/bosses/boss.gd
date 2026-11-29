@@ -28,6 +28,9 @@ enum State { ENTERING, FIGHTING, DEFEATED, GONE }
 
 ## Seconds the white hit flash shows.
 const FLASH_TIME: float = 0.05
+## The attacker mark (#152), as Enemy.MARK_TIME and MARK_BLINK.
+const MARK_TIME: float = Enemy.MARK_TIME
+const MARK_BLINK: float = Enemy.MARK_BLINK
 ## Seconds before the first attack of a phase, and the stagger between attacks.
 const FIRST_ATTACK_DELAY: float = 0.8
 const ATTACK_STAGGER: float = 0.6
@@ -52,6 +55,8 @@ const BURST_WALK: Array[Vector2] = [
 
 var definition: BossDefinition
 var profile: BossProfile
+## Who it is as an attacker (#152), kept at its position. Its shots carry it.
+var attacker: Attacker = Attacker.new()
 
 var _events: EventBus
 var _look: BossLook
@@ -72,6 +77,7 @@ var _defeat_left: float = 0.0
 var _burst_left: float = 0.0
 var _bursts: int = 0
 var _flash_left: float = 0.0
+var _mark_left: float = 0.0
 
 
 ## Bring `boss_definition`'s boss in for a player at `player_at`. Each player
@@ -88,6 +94,7 @@ func begin(
 	_state = State.ENTERING
 	_entry_left = BossProfile.ENTRY_TIME
 	position = _station(player_at) + BossProfile.ENTRY_OFFSET
+	attacker = Attacker.boss(boss_definition.display_name, position)
 	enter_phase(0)
 
 
@@ -206,10 +213,7 @@ func step(
 	if delta <= 0.0 or _state == State.GONE:
 		return
 	_clock += delta
-	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_look.set_flash(false)
+	_step_flash(delta)
 	match _state:
 		State.ENTERING:
 			_step_entry(delta, target)
@@ -219,6 +223,29 @@ func step(
 			_step_defeat(delta)
 		State.GONE:
 			pass
+	attacker.position = Vector3(position.x, position.y, 0.0)
+
+
+## Mark it as the attacker that just hit the player (#152): it blinks.
+func mark_attacker() -> void:
+	_mark_left = MARK_TIME
+
+
+## True while the attacker mark blinks.
+func is_marked() -> bool:
+	return _mark_left > 0.0
+
+
+## The hit flash wins over the attacker blink, so the player's shots still
+## flash. The defeat sequence drives its own flashing.
+func _step_flash(delta: float) -> void:
+	_mark_left = maxf(_mark_left - delta, 0.0)
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		if _flash_left > 0.0:
+			return
+	var blink: bool = _mark_left > 0.0 and fposmod(_mark_left * MARK_BLINK, 1.0) >= 0.5
+	_look.set_flash(blink and _state == State.FIGHTING)
 
 
 func _step_entry(delta: float, target: CombatTarget) -> void:
@@ -246,9 +273,13 @@ func _step_fight(
 	if alive and touches(target.position(), target.radius()):
 		var into: Vector3 = FiringSolution.aimed(position, target.position())
 		if is_dashing():
-			var _lanced: bool = target.strike(DamageSource.Source.BOSS_ATTACK, _dash_damage, into)
+			var _lanced: bool = target.strike(
+				DamageSource.Source.BOSS_ATTACK, _dash_damage, into, attacker
+			)
 		else:
-			var _rammed: bool = target.strike(DamageSource.Source.ENEMY_COLLISION, 0, into)
+			var _rammed: bool = target.strike(
+				DamageSource.Source.ENEMY_COLLISION, 0, into, attacker
+			)
 	var charge: float = 0.0
 	for i: int in _cycles.size():
 		match _cycles[i].tick(delta, alive and not is_dashing()):
@@ -296,25 +327,27 @@ func _fire(
 						muzzle, player, spec.speed * bullet_scale, spec.gravity
 					)
 				for dir: Vector3 in FiringSolution.fan(centre, pattern.count, pattern.spread):
-					var _shot: EnemyShot = shots.fire(spec, muzzle, dir, bullet_scale, Vector3.ZERO)
+					var _shot: EnemyShot = shots.fire(
+						spec, muzzle, dir, bullet_scale, Vector3.ZERO, attacker
+					)
 		BossPattern.Kind.CARPET:
 			for i: int in pattern.count:
 				var along: float = (float(i) / maxf(pattern.count - 1, 1) - 0.5) * pattern.spread
 				var from: Vector3 = position + Vector3(along, -profile.size.y * 0.5, 0.0)
 				var _bomb: EnemyShot = shots.fire(
-					spec, from, Vector3.DOWN, bullet_scale, Vector3.ZERO
+					spec, from, Vector3.DOWN, bullet_scale, Vector3.ZERO, attacker
 				)
 		BossPattern.Kind.RING:
 			for dir: Vector3 in FiringSolution.ring(pattern.count, _clock):
 				var _ring_shot: EnemyShot = shots.fire(
-					spec, position, dir, bullet_scale, Vector3.ZERO
+					spec, position, dir, bullet_scale, Vector3.ZERO, attacker
 				)
 		BossPattern.Kind.CURTAIN:
 			for i: int in pattern.count:
 				var across: float = (float(i) / maxf(pattern.count - 1, 1) - 0.5) * pattern.spread
 				var drop: Vector3 = player + Vector3(across, BossPattern.CURTAIN_HEIGHT, 0.0)
 				var _drop: EnemyShot = shots.fire(
-					spec, drop, Vector3.DOWN, bullet_scale, Vector3.ZERO
+					spec, drop, Vector3.DOWN, bullet_scale, Vector3.ZERO, attacker
 				)
 		BossPattern.Kind.DASH:
 			_dash_velocity = FiringSolution.aimed(position, player) * pattern.speed

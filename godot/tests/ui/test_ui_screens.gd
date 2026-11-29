@@ -26,7 +26,9 @@ func test_hud_shows_armor_lives_gauge_and_boss_bar() -> void:
 	var hud: Hud = _h.screen(&"Hud") as Hud
 	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
 	var lives: int = hud.lives_shown()
-	_h.bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+	_h.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+	)
 	var armor: float = hud.armor_value()
 	var _points: int = _h.run.kill(EnemyKind.Kind.FIGHTER)
 	var gauge: float = hud.gauge_ratio()

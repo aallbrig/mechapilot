@@ -109,7 +109,7 @@ func step(delta: float) -> void:
 		# Checked per enemy: a crash earlier in this tick may have destroyed the player.
 		elif _target.is_alive() and _touches(enemy.position, enemy.radius()):
 			var into: Vector3 = FiringSolution.aimed(enemy.position, _target.position())
-			var _landed: bool = _target.strike(enemy.profile.contact, 0, into)
+			var _landed: bool = _target.strike(enemy.profile.contact, 0, into, enemy.attacker)
 			_destroy(enemy, DestroyCause.Cause.COLLISION)
 	_shots.step(delta, _target)
 	_shots.cull_outside(_sphere.centre, _sphere.radius)

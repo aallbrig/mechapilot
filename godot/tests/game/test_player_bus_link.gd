@@ -44,7 +44,9 @@ func _on_fired(_origin: Vector3, direction: Vector3) -> void:
 	_fired.append(direction)
 
 
-func _on_hit(source: DamageSource.Source, _position: Vector3, _attack_damage: int) -> void:
+func _on_hit(
+	source: DamageSource.Source, _position: Vector3, _attack_damage: int, _attacker: Attacker
+) -> void:
 	_hits.append(source)
 
 
@@ -139,11 +141,15 @@ func test_mech_hit_costs_ledger_armor_and_starts_its_window() -> void:
 	ledger.start_run()
 	_bus.flow.announce_game_state_changed(GameState.Phase.SKIRMISH, GameState.Phase.SKIRMISH)
 	var full: int = ledger.armor()
-	var _hit: bool = _target.strike(DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT)
+	var _hit: bool = _target.strike(
+		DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT, Attacker.new()
+	)
 	var after_hit: int = ledger.armor()
 	var guarded: bool = _mech.is_invulnerable() and ledger.is_invulnerable()
 	var flashed: bool = _mech.model().is_flashing()
-	var blocked: bool = not _target.strike(DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT)
+	var blocked: bool = not _target.strike(
+		DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT, Attacker.new()
+	)
 	var _cost: GdUnitAssert = assert_int(full - after_hit).is_equal(
 		RunRules.damage_for(DamageSource.Source.ENEMY_BULLET, 0)
 	)
@@ -156,7 +162,9 @@ func test_collected_repair_kit_restores_ledger_armor() -> void:
 	var ledger: RunLedger = RunLedger.new(_bus)
 	ledger.start_run()
 	_bus.flow.announce_game_state_changed(GameState.Phase.SKIRMISH, GameState.Phase.SKIRMISH)
-	var _hit: bool = _target.strike(DamageSource.Source.ENEMY_COLLISION, 0, Vector3.LEFT)
+	var _hit: bool = _target.strike(
+		DamageSource.Source.ENEMY_COLLISION, 0, Vector3.LEFT, Attacker.new()
+	)
 	var hurt: int = ledger.armor()
 	var kit: RepairKit = RepairKit.new()
 	add_child(kit)
@@ -214,7 +222,9 @@ func test_new_run_clears_a_leftover_invulnerability_window() -> void:
 	var ledger: RunLedger = RunLedger.new(_bus)
 	ledger.start_run()
 	_bus.flow.announce_game_state_changed(GameState.Phase.SKIRMISH, GameState.Phase.SKIRMISH)
-	var _hit: bool = _target.strike(DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT)
+	var _hit: bool = _target.strike(
+		DamageSource.Source.ENEMY_BULLET, 0, Vector3.LEFT, Attacker.new()
+	)
 	var guarded_in_old_run: bool = _mech.is_invulnerable()
 	ledger.start_run()
 	_bus.run.announce_run_started(1)

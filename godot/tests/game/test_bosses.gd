@@ -89,7 +89,9 @@ class HitLog:
 	var damages: Array[int] = []
 	var charging: Array[bool] = []
 
-	func on_player_hit(source: DamageSource.Source, at: Vector3, attack_damage: int) -> void:
+	func on_player_hit(
+		source: DamageSource.Source, at: Vector3, attack_damage: int, _attacker: Attacker
+	) -> void:
 		sources.append(source)
 		damages.append(attack_damage)
 		var touching: bool = boss.touches(at, reach)

@@ -83,12 +83,16 @@ func reach_boss_fight() -> void:
 	advance(RunRules.BOSS_WARNING_DURATION + STEP)
 
 
-## Hits the player with enemy collisions until a life is lost.
-func lose_life() -> void:
+## Hits the player with `source` from `attacker` (enemy collisions from a
+## Fighter by default) until a life is lost.
+func lose_life(
+	source: DamageSource.Source = DamageSource.Source.ENEMY_COLLISION,
+	attacker: Attacker = Attacker.new()
+) -> void:
 	var lives: int = ledger.lives()
 	var guard: int = 0
 	while ledger.lives() == lives and guard < 100:
-		bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+		bus.player.announce_player_hit(source, Vector3.ZERO, 0, attacker)
 		advance(RunRules.HIT_INVULNERABILITY + STEP)
 		guard += 1
 

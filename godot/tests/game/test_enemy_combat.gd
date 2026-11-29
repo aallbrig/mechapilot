@@ -21,7 +21,9 @@ func after_test() -> void:
 	_bus.free()
 
 
-func _on_player_hit(source: DamageSource.Source, _position: Vector3, _damage: int) -> void:
+func _on_player_hit(
+	source: DamageSource.Source, _position: Vector3, _damage: int, _attacker: Attacker
+) -> void:
 	_sources.append(source)
 
 
@@ -99,7 +101,9 @@ func test_enemy_projectiles_obey_gravity() -> void:
 	]
 	var launched: Array[EnemyShot] = []
 	for spec: ShotSpec in specs:
-		launched.append(pool.fire(spec, Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO))
+		launched.append(
+			pool.fire(spec, Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO, Attacker.new())
+		)
 	var seconds: float = 0.5
 	for _i: int in roundi(seconds / STEP):
 		pool.step(STEP, target)
@@ -154,16 +158,22 @@ func test_enemy_bullet_hit_damages_player_with_bullet_source() -> void:
 	var target: StandInTarget = StandInTarget.new(_bus)
 	target.at = Vector3(3.0, 0.0, 0.0)
 	var bomb: ShotSpec = EnemyProfile.of(EnemyKind.Kind.BOMBER).shot
-	var _shot: EnemyShot = pool.fire(_bullet(), Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO)
+	var _shot: EnemyShot = pool.fire(
+		_bullet(), Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO, Attacker.new()
+	)
 	for _i: int in 30:
 		pool.step(STEP, target)
 	var after_bullet: int = pool.live_shots().size()
-	var _bomb: EnemyShot = pool.fire(bomb, Vector3(3.0, 2.0, 0.0), Vector3.DOWN, 1.0, Vector3.ZERO)
+	var _bomb: EnemyShot = pool.fire(
+		bomb, Vector3(3.0, 2.0, 0.0), Vector3.DOWN, 1.0, Vector3.ZERO, Attacker.new()
+	)
 	for _i: int in 90:
 		pool.step(STEP, target)
 	# A destroyed player is not hit, and the shot flies on.
 	target.alive = false
-	var _late: EnemyShot = pool.fire(_bullet(), Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO)
+	var _late: EnemyShot = pool.fire(
+		_bullet(), Vector3.ZERO, Vector3.RIGHT, 1.0, Vector3.ZERO, Attacker.new()
+	)
 	for _i: int in 30:
 		pool.step(STEP, target)
 	pool.free()

@@ -29,6 +29,8 @@ static var _mesh: BoxMesh
 static var _material: StandardMaterial3D
 
 var spec: ShotSpec
+## The enemy or boss that fired it (#152).
+var shooter: Attacker
 var velocity: Vector3 = Vector3.ZERO
 var life_left: float = 0.0
 
@@ -37,9 +39,13 @@ func _init() -> void:
 	park()
 
 
-## Start flying from `origin` at `launch_velocity` as `shot_spec` describes.
-func launch(shot_spec: ShotSpec, origin: Vector3, launch_velocity: Vector3) -> void:
+## Start flying from `origin` at `launch_velocity` as `shot_spec` describes,
+## fired by `fired_by`.
+func launch(
+	shot_spec: ShotSpec, origin: Vector3, launch_velocity: Vector3, fired_by: Attacker
+) -> void:
 	spec = shot_spec
+	shooter = fired_by
 	position = Vector3(origin.x, origin.y, 0.0)
 	velocity = Vector3(launch_velocity.x, launch_velocity.y, 0.0)
 	life_left = shot_spec.life

@@ -28,6 +28,10 @@ const BOMB_DROP: float = 0.8
 const FIRST_SHOT_SHARE: float = 0.5
 ## Sizes for the grow-in from SPAWN_GROW_TIME.
 const SPAWN_SCALE: float = 0.01
+## The attacker mark (#152): after it lands a hit, it blinks the white flash
+## for MARK_TIME seconds at MARK_BLINK Hz, so the player sees who hit them.
+const MARK_TIME: float = 1.2
+const MARK_BLINK: float = 8.0
 
 var enemy_id: int = 0
 var kind: EnemyKind.Kind = EnemyKind.Kind.FIGHTER
@@ -39,12 +43,16 @@ var speed: float = 0.0
 var escort: bool = false
 ## The Squadron it flies in (0 for none).
 var squadron_id: int = 0
+## Who it is as an attacker (#152): a new one each time it enters play, kept
+## at its position while in play. Its shots carry it too.
+var attacker: Attacker = Attacker.new()
 
 var _look: EnemyLook
 var _cycle: AttackCycle
 var _age: float = 0.0
 var _side: float = 1.0
 var _flash_left: float = 0.0
+var _mark_left: float = 0.0
 var _active: bool = false
 var _leader: bool = false
 var _in_formation: bool = false
@@ -87,6 +95,8 @@ func activate(
 	_side = -1.0 if dir.x > 0.0 else 1.0
 	_age = 0.0
 	_flash_left = 0.0
+	_mark_left = 0.0
+	attacker = Attacker.enemy(enemy_kind, id, position)
 	escort = false
 	squadron_id = 0
 	_leader = false
@@ -183,13 +193,11 @@ func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale
 		)
 	position += velocity * delta
 	position.z = 0.0
+	attacker.position = position
 	_look.face(velocity, delta)
 	var grow: float = minf(_age / EnemyProfile.SPAWN_GROW_TIME, 1.0)
 	_look.scale = Vector3.ONE * profile.look_scale * maxf(grow, SPAWN_SCALE)
-	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_look.set_flash(false)
+	_step_flash(delta)
 	if profile.attack == EnemyProfile.Attack.NONE:
 		return
 	match _cycle.tick(delta, _may_attack(target, bullet_scale)):
@@ -201,6 +209,16 @@ func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale
 		_:
 			pass
 	_look.set_charge(_cycle.charge())
+
+
+## Mark it as the attacker that just hit the player (#152): it blinks.
+func mark_attacker() -> void:
+	_mark_left = MARK_TIME
+
+
+## True while the attacker mark blinks.
+func is_marked() -> bool:
+	return _mark_left > 0.0
 
 
 ## Take `hits` from a player shot travelling along `direction`. Returns true
@@ -215,6 +233,17 @@ func take_hits(hits: int, direction: Vector3) -> bool:
 	_flash_left = FLASH_TIME
 	_look.set_flash(true)
 	return false
+
+
+## The hit flash wins over the attacker blink, so the player's shots on a
+## marked enemy still flash.
+func _step_flash(delta: float) -> void:
+	_mark_left = maxf(_mark_left - delta, 0.0)
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		if _flash_left > 0.0:
+			return
+	_look.set_flash(_mark_left > 0.0 and fposmod(_mark_left * MARK_BLINK, 1.0) >= 0.5)
 
 
 func _may_attack(target: CombatTarget, bullet_scale: float) -> bool:
@@ -243,23 +272,29 @@ func _fire(target: CombatTarget, shots: EnemyShotPool, bullet_scale: float) -> v
 	match profile.attack:
 		EnemyProfile.Attack.AIMED:
 			var dir: Vector3 = FiringSolution.aimed(position, target_at)
-			var _shot: EnemyShot = shots.fire(spec, muzzle(dir), dir, bullet_scale, inherit)
+			var _shot: EnemyShot = shots.fire(
+				spec, muzzle(dir), dir, bullet_scale, inherit, attacker
+			)
 		EnemyProfile.Attack.ARC:
 			var aim: Vector3 = FiringSolution.aimed(position, target_at)
 			var from: Vector3 = muzzle(aim)
 			var lob: Vector3 = FiringSolution.arc(
 				from, target_at, spec.speed * bullet_scale, spec.gravity
 			)
-			var _shell: EnemyShot = shots.fire(spec, from, lob, bullet_scale, Vector3.ZERO)
+			var _shell: EnemyShot = shots.fire(
+				spec, from, lob, bullet_scale, Vector3.ZERO, attacker
+			)
 		EnemyProfile.Attack.BOMB:
 			var drop: Vector3 = position + Vector3.DOWN * profile.radius * BOMB_DROP
 			var _bomb: EnemyShot = shots.fire(
-				spec, drop, Vector3.DOWN, bullet_scale, Vector3(velocity.x, 0.0, 0.0)
+				spec, drop, Vector3.DOWN, bullet_scale, Vector3(velocity.x, 0.0, 0.0), attacker
 			)
 		EnemyProfile.Attack.SPREAD:
 			var centre: Vector3 = FiringSolution.aimed(position, target_at)
 			for dir: Vector3 in FiringSolution.fan(centre, profile.volley, profile.volley_spread):
-				var _bullet: EnemyShot = shots.fire(spec, muzzle(dir), dir, bullet_scale, inherit)
+				var _bullet: EnemyShot = shots.fire(
+					spec, muzzle(dir), dir, bullet_scale, inherit, attacker
+				)
 		EnemyProfile.Attack.NONE:
 			pass
 

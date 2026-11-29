@@ -174,7 +174,11 @@ class PlayerChannel:
 	signal player_fired(origin: Vector3, direction: Vector3)
 	## Reported by game/: something hit the player. `attack_damage` is the boss
 	## attack's damage from the Level data for BOSS_ATTACK, and ignored otherwise.
-	signal player_hit(source: DamageSource.Source, position: Vector3, attack_damage: int)
+	## `attacker` is the enemy or boss behind the hit (#152), for the cause label,
+	## the arrow toward it and the death framing.
+	signal player_hit(
+		source: DamageSource.Source, position: Vector3, attack_damage: int, attacker: Attacker
+	)
 	## Armor changed to `armor` (of `max_armor`) by `delta` (negative on a hit).
 	signal armor_changed(armor: int, max_armor: int, delta: int)
 	## The player cannot be damaged for `duration` seconds (after a hit or a respawn).
@@ -204,9 +208,9 @@ class PlayerChannel:
 		player_fired.emit(origin, direction)
 
 	func announce_player_hit(
-		source: DamageSource.Source, position: Vector3, attack_damage: int
+		source: DamageSource.Source, position: Vector3, attack_damage: int, attacker: Attacker
 	) -> void:
-		player_hit.emit(source, position, attack_damage)
+		player_hit.emit(source, position, attack_damage, attacker)
 
 	func announce_armor_changed(armor: int, max_armor: int, delta: int) -> void:
 		armor_changed.emit(armor, max_armor, delta)

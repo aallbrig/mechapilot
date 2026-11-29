@@ -36,9 +36,15 @@ func _process(_delta: float) -> void:
 
 ## Launch a shot of `spec` from `origin` along `direction` at the spec's speed
 ## times `speed_scale` (the Level's bullet speed), plus `inherit` (the
-## shooter's velocity share). Reuses a parked shot when there is one.
+## shooter's velocity share). `shooter` is the enemy or boss that fired it,
+## named on the hit it lands. Reuses a parked shot when there is one.
 func fire(
-	spec: ShotSpec, origin: Vector3, direction: Vector3, speed_scale: float, inherit: Vector3
+	spec: ShotSpec,
+	origin: Vector3,
+	direction: Vector3,
+	speed_scale: float,
+	inherit: Vector3,
+	shooter: Attacker
 ) -> EnemyShot:
 	var shot: EnemyShot = _parked_shot()
 	if shot == null:
@@ -46,7 +52,7 @@ func fire(
 		add_child(shot)
 		_shots.append(shot)
 	var dir: Vector3 = Vector3(direction.x, direction.y, 0.0).normalized()
-	shot.launch(spec, origin, dir * spec.speed * speed_scale + inherit)
+	shot.launch(spec, origin, dir * spec.speed * speed_scale + inherit, shooter)
 	_dirty = true
 	return shot
 
@@ -64,7 +70,7 @@ func step(delta: float, target: CombatTarget) -> void:
 			continue
 		if alive and _touches(shot, target):
 			var _landed: bool = target.strike(
-				shot.spec.source, shot.spec.attack_damage, shot.velocity.normalized()
+				shot.spec.source, shot.spec.attack_damage, shot.velocity.normalized(), shot.shooter
 			)
 			shot.park()
 			shot_burst.emit(shot.position, shot.spec.style, true)

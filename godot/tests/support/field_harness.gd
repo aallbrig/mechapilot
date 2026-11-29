@@ -121,7 +121,9 @@ func _on_left(enemy_id: int) -> void:
 	left_sphere.append(enemy_id)
 
 
-func _on_player_hit(source: DamageSource.Source, _position: Vector3, _attack_damage: int) -> void:
+func _on_player_hit(
+	source: DamageSource.Source, _position: Vector3, _attack_damage: int, _attacker: Attacker
+) -> void:
 	player_hits.append(source)
 
 

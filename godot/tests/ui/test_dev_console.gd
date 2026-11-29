@@ -209,7 +209,9 @@ func test_console_shows_live_state_and_event_log() -> void:
 	console.step(0.5)
 	h.run.reach_skirmish()
 	var _points: int = h.run.kill(EnemyKind.Kind.FIGHTER)
-	h.bus.player.announce_player_hit(DamageSource.Source.ENEMY_BULLET, Vector3.ZERO, 0)
+	h.bus.player.announce_player_hit(
+		DamageSource.Source.ENEMY_BULLET, Vector3.ZERO, 0, Attacker.new()
+	)
 	h.bus.flow.announce_input_device_changed(InputDevice.Kind.TOUCH)
 	console._input(_key(KEY_SPACE))
 	var finger: InputEventScreenTouch = InputEventScreenTouch.new()

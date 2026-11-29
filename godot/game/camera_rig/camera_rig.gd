@@ -6,7 +6,9 @@ extends Node3D
 ## frame, SAFE_FRAME_SHARE of the visible half extents worked out from the resting
 ## FOV, distance and aspect, is a hard limit the mech never crosses.
 ## It also carries the camera's share of the juice: trauma shake, kicks and FOV
-## punches, which feedback and the stage trigger through its methods.
+## punches, which feedback and the stage trigger through its methods. When the
+## mech is destroyed it frames the killer (#152): it eases toward the point
+## between the wreck and whatever destroyed it, until the respawn snaps back.
 
 const FOV: float = 60.0
 const DISTANCE: float = 34.0
@@ -30,6 +32,12 @@ const PUNCH_RETURN: float = 8.0
 ## Never run the follow on a frame longer than this (s), e.g. after a stall.
 const MAX_STEP: float = 0.1
 const MIN_TIME_SCALE: float = 0.01
+## Killer framing (#152): the share of the way from the wreck to the killer the
+## camera looks at, how far that may pull it (a share of the visible half
+## extents, so the wreck stays on screen) and how fast it eases there (1/s).
+const KILLER_SHARE: float = 0.5
+const KILLER_REACH: float = 0.5
+const KILLER_EASE: float = 4.0
 
 ## The mech to follow; the stage sets it.
 var target: PlayerMech
@@ -43,6 +51,9 @@ var _trauma: float = 0.0
 var _kick: Vector3 = Vector3.ZERO
 var _punch: float = 0.0
 var _clock: float = 0.0
+var _killer: Attacker = null
+var _killer_offset: Vector3 = Vector3.ZERO
+var _wreck: Vector3 = Vector3.ZERO
 
 
 func _init() -> void:
@@ -105,7 +116,20 @@ func snap_to(point: Vector3) -> void:
 	_trauma = 0.0
 	_kick = Vector3.ZERO
 	_punch = 0.0
+	_killer = null
+	_killer_offset = Vector3.ZERO
 	_place()
+
+
+## Frame `killer` with the wreck (#152): ease toward the point between them
+## until the next snap_to() (the respawn).
+func frame_killer(killer: Attacker) -> void:
+	_killer = killer
+
+
+## How far the camera is pulled toward the killer now (world units).
+func killer_offset() -> Vector3:
+	return _killer_offset
 
 
 func advance(delta: float, target_position: Vector3, target_velocity: Vector3) -> void:
@@ -113,6 +137,8 @@ func advance(delta: float, target_position: Vector3, target_velocity: Vector3) -
 	_trauma = maxf(0.0, _trauma - TRAUMA_DECAY * delta)
 	_kick = _kick.lerp(Vector3.ZERO, 1.0 - exp(-KICK_RETURN * delta))
 	_punch = lerpf(_punch, 0.0, 1.0 - exp(-PUNCH_RETURN * delta))
+	_wreck = target_position
+	_killer_offset = _killer_offset.lerp(_killer_goal(), 1.0 - exp(-KILLER_EASE * delta))
 	# The safe frame uses the resting FOV: an FOV punch never narrows it, so a
 	# hit cannot shove the camera, and the frame's margin keeps the mech on
 	# screen through the punch.
@@ -150,6 +176,15 @@ func screen_to_play_plane(screen: Vector2) -> Vector3:
 	return origin + normal * (-origin.z / normal.z)
 
 
+func _killer_goal() -> Vector3:
+	if _killer == null:
+		return Vector3.ZERO
+	var pull: Vector3 = (_killer.position - _wreck) * KILLER_SHARE
+	pull.z = 0.0
+	var reach: Vector2 = visible_half_extents(_distance, _aspect, FOV) * KILLER_REACH
+	return Vector3(clampf(pull.x, -reach.x, reach.x), clampf(pull.y, -reach.y, reach.y), 0.0)
+
+
 func _place() -> void:
 	var shake: float = _trauma * _trauma
 	var t: float = _clock * SHAKE_SPEED
@@ -158,6 +193,8 @@ func _place() -> void:
 		* shake
 		* SHAKE_OFFSET
 	)
-	_camera.position = _follow.focus() + Vector3(0.0, 0.0, _distance) + jitter + _kick
+	_camera.position = (
+		_follow.focus() + _killer_offset + Vector3(0.0, 0.0, _distance) + jitter + _kick
+	)
 	_camera.rotation = Vector3(0.0, 0.0, _noise.get_noise_2d(t, t) * shake * SHAKE_ROLL)
 	_camera.fov = FOV - _punch

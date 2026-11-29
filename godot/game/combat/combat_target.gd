@@ -8,7 +8,8 @@ extends RefCounted
 ## strike() is the one way to damage the target. It maps the source to its
 ## Armor damage (RunRules.damage_for), lets the concrete target absorb the hit
 ## (the mech's own invulnerability window may refuse it), and only then reports
-## the hit to the Run ledger as `Events.player.player_hit`.
+## the hit to the Run ledger as `Events.player.player_hit`, with the Attacker
+## behind it.
 ##
 ## Subclasses override the _target_* and _absorb methods.
 
@@ -40,15 +41,18 @@ func is_alive() -> bool:
 	return _target_alive()
 
 
-## Hit the target with `source`. `attack_damage` is the boss attack's own
-## damage (ignored for other sources). `direction` is the way the hit travels,
-## for knockback. Returns true when the hit landed and was reported.
-func strike(source: DamageSource.Source, attack_damage: int, direction: Vector3) -> bool:
+## Hit the target with `source`, dealt by `attacker` (the enemy or boss behind
+## it, #152). `attack_damage` is the boss attack's own damage (ignored for
+## other sources). `direction` is the way the hit travels, for knockback.
+## Returns true when the hit landed and was reported.
+func strike(
+	source: DamageSource.Source, attack_damage: int, direction: Vector3, attacker: Attacker
+) -> bool:
 	if not is_alive():
 		return false
 	if not _absorb(source, RunRules.damage_for(source, attack_damage), direction):
 		return false
-	_events.player.announce_player_hit(source, position(), attack_damage)
+	_events.player.announce_player_hit(source, position(), attack_damage, attacker)
 	return true
 
 
