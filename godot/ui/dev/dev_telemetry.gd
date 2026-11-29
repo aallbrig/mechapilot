@@ -295,6 +295,7 @@ func _log_run(c: EventBus.RunChannel) -> Array[int]:
 		c.kill_scored.connect(_on_three.bind("run.kill_scored")),
 		c.score_changed.connect(_on_two.bind("run.score_changed")),
 		c.combo_changed.connect(_on_one.bind("run.combo_changed")),
+		c.squadron_cleared.connect(_on_three.bind("run.squadron_cleared")),
 	]
 
 
@@ -322,6 +323,7 @@ func _log_enemy(c: EventBus.EnemyChannel) -> Array[int]:
 		c.enemy_hit.connect(_on_two.bind("enemy.enemy_hit")),
 		c.enemy_destroyed.connect(_on_four.bind("enemy.enemy_destroyed")),
 		c.enemy_left_play_sphere.connect(_on_one.bind("enemy.enemy_left_play_sphere")),
+		c.squadron_member_spawned.connect(_on_four.bind("enemy.squadron_member_spawned")),
 	]
 
 

@@ -31,6 +31,33 @@ static func pop(node: Node3D, previous: Tween, peak: float, seconds: float) -> T
 	return tween
 
 
+## Slam `label` in at `punch` times its size, settle it with a bounce, then
+## float it up by `rise` and fade it out over `seconds` in all, then hide it.
+static func slam_and_rise(
+	label: Label3D, previous: Tween, punch: float, rise: float, seconds: float
+) -> Tween:
+	var tween: Tween = restart(label, previous)
+	label.scale = Vector3.ONE * punch
+	var _settle: PropertyTweener = (
+		tween
+		. tween_property(label, "scale", Vector3.ONE, seconds * 0.25)
+		. set_trans(Tween.TRANS_BACK)
+		. set_ease(Tween.EASE_OUT)
+	)
+	var drift: Tween = tween.chain().set_parallel(true)
+	var _up: PropertyTweener = (
+		drift
+		. tween_property(label, "position:y", label.position.y + rise, seconds * 0.75)
+		. set_trans(Tween.TRANS_CUBIC)
+		. set_ease(Tween.EASE_IN)
+	)
+	var _fade: PropertyTweener = (
+		drift.tween_property(label, "modulate:a", 0.0, seconds * 0.35).set_delay(seconds * 0.4)
+	)
+	var _out: CallbackTweener = drift.chain().tween_callback(label.hide)
+	return tween
+
+
 ## Float `label` up by `rise` while it fades out over `seconds`, then hide it.
 static func rise_and_fade(label: Label3D, previous: Tween, rise: float, seconds: float) -> Tween:
 	var tween: Tween = restart(label, previous).set_parallel(true)

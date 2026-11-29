@@ -119,6 +119,9 @@ class RunChannel:
 	signal score_changed(total: int, delta: int)
 	## The combo multiplier changed (1 when no combo is running, up to 8).
 	signal combo_changed(multiplier: int)
+	## Every member of Squadron `squadron_id` fell to shots: `bonus` points
+	## (already in the score) pay out at `position`, the last kill.
+	signal squadron_cleared(squadron_id: int, bonus: int, position: Vector3)
 	## A first-flight tutorial prompt appears.
 	signal tutorial_prompt_shown(prompt: TutorialPrompt.Id)
 	## A tutorial prompt leaves: `completed` when its condition was met.
@@ -152,6 +155,9 @@ class RunChannel:
 
 	func announce_combo_changed(multiplier: int) -> void:
 		combo_changed.emit(multiplier)
+
+	func announce_squadron_cleared(squadron_id: int, bonus: int, position: Vector3) -> void:
+		squadron_cleared.emit(squadron_id, bonus, position)
 
 	func announce_tutorial_prompt_shown(prompt: TutorialPrompt.Id) -> void:
 		tutorial_prompt_shown.emit(prompt)
@@ -255,6 +261,9 @@ class EnemyChannel:
 	)
 	## Reported by game/: an enemy left the Play Sphere and was despawned.
 	signal enemy_left_play_sphere(enemy_id: int)
+	## Reported by game/, right after its enemy_spawned: enemy `enemy_id` flies
+	## in Squadron `squadron_id` of `size` members; `leader` marks the lead craft.
+	signal squadron_member_spawned(enemy_id: int, squadron_id: int, size: int, leader: bool)
 
 	func announce_spawn_requested(order: SpawnOrder) -> void:
 		spawn_requested.emit(order)
@@ -272,6 +281,11 @@ class EnemyChannel:
 
 	func announce_enemy_left_play_sphere(enemy_id: int) -> void:
 		enemy_left_play_sphere.emit(enemy_id)
+
+	func announce_squadron_member_spawned(
+		enemy_id: int, squadron_id: int, size: int, leader: bool
+	) -> void:
+		squadron_member_spawned.emit(enemy_id, squadron_id, size, leader)
 
 
 ## The boss of the current Level.

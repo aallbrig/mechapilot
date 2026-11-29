@@ -2,8 +2,9 @@ class_name ScorePopups
 extends Node3D
 ## Score pop-ups in the sky (#26): every scored kill floats its points up from
 ## where the enemy died, with the Combo multiplier when there is one, bigger and
-## hotter as the Combo grows. Repair Kits pop "+ARMOR". Labels are pooled; the
-## oldest is reused when all are showing.
+## hotter as the Combo grows. Repair Kits pop "+ARMOR". A Squadron clear
+## (#143) slams a big "SQUADRON +N" in at the last kill, then lets it drift up.
+## Labels are pooled; the oldest is reused when all are showing.
 
 const POOL_SIZE: int = 12
 ## Pop-ups start a little above and in front of the kill, then rise.
@@ -27,6 +28,12 @@ const COMBO_COLORS: Array[Color] = [
 ]
 const REPAIR_COLOR: Color = Color(0.45, 1.0, 0.55)
 const REPAIR_TEXT: String = "+ARMOR"
+## The Squadron clear: its colour (the leader ring's), size, slam and hold.
+const SQUADRON_COLOR: Color = Color(0.3, 1.0, 0.95)
+const SQUADRON_FONT_SIZE: int = 112
+const SQUADRON_PUNCH: float = 2.2
+const SQUADRON_RISE: float = 3.5
+const SQUADRON_SECONDS: float = 1.6
 
 var _labels: Array[Label3D] = []
 var _tweens: Array[Tween] = []
@@ -55,6 +62,7 @@ func bind(bus: EventBus) -> void:
 			[
 				bus.run.kill_scored.connect(_on_kill_scored),
 				bus.player.repair_collected.connect(_on_repair_collected),
+				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 			]
 		)
 	)
@@ -77,7 +85,12 @@ static func kill_text(points: int, multiplier: int) -> String:
 	return "+%d" % points
 
 
-func _show(text: String, at: Vector3, color: Color, font_size: int) -> void:
+## The text of a Squadron clear pop-up.
+static func squadron_text(bonus: int) -> String:
+	return "SQUADRON\n+%d" % bonus
+
+
+func _show(text: String, at: Vector3, color: Color, font_size: int) -> int:
 	var index: int = _next
 	_next = (_next + 1) % POOL_SIZE
 	var label: Label3D = _labels[index]
@@ -85,13 +98,16 @@ func _show(text: String, at: Vector3, color: Color, font_size: int) -> void:
 	label.font_size = font_size
 	label.modulate = color
 	label.position = at + OFFSET
+	label.scale = Vector3.ONE
+	label.render_priority = 0
 	label.visible = true
 	_tweens[index] = JuiceTween.rise_and_fade(label, _tweens[index], RISE, SECONDS)
+	return index
 
 
 func _on_kill_scored(points: int, multiplier: int, at: Vector3) -> void:
 	var step: int = clampi(multiplier, 1, COMBO_COLORS.size()) - 1
-	_show(
+	var _index: int = _show(
 		kill_text(points, multiplier),
 		at,
 		COMBO_COLORS[step],
@@ -100,4 +116,13 @@ func _on_kill_scored(points: int, multiplier: int, at: Vector3) -> void:
 
 
 func _on_repair_collected(at: Vector3) -> void:
-	_show(REPAIR_TEXT, at, REPAIR_COLOR, FONT_SIZE)
+	var _index: int = _show(REPAIR_TEXT, at, REPAIR_COLOR, FONT_SIZE)
+
+
+func _on_squadron_cleared(_squadron_id: int, bonus: int, at: Vector3) -> void:
+	var index: int = _show(squadron_text(bonus), at, SQUADRON_COLOR, SQUADRON_FONT_SIZE)
+	# Drawn over the kill pop-ups it lands among.
+	_labels[index].render_priority = 1
+	_tweens[index] = JuiceTween.slam_and_rise(
+		_labels[index], _tweens[index], SQUADRON_PUNCH, SQUADRON_RISE, SQUADRON_SECONDS
+	)

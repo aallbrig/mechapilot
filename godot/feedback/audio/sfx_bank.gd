@@ -33,6 +33,10 @@ enum Cue {
 	UI_START,
 	## An enemy's attack charging (its 0.4 s telegraph): a short rising whine.
 	CHARGE,
+	## A Squadron wiped out (#143): a bright fanfare over a low punch.
+	SQUADRON_CLEAR,
+	## A Squadron's formation breaking apart (#143): a quick split whoosh.
+	SQUADRON_BREAK,
 }
 
 ## The cue of each screen sound, indexed by UiCue.Cue. These cues play on the UI
@@ -130,6 +134,17 @@ static func voices_for(cue: Cue) -> Array[SynthVoice]:
 			voices = [
 				SynthVoice.tone(0.4, 260.0, 1100.0, 0.1).with_noise(0.3, 0.0, 1.0),
 				SynthVoice.tone(0.4, 390.0, 1650.0, 0.05).with_noise(0.3, 0.0, 1.0),
+			]
+		Cue.SQUADRON_CLEAR:
+			voices = _arpeggio(523.0, MAJOR_THIRD, 4, 0.06, 0.15)
+			voices.append(
+				SynthVoice.tone(0.5, 1568.0, 2093.0, 0.08).with_noise(0.3, 0.0, 1.0).after(0.24)
+			)
+			voices.append(SynthVoice.tone(0.3, 160.0, 60.0, 0.4).with_noise(0.3, 0.8, 0.3))
+		Cue.SQUADRON_BREAK:
+			voices = [
+				SynthVoice.tone(0.3, 900.0, 300.0, 0.05).with_noise(0.4, 0.7, 0.5),
+				SynthVoice.tone(0.25, 600.0, 1200.0, 0.04).with_noise(0.4, 0.5, 0.6).after(0.05),
 			]
 		Cue.LEVEL_START:
 			voices = [

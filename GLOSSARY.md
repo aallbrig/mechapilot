@@ -24,6 +24,10 @@ _Avoid_: stage, wave, mission
 The part of a Level before the Boss: enemies spawn from the Level's roster and their points fill the Boss Gauge.
 _Avoid_: wave (a wave is a group of enemies spawned together inside the Skirmish)
 
+**Squadron**:
+A group of 3 to 6 enemies that enters the Skirmish together in a formation (V, line or echelon) behind a leader marked with a ring, flies one shared path, then breaks apart into their own flight. Shooting down every member pays the squadron-clear bonus: the members' points again. Each Level file defines its Squadrons.
+_Avoid_: formation (the shape a Squadron flies), flight, group, wave (a wave is spawned together but flies apart from the start)
+
 **Boss**:
 The large enemy that ends each Level, with a health pool, phases and telegraphed attacks. Defeating it clears the Level; defeating Level 6's Boss is Victory.
 _Avoid_: mothership, end enemy

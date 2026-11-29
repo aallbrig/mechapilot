@@ -31,6 +31,9 @@ const DEATH_FOV_PUNCH: float = 14.0
 const PHASE_TRAUMA: float = 0.45
 const BOSS_DEFEAT_TRAUMA: float = 1.0
 const BOSS_DEFEAT_FOV_PUNCH: float = 10.0
+## A Squadron clear (#143): a solid thump and a small FOV punch.
+const SQUADRON_TRAUMA: float = 0.4
+const SQUADRON_FOV_PUNCH: float = 3.0
 
 var _settings: GameSettings = GameSettings.new()
 
@@ -48,6 +51,7 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_phase_changed.connect(_on_boss_phase_changed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
+				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -95,6 +99,10 @@ func _on_boss_phase_changed(_phase: int, _phases: int) -> void:
 
 func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 	_shake(BOSS_DEFEAT_TRAUMA, BOSS_DEFEAT_FOV_PUNCH)
+
+
+func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
+	_shake(SQUADRON_TRAUMA, SQUADRON_FOV_PUNCH)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

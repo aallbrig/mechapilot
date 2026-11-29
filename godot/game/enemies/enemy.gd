@@ -5,6 +5,9 @@ extends Node3D
 ## telegraphed by its look's charge glow first. It knows nothing of the bus:
 ## EnemyField spawns it, steps it, resolves its contacts and reports its facts.
 ## Pooled: activate() puts it in play, park() takes it out.
+##
+## A Squadron member (#143) flies its SquadronFlight's shared velocity, and
+## holds its fire, until the formation breaks; then it steers on its own.
 
 ## The attack charge glow started (juice and SFX hook).
 signal telegraphed(enemy: Enemy)
@@ -34,6 +37,8 @@ var hit_points: int = 0
 var aggression: float = 0.0
 var speed: float = 0.0
 var escort: bool = false
+## The Squadron it flies in (0 for none).
+var squadron_id: int = 0
 
 var _look: EnemyLook
 var _cycle: AttackCycle
@@ -41,6 +46,8 @@ var _age: float = 0.0
 var _side: float = 1.0
 var _flash_left: float = 0.0
 var _active: bool = false
+var _leader: bool = false
+var _in_formation: bool = false
 
 
 ## Put this enemy in play as `enemy_kind` at `at`, heading along `heading`.
@@ -81,6 +88,10 @@ func activate(
 	_age = 0.0
 	_flash_left = 0.0
 	escort = false
+	squadron_id = 0
+	_leader = false
+	_in_formation = false
+	_look.set_leader(false)
 	var interval: float = (
 		profile.fire_interval
 		/ maxf(fire_rate_scale, LevelDefinition.MIN_SCALE)
@@ -103,6 +114,36 @@ func park() -> void:
 
 func is_active() -> bool:
 	return _active
+
+
+## Makes it a member of Squadron `id`; `leader` marks the lead craft, whose
+## look shows the leader's accent.
+func join_squadron(id: int, leader: bool) -> void:
+	squadron_id = id
+	_leader = leader
+	_look.set_leader(leader)
+
+
+## True for a squadron's lead craft.
+func is_leader() -> bool:
+	return _leader
+
+
+## Fly `shared` (the formation's velocity) and hold fire until leave_formation().
+func hold_formation(shared: Vector3) -> void:
+	_in_formation = true
+	velocity = shared
+
+
+## The formation broke: steer on its own from now, shoved by `peel`.
+func leave_formation(peel: Vector3) -> void:
+	_in_formation = false
+	velocity += Vector3(peel.x, peel.y, 0.0)
+
+
+## True while it holds its squadron's formation.
+func is_in_formation() -> bool:
+	return _in_formation
 
 
 ## Seconds since it entered play.
@@ -136,9 +177,10 @@ func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale
 		return
 	_age += delta
 	var target_at: Vector3 = target.position()
-	velocity = EnemySteering.steer(
-		profile, velocity, position, target_at, speed, _age, _side, delta
-	)
+	if not _in_formation:
+		velocity = EnemySteering.steer(
+			profile, velocity, position, target_at, speed, _age, _side, delta
+		)
 	position += velocity * delta
 	position.z = 0.0
 	_look.face(velocity, delta)
@@ -176,7 +218,7 @@ func take_hits(hits: int, direction: Vector3) -> bool:
 
 
 func _may_attack(target: CombatTarget, bullet_scale: float) -> bool:
-	if not target.is_alive() or _age < EnemyProfile.SPAWN_GROW_TIME:
+	if not target.is_alive() or _age < EnemyProfile.SPAWN_GROW_TIME or _in_formation:
 		return false
 	var gap: Vector3 = target.position() - position
 	gap.z = 0.0

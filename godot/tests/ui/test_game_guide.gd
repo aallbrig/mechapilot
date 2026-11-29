@@ -69,6 +69,7 @@ func test_how_to_play_has_a_page_per_topic() -> void:
 				"ARMOR AND REPAIR KITS",
 				"LIVES AND THE BONUS LIFE",
 				"COMBOS",
+				"SQUADRONS",
 				"THE BOSS GAUGE AND BOSSES",
 				"LEVELS",
 			]
@@ -98,6 +99,11 @@ func test_how_to_play_states_the_rules() -> void:
 		[
 			"within %.1f seconds" % RunRules.COMBO_WINDOW,
 			"up to x%d" % RunRules.COMBO_MAX_MULTIPLIER,
+		],
+		GuidePages.Topic.SQUADRONS:
+		[
+			"ringed leader",
+			"pay their points again" if RunRules.SQUADRON_BONUS_SHARE == 1 else "unstated share",
 		],
 		GuidePages.Topic.LEVELS:
 		[

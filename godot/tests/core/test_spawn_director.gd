@@ -8,6 +8,8 @@ const SEED: int = 7331
 var _bus: EventBus
 var _levels: Array[LevelDefinition] = []
 var _orders: Array[SpawnOrder] = []
+## The Squadron members' orders among _orders (#143: they come on their own schedule).
+var _squadron_orders: Array[SpawnOrder] = []
 var _drops: int = 0
 var _next_id: int = 1
 
@@ -16,6 +18,7 @@ func before_test() -> void:
 	_bus = EventBus.new()
 	_levels = LevelLibrary.all_levels()
 	_orders.clear()
+	_squadron_orders.clear()
 	_drops = 0
 	var subscribed: Array[int] = [
 		_bus.enemy.spawn_requested.connect(_on_spawn_requested),
@@ -30,6 +33,8 @@ func after_test() -> void:
 
 func _on_spawn_requested(order: SpawnOrder) -> void:
 	_orders.append(order)
+	if order.is_squadron():
+		_squadron_orders.append(order)
 	# Like game/: every requested enemy enters play and is reported.
 	_bus.enemy.announce_enemy_spawned(_next_id, order.kind, Vector3.ZERO)
 	_next_id += 1
@@ -54,6 +59,11 @@ func _advance(director: SpawnDirector, seconds: float) -> void:
 	while left > 1e-6:
 		director.tick(minf(STEP, left))
 		left -= STEP
+
+
+## Orders made so far that are not Squadron members.
+func _lone_orders() -> int:
+	return _orders.size() - _squadron_orders.size()
 
 
 ## Destroys the oldest live enemy by a shot.
@@ -119,19 +129,23 @@ func test_spawn_director_respects_live_limit() -> void:
 	var director: SpawnDirector = _director(1)
 	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval - 1.0)
+	# A Squadron arrived meanwhile: its members count as live and hold the trickle back.
+	var squadron: int = _squadron_orders.size()
 	var _limited: GdUnitAssert = assert_int(director.live_count()).is_equal(
+		floori(tuning.limit_start) + squadron
+	)
+	var _trickle: GdUnitAssert = assert_int(_orders.size() - squadron).is_equal(
 		floori(tuning.limit_start)
 	)
-	var _trickle: GdUnitAssert = assert_int(_orders.size()).is_equal(floori(tuning.limit_start))
 
 
 func test_spawn_director_sends_waves_on_interval() -> void:
 	var director: SpawnDirector = _director(1)
 	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval + STEP)
-	var first_wave: int = _orders.size() - floori(tuning.limit_start)
+	var first_wave: int = _lone_orders() - floori(tuning.limit_start)
 	_advance(director, tuning.wave_interval)
-	var second_wave: int = _orders.size() - floori(tuning.limit_start) - first_wave
+	var second_wave: int = _lone_orders() - floori(tuning.limit_start) - first_wave
 	var _first: GdUnitAssert = assert_int(first_wave).is_equal(tuning.wave_size_start)
 	var _grows: GdUnitAssert = assert_int(second_wave).is_equal(
 		tuning.wave_size_start + tuning.wave_size_growth

@@ -1,6 +1,6 @@
 class_name SfxDirector
 extends Node
-## Plays a sound for every action (#26, #73), from the synthesized SfxBank, on
+## Plays a sound for every action (#26, #73; Squadrons #143), from the synthesized SfxBank, on
 ## the SFX bus (UI cues on the UI bus), through a fixed set of voices that
 ## steal the oldest when all are busy. It also runs two timed sounds:
 ##
@@ -29,6 +29,8 @@ const LOW_ARMOR_SHARE: float = 0.3
 const LOW_ARMOR_INTERVAL: float = 0.7
 ## The siren sounds every SIREN_PERIOD seconds through the Boss Warning.
 const SIREN_PERIOD: float = 1.0
+## A Squadron break pitches down this much per member beyond three.
+const BREAK_PITCH_PER_MEMBER: float = 0.06
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -70,6 +72,7 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_fired.connect(_on_player_fired),
 				bus.enemy.enemy_hit.connect(_on_enemy_hit),
 				bus.run.kill_scored.connect(_on_kill_scored),
+				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.player.armor_changed.connect(_on_armor_changed),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
@@ -121,6 +124,12 @@ func play_blast(_at: Vector3, blast_size: float) -> void:
 ## which main.gd connects once it builds the field).
 func play_charge(_at: Vector3, _kind: EnemyKind.Kind) -> void:
 	play(SfxBank.Cue.CHARGE, 1.0)
+
+
+## The whoosh of a Squadron's formation breaking apart (EnemyField.squadron_broke,
+## which main.gd connects once it builds the field). Bigger squadrons sound lower.
+func play_squadron_break(_at: Vector3, size: int) -> void:
+	play(SfxBank.Cue.SQUADRON_BREAK, 1.0 - BREAK_PITCH_PER_MEMBER * float(maxi(size - 3, 0)))
 
 
 ## Run the warning beeps and the siren on by `real_delta` seconds.
@@ -189,6 +198,10 @@ func _on_enemy_hit(_enemy_id: int, _position: Vector3) -> void:
 
 func _on_kill_scored(_points: int, multiplier: int, _position: Vector3) -> void:
 	play(SfxBank.Cue.COMBO, pow(2.0, COMBO_SEMITONES * float(maxi(multiplier - 1, 0)) / 12.0))
+
+
+func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
+	play(SfxBank.Cue.SQUADRON_CLEAR, 1.0)
 
 
 func _on_armor_changed(armor: int, max_armor: int, delta: int) -> void:

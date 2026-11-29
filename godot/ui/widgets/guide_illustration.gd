@@ -2,13 +2,16 @@ class_name GuideIllustration
 extends Control
 ## The small drawing on each How to Play page: two sticks, a mech with a flight
 ## path, a dropping shot arc, an Armor bar and a Repair Kit, life icons with a
-## 1UP, a combo counter, a filling Boss Gauge, or the six Levels climbing to
-## orbit. Drawn in code, so it scales cleanly.
+## 1UP, a combo counter, a Squadron's V behind its ringed leader, a filling
+## Boss Gauge, or the six Levels climbing to orbit. Drawn in code, so it
+## scales cleanly.
 
 const SIZE: Vector2 = Vector2(320.0, 120.0)
 const MECH_COLOR: Color = Color(0.75, 0.9, 1.0)
 const ACCENT: Color = Color(1.0, 0.85, 0.2)
 const ARMOR_COLOR: Color = Color(0.35, 1.0, 0.55)
+## The Squadron leader's ring (the game's LeaderMarks colour).
+const LEADER_COLOR: Color = Color(0.3, 1.0, 0.95)
 const DANGER: Color = Color(1.0, 0.25, 0.3)
 const LINE_WIDTH: float = 4.0
 const ARC_POINTS: int = 16
@@ -103,6 +106,23 @@ func _draw() -> void:
 				-1,
 				48,
 				ACCENT
+			)
+		GuidePages.Topic.SQUADRONS:
+			# A V of five behind its ringed leader, and the bonus it pays.
+			var point: Vector2 = middle + Vector2(-30.0, 0.0)
+			for slot: int in 5:
+				var rank: float = float(floori((slot + 1) / 2.0))
+				var side: float = 1.0 if slot % 2 == 1 else -1.0
+				_enemy(point + Vector2(-rank * 44.0, side * rank * 30.0))
+			draw_arc(point + Vector2(0.0, 2.0), 26.0, 0.0, TAU, 32, LEADER_COLOR, LINE_WIDTH)
+			draw_string(
+				get_theme_default_font(),
+				middle + Vector2(30.0, 12.0),
+				"+BONUS",
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				32,
+				LEADER_COLOR
 			)
 		GuidePages.Topic.LEVELS:
 			# Six skies climbing from dawn to orbit, the boss waiting at the top.

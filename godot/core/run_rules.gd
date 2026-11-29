@@ -38,6 +38,9 @@ const KILL_POINTS: Dictionary[EnemyKind.Kind, int] = {
 	EnemyKind.Kind.BOMBER: 400,
 	EnemyKind.Kind.ENEMY_MECH: 500,
 }
+## Squadron-clear bonus (#143): wiping out every member of a Squadron with
+## shots pays this many times the members' base points again (no combo).
+const SQUADRON_BONUS_SHARE: int = 1
 ## The boss scores this times the Level number.
 const BOSS_POINTS_PER_LEVEL: int = 5000
 ## Level Clear bonus: points per remaining Armor point, plus a no-death bonus.
@@ -74,6 +77,12 @@ static func damage_for(source: DamageSource.Source, attack_damage: int) -> int:
 		DamageSource.Source.BOSS_ATTACK:
 			return clampi(attack_damage, BOSS_ATTACK_DAMAGE_MIN, BOSS_ATTACK_DAMAGE_MAX)
 	return 0
+
+
+## The squadron-clear bonus for a squadron whose members' base points sum to
+## `member_points`.
+static func squadron_bonus(member_points: int) -> int:
+	return maxi(member_points, 0) * SQUADRON_BONUS_SHARE
 
 
 ## Points for defeating the boss of `level_number`.

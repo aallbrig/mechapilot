@@ -103,6 +103,7 @@ func _wire_feedback() -> void:
 	_feedback.time.fixed_frames = Engine.get_write_movie_path() != ""
 	_feedback.drive_engine()
 	_check(_run.field().enemy_telegraphed.connect(_feedback.sfx.play_charge) as Error)
+	_check(_run.field().squadron_broke.connect(_feedback.sfx.play_squadron_break) as Error)
 	var rig: CameraRig = _stage.camera_rig()
 	_check(_feedback.camera.trauma_requested.connect(rig.add_trauma) as Error)
 	_check(_feedback.camera.kick_requested.connect(rig.kick) as Error)
