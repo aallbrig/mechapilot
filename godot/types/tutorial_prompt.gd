@@ -3,10 +3,16 @@ extends RefCounted
 ## The first-flight tutorial prompts of #73, each shown at most once.
 ## core/tutorial_progress.gd remembers which ones are done.
 
-enum Id { MOVE, AIM_AND_FIRE, SHOTS_DROP, BOSS_GAUGE, REPAIR_KITS, BOSS_INCOMING }
+enum Id { MOVE, AIM_AND_FIRE, SHOTS_DROP, BOSS_GAUGE, REPAIR_KITS, BOSS_INCOMING, EVADE }
 
 const IDS: Array[StringName] = [
-	&"move", &"aim_and_fire", &"shots_drop", &"boss_gauge", &"repair_kits", &"boss_incoming"
+	&"move",
+	&"aim_and_fire",
+	&"shots_drop",
+	&"boss_gauge",
+	&"repair_kits",
+	&"boss_incoming",
+	&"evade",
 ]
 
 

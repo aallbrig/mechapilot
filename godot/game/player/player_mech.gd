@@ -11,6 +11,14 @@ extends Node3D
 ## destroy() (the death ragdoll) and respawn(). Standalone (`self_guarding`, used
 ## before it is linked and in tests) take_hit() also guards and reacts by itself.
 ##
+## Evade (#107): a fresh PilotIntent.evade, once the cooldown is over (a press
+## up to MechTuning.evade_buffer early is kept until then), bursts the
+## mech along the stick (or its facing, with no stick) and spins it through a
+## barrel roll. For the window it refuses every hit; each kind of source it
+## refuses (that would otherwise have landed) is reported once (`dodged`), and
+## the RunLedger decides the Perfect Evade (attacks only, not body contact),
+## which comes back as overdrive_for() (fire rate x RunRules.OVERDRIVE_FIRE_RATE).
+##
 ## It reaches only the nodes it is given: `input`, `shots`, `debris` and `view`.
 
 ## The pilot started steering (the move input crossed the thrust deadzone).
@@ -28,6 +36,11 @@ signal destroyed(position: Vector3)
 signal respawned(position: Vector3)
 ## One frame of motion, for flames, vapor and eye trails (feedback/).
 signal motion_sampled(sample: MechMotionSample)
+## An Evade started at `position` along `direction` (unit length).
+signal evaded(position: Vector3, direction: Vector3)
+## The Evade refused a hit from `source` that would have landed (once per
+## source per Evade).
+signal dodged(source: DamageSource.Source, position: Vector3)
 
 ## Aim at a cursor or tap only when it is at least this far from the mech (units).
 const MIN_POINT_AIM: float = 0.5
@@ -71,6 +84,13 @@ var _was_steering: bool = false
 var _flash_left: float = 0.0
 var _alive: bool = true
 var _last_hit_direction: Vector3 = Vector3.ZERO
+var _evade_left: float = 0.0
+var _evade_cooldown: float = 0.0
+var _evade_direction: Vector3 = Vector3.RIGHT
+## The sources this Evade has already reported as dodged (each once).
+var _evade_reported: Array[DamageSource.Source] = []
+var _evade_buffered: float = 0.0
+var _overdrive_left: float = 0.0
 
 
 func _init() -> void:
@@ -107,7 +127,15 @@ func tick(delta: float, intent: PilotIntent) -> void:
 	if steering and not _was_steering:
 		steered.emit()
 	_was_steering = steering
-	velocity = FlightModel.step_velocity(velocity, intent.move, delta, tuning)
+	_tick_evade(delta)
+	if intent.evade and _evade_cooldown <= tuning.evade_buffer:
+		_evade_buffered = tuning.evade_buffer
+	if _evade_buffered > 0.0 and _evade_cooldown <= FIRE_EPSILON:
+		_start_evade(intent.move)
+	if _evade_left > 0.0:
+		velocity = _evade_direction * _evade_speed_now()
+	else:
+		velocity = FlightModel.step_velocity(velocity, intent.move, delta, tuning)
 	position += velocity * delta
 	position.z = 0.0
 
@@ -138,6 +166,7 @@ func tick(delta: float, intent: PilotIntent) -> void:
 			_fire()
 
 	_animator.step(_model, delta, velocity, facing, thrust)
+	_roll_model()
 	var want: Basis = Basis.looking_at(aim_direction, Vector3.BACK)
 	_model.gun_pivot.basis = (
 		_model
@@ -156,9 +185,16 @@ func drop_queued_tap() -> void:
 
 
 ## Report a hit from `source` travelling along `direction`. Returns false (and
-## does nothing) while invulnerable or destroyed.
+## does nothing) while invulnerable or destroyed. During an Evade it also
+## returns false, and the first hit of each source it refuses is reported as
+## `dodged`.
 func take_hit(source: DamageSource.Source, direction: Vector3, attack_damage: int = 0) -> bool:
 	if not _alive or _guard.is_active():
+		return false
+	if _evade_left > 0.0:
+		if not _evade_reported.has(source):
+			_evade_reported.append(source)
+			dodged.emit(source, global_position if is_inside_tree() else position)
 		return false
 	_last_hit_direction = Vector3(direction.x, direction.y, 0.0)
 	if self_guarding:
@@ -179,6 +215,14 @@ func react_to_hit() -> void:
 		_animator.impulse(push, facing, rng)
 	_flash_left = tuning.hit_flash_time
 	_model.set_flash(true)
+
+
+## Fire at RunRules.OVERDRIVE_FIRE_RATE times the rate for `duration` seconds
+## (a Perfect Evade); a shorter overdrive never cuts a longer one short.
+func overdrive_for(duration: float) -> void:
+	if not _alive:
+		return
+	_overdrive_left = maxf(_overdrive_left, duration)
 
 
 ## Ignore hits (and blink) for `duration` seconds. Linked (not
@@ -227,9 +271,15 @@ func respawn(at: Vector3) -> void:
 	_tap_queued = false
 	_since_shot = INF
 	_flash_left = 0.0
+	_evade_left = 0.0
+	_evade_cooldown = 0.0
+	_evade_reported.clear()
+	_evade_buffered = 0.0
+	_overdrive_left = 0.0
 	_model.set_flash(false)
 	_model.visible = true
 	_animator.reset(_model)
+	_roll_model()
 	if self_guarding:
 		_guard.clear()
 		guard_for(tuning.respawn_invulnerability)
@@ -240,8 +290,34 @@ func is_alive() -> bool:
 	return _alive
 
 
+## True while the hit window or an Evade refuses hits.
 func is_invulnerable() -> bool:
-	return _guard.is_active()
+	return _guard.is_active() or _evade_left > 0.0
+
+
+## True during an Evade's invulnerable window.
+func is_evading() -> bool:
+	return _evade_left > 0.0
+
+
+## The share of the Evade cooldown still to run: 1 just after an Evade, 0 when
+## the next one is ready.
+func evade_cooldown_ratio() -> float:
+	if tuning.evade_cooldown <= 0.0:
+		return 0.0
+	return clampf(_evade_cooldown / tuning.evade_cooldown, 0.0, 1.0)
+
+
+## The share of a Perfect Evade's overdrive still to run (0 when none).
+func overdrive_ratio() -> float:
+	return clampf(_overdrive_left / RunRules.PERFECT_EVADE_OVERDRIVE, 0.0, 1.0)
+
+
+## Seconds between shots now: halved (at the default rate) while overdriven.
+func fire_interval() -> float:
+	if _overdrive_left > 0.0:
+		return tuning.fire_interval / RunRules.OVERDRIVE_FIRE_RATE
+	return tuning.fire_interval
 
 
 func contact_radius() -> float:
@@ -288,7 +364,8 @@ func _face_aim() -> void:
 
 func _fire() -> void:
 	# Carry at most one interval of debt, so a long frame can't queue a burst.
-	_cooldown = maxf(_cooldown, -tuning.fire_interval) + tuning.fire_interval
+	var interval: float = fire_interval()
+	_cooldown = maxf(_cooldown, -interval) + interval
 	_since_shot = 0.0
 	var spread: float = rng.randf_range(-tuning.shot_spread, tuning.shot_spread)
 	var dir: Vector3 = aim_direction.rotated(Vector3.BACK, spread)
@@ -301,6 +378,48 @@ func _fire() -> void:
 	velocity -= dir * tuning.recoil
 	_animator.impulse(-dir, facing, rng)
 	fired.emit(muzzle, dir)
+
+
+func _tick_evade(delta: float) -> void:
+	_evade_left = maxf(_evade_left - delta, 0.0)
+	_evade_cooldown = maxf(_evade_cooldown - delta, 0.0)
+	_overdrive_left = maxf(_overdrive_left - delta, 0.0)
+	_evade_buffered = maxf(_evade_buffered - delta, 0.0)
+
+
+## Burst along `move`, or along the facing when the stick is in its deadzone.
+func _start_evade(move: Vector2) -> void:
+	if FlightModel.is_thrusting(move, tuning):
+		_evade_direction = Vector3(move.x, move.y, 0.0).normalized()
+	else:
+		_evade_direction = Vector3(facing, 0.0, 0.0)
+	_evade_buffered = 0.0
+	_evade_left = tuning.evade_window
+	_evade_cooldown = tuning.evade_cooldown
+	_evade_reported.clear()
+	if absf(_evade_direction.x) > tuning.facing_aim:
+		facing = signf(_evade_direction.x)
+	_animator.impulse(-_evade_direction, facing, rng)
+	evaded.emit(global_position if is_inside_tree() else position, _evade_direction)
+
+
+## The burst's speed now: evade_speed at the start, easing to `speed` by the end.
+func _evade_speed_now() -> float:
+	if tuning.evade_window <= 0.0:
+		return tuning.speed
+	var left: float = _evade_left / tuning.evade_window
+	return lerpf(tuning.speed, tuning.evade_speed, left * left)
+
+
+## Spin the model through its barrel roll about the burst direction, or rest
+## it upright outside an Evade.
+func _roll_model() -> void:
+	var turn: Basis = Basis.IDENTITY
+	if _evade_left > 0.0 and tuning.evade_window > 0.0:
+		var done: float = 1.0 - _evade_left / tuning.evade_window
+		var ease_out: float = 1.0 - (1.0 - done) * (1.0 - done)
+		turn = Basis(_evade_direction, TAU * tuning.evade_rolls * ease_out)
+	_model.basis = turn.scaled(Vector3.ONE * tuning.mech_scale)
 
 
 func _sample(delta: float) -> MechMotionSample:

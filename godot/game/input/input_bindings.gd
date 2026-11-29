@@ -3,12 +3,18 @@ extends RefCounted
 ## The InputMap for every non-touch device, defined once in code so it is
 ## reviewable and tested (#73 Controls):
 ##
-## | Device           | Move               | Aim and fire                            | Pause    |
-## | Keyboard         | WASD               | arrow keys fire while held; Space fires | Esc or P |
-## |                  |                    | along the last aim                      |          |
-## | Keyboard + mouse | WASD               | the cursor aims, left button fires      | Esc or P |
-## | Gamepad          | left stick, D-pad  | right stick aims and fires; RT fires    | Start    |
-## |                  |                    | along the last aim                      |          |
+## | Device           | Move              | Aim and fire                          | Pause    |
+## | Keyboard         | WASD              | arrow keys fire while held; Space     | Esc or P |
+## |                  |                   | fires along the last aim              |          |
+## | Keyboard + mouse | WASD              | the cursor aims, left button fires    | Esc or P |
+## | Gamepad          | left stick, D-pad | right stick aims and fires; RT fires  | Start    |
+## |                  |                   | along the last aim                    |          |
+##
+## Evade (#107): Shift on the keyboard, the right mouse button, and LB or RB.
+##
+## Evade stays off Space (fire ahead, on the keyboard alone) and off gamepad B
+## (Back on the Game Over and Victory screens, where a dodge pressed as the mech
+## falls must never leave the initials entry).
 ##
 ## Menus use Godot's ui_accept (Enter, gamepad A) and ui_cancel (Esc, gamepad B),
 ## which install() makes sure are bound. Keys use physical codes, so WASD stays
@@ -24,6 +30,7 @@ const AIM_RIGHT: StringName = &"aim_right"
 const AIM_UP: StringName = &"aim_up"
 const AIM_DOWN: StringName = &"aim_down"
 const FIRE: StringName = &"fire"
+const EVADE: StringName = &"evade"
 const PAUSE: StringName = &"pause"
 const UI_ACCEPT: StringName = &"ui_accept"
 const UI_CANCEL: StringName = &"ui_cancel"
@@ -38,6 +45,7 @@ const ACTIONS: Array[StringName] = [
 	AIM_UP,
 	AIM_DOWN,
 	FIRE,
+	EVADE,
 	PAUSE,
 	UI_ACCEPT,
 	UI_CANCEL,
@@ -81,6 +89,16 @@ static func install() -> void:
 		FIRE,
 		TRIGGER_DEADZONE,
 		[_key(KEY_SPACE), _mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)]
+	)
+	_bind(
+		EVADE,
+		BUTTON_DEADZONE,
+		[
+			_key(KEY_SHIFT),
+			_mouse(MOUSE_BUTTON_RIGHT),
+			_pad(JOY_BUTTON_LEFT_SHOULDER),
+			_pad(JOY_BUTTON_RIGHT_SHOULDER),
+		]
 	)
 	_bind(PAUSE, BUTTON_DEADZONE, [_key(KEY_ESCAPE), _key(KEY_P), _pad(JOY_BUTTON_START)])
 	_bind(UI_ACCEPT, BUTTON_DEADZONE, [_key(KEY_ENTER), _key(KEY_KP_ENTER), _pad(JOY_BUTTON_A)])

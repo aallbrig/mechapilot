@@ -4,7 +4,8 @@ extends Node3D
 ## where the enemy died, with the Combo multiplier when there is one, bigger and
 ## hotter as the Combo grows. Repair Kits pop "+ARMOR"; a graze pops "GRAZE"
 ## and a point-blank kill "POINT BLANK" (#144). A Squadron clear (#143) slams a
-## big "SQUADRON +N" in at the last kill, then lets it drift up. Labels are
+## big "SQUADRON +N" in at the last kill, then lets it drift up. A Perfect
+## Evade (#107) pops "PERFECT EVADE!". Labels are
 ## pooled; the oldest is reused when all are showing.
 
 const POOL_SIZE: int = 12
@@ -42,6 +43,10 @@ const POINT_BLANK_COLOR: Color = Color(1.0, 0.4, 0.9)
 const POINT_BLANK_TEXT: String = "POINT BLANK!"
 ## The point-blank tag sits above the kill's own pop-up, so both read.
 const POINT_BLANK_LIFT: Vector3 = Vector3(0.0, 1.2, 0.0)
+## A Perfect Evade (#107): its pop-up, bigger than a kill's.
+const PERFECT_EVADE_COLOR: Color = Color(0.35, 0.9, 1.0)
+const PERFECT_EVADE_TEXT: String = "PERFECT EVADE!"
+const PERFECT_EVADE_FONT_SIZE: int = 80
 
 var _labels: Array[Label3D] = []
 var _tweens: Array[Tween] = []
@@ -73,6 +78,7 @@ func bind(bus: EventBus) -> void:
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.run.graze_scored.connect(_on_graze_scored),
 				bus.run.point_blank_scored.connect(_on_point_blank_scored),
+				bus.player.perfect_evade.connect(_on_perfect_evade),
 			]
 		)
 	)
@@ -144,3 +150,7 @@ func _on_graze_scored(points: int, at: Vector3) -> void:
 
 func _on_point_blank_scored(_bonus: int, at: Vector3) -> void:
 	var _index: int = _show(POINT_BLANK_TEXT, at + POINT_BLANK_LIFT, POINT_BLANK_COLOR, FONT_SIZE)
+
+
+func _on_perfect_evade(at: Vector3, _overdrive: float) -> void:
+	var _index: int = _show(PERFECT_EVADE_TEXT, at, PERFECT_EVADE_COLOR, PERFECT_EVADE_FONT_SIZE)

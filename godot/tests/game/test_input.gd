@@ -85,7 +85,8 @@ func test_mouse_binding_fires_with_the_left_button() -> void:
 	var left: Array[StringName] = _actions(_mouse_button(MOUSE_BUTTON_LEFT))
 	var right: Array[StringName] = _actions(_mouse_button(MOUSE_BUTTON_RIGHT))
 	var _fires: GdUnitAssert = assert_array(left).contains_exactly(["fire"])
-	var _only_left: GdUnitAssert = assert_array(right).is_empty()
+	# The right button evades (#107), and never fires.
+	var _right_evades: GdUnitAssert = assert_array(right).contains_exactly(["evade"])
 
 
 func test_gamepad_bindings_sticks_dpad_trigger_and_buttons() -> void:

@@ -4,7 +4,7 @@ extends Node
 ## #143: on a Squadron clear).
 ## A hit rumbles more the more Armor it costs; the player's death and a boss
 ## kill rumble hard. A graze ticks the light motor and a point-blank kill
-## thumps (#144). The rumble setting silences it.
+## thumps (#144); a Perfect Evade (#107) taps. The rumble setting silences it.
 ##
 ## It vibrates the connected gamepads only once drive_input() is called
 ## (main.gd); tests read the `rumbled` signal instead.
@@ -33,6 +33,10 @@ const GRAZE_SECONDS: float = 0.05
 const POINT_BLANK_WEAK: float = 0.3
 const POINT_BLANK_STRONG: float = 0.5
 const POINT_BLANK_SECONDS: float = 0.12
+## A Perfect Evade (#107): a crisp double-weight tap, lighter than a hit.
+const PERFECT_EVADE_WEAK: float = 0.6
+const PERFECT_EVADE_STRONG: float = 0.15
+const PERFECT_EVADE_SECONDS: float = 0.12
 
 var _settings: GameSettings = GameSettings.new()
 var _drives_input: bool = false
@@ -51,6 +55,7 @@ func bind(bus: EventBus) -> void:
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.run.graze_scored.connect(_on_graze_scored),
 				bus.run.point_blank_scored.connect(_on_point_blank_scored),
+				bus.player.perfect_evade.connect(_on_perfect_evade),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -97,6 +102,10 @@ func _on_graze_scored(_points: int, _position: Vector3) -> void:
 
 func _on_point_blank_scored(_bonus: int, _position: Vector3) -> void:
 	_rumble(POINT_BLANK_WEAK, POINT_BLANK_STRONG, POINT_BLANK_SECONDS)
+
+
+func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
+	_rumble(PERFECT_EVADE_WEAK, PERFECT_EVADE_STRONG, PERFECT_EVADE_SECONDS)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

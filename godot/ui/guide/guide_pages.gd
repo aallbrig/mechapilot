@@ -3,12 +3,15 @@ extends RefCounted
 ## The game guide's How to Play pages (#73, #75): one short illustrated page
 ## per topic, each with the controls of the current device.
 
-enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, RISK, BOSSES, LEVELS }
+enum Topic {
+	CONTROLS, MOVING, AIMING, EVADING, ARMOR, LIVES, COMBOS, SQUADRONS, RISK, BOSSES, LEVELS
+}
 
 const TITLES: Dictionary[Topic, String] = {
 	Topic.CONTROLS: "CONTROLS",
 	Topic.MOVING: "MOVING",
 	Topic.AIMING: "AIMING AND GRAVITY SHOTS",
+	Topic.EVADING: "EVADE",
 	Topic.ARMOR: "ARMOR AND REPAIR KITS",
 	Topic.LIVES: "LIVES AND THE BONUS LIFE",
 	Topic.COMBOS: "COMBOS",
@@ -21,10 +24,7 @@ const TITLES: Dictionary[Topic, String] = {
 ## step); ui/ may not read core/, so the guide states them as text.
 const BODIES: Dictionary[Topic, String] = {
 	Topic.CONTROLS:
-	(
-		"Keyboard, mouse, gamepad or touch: use whichever you like and switch any"
-		+ " time. Every prompt follows the device you touched last."
-	),
+	"Use any device and switch any time: every prompt follows the one you touched last.",
 	Topic.MOVING:
 	(
 		"The sky has no edge: fly anywhere. Let go and your mech coasts, then sinks"
@@ -34,6 +34,12 @@ const BODIES: Dictionary[Topic, String] = {
 	(
 		"Aim apart from where you fly: dodge one way, shoot another. Shots fall under"
 		+ " gravity, so aim above distant targets. Enemy shots fall too."
+	),
+	Topic.EVADING:
+	(
+		"Dash along the stick, untouchable for an instant; ready again in 1 second."
+		+ " Dodge an attack for a Perfect Evade: double fire rate for 1 second, +1 to a live"
+		+ " Combo."
 	),
 	Topic.ARMOR:
 	(
@@ -86,6 +92,8 @@ static func controls(topic: Topic, device: InputDevice.Kind) -> Array[InputGlyph
 			return InputGlyphs.every_control(device)
 		Topic.MOVING:
 			return [InputGlyphs.Segment.new(InputGlyphs.move(device), "move")]
+		Topic.EVADING:
+			return [InputGlyphs.Segment.new(InputGlyphs.evade(device), "evade")]
 		Topic.ARMOR:
 			return [InputGlyphs.Segment.new(InputGlyphs.move(device), "fly through Repair Kits")]
 		Topic.LIVES, Topic.LEVELS:

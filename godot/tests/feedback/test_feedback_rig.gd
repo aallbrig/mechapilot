@@ -104,3 +104,35 @@ func test_graze_and_point_blank_spark_pop_sound_and_rumble() -> void:
 	var _popups: GdUnitAssert = assert_array(_rig.popups.showing()).contains(
 		[ScorePopups.GRAZE_TEXT % RunRules.GRAZE_POINTS, ScorePopups.POINT_BLANK_TEXT]
 	)
+
+
+func test_evade_whooshes_and_perfect_evade_slows_flashes_pops_and_rumbles() -> void:
+	_bus.flow.announce_game_state_changed(GameState.Phase.LEVEL_INTRO, GameState.Phase.SKIRMISH)
+	var _cleared: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	_bus.player.announce_evade_started(Vector3.ZERO, Vector3.RIGHT)
+	var whoosh: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	var calm: float = _rig.time.time_scale()
+	_bus.player.announce_perfect_evade(Vector3(2.0, 1.0, 0.0), RunRules.PERFECT_EVADE_OVERDRIVE)
+	var chime: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	var slowed: float = _rig.time.time_scale()
+	var flash: float = _rig.overlay.evade_flash()
+	var popped: Array[String] = _rig.popups.showing()
+	_advance(TimeScaleDirector.PERFECT_EVADE_SLOWMO_SECONDS + STEP)
+	var _whoosh: GdUnitAssert = assert_array(whoosh).is_equal([SfxBank.Cue.EVADE])
+	var _no_slow_for_plain: GdUnitAssert = assert_float(calm).is_equal(1.0)
+	var _chime: GdUnitAssert = assert_array(chime).is_equal([SfxBank.Cue.PERFECT_EVADE])
+	var _slow: GdUnitAssert = assert_float(slowed).is_less(1.0)
+	var _flash: GdUnitAssert = assert_float(flash).is_greater(0.5)
+	var _popup: GdUnitAssert = assert_array(popped).contains([ScorePopups.PERFECT_EVADE_TEXT])
+	var _rumble: GdUnitAssert = assert_int(_rumbles).is_equal(1)
+	var _time_back: GdUnitAssert = assert_float(_rig.time.time_scale()).is_equal(1.0)
+	var _flash_gone: GdUnitAssert = assert_float(_rig.overlay.evade_flash()).is_equal(0.0)
+
+
+func test_perfect_evade_flash_is_off_with_reduced_motion() -> void:
+	var settings: GameSettings = GameSettings.new()
+	settings.reduced_motion = true
+	_bus.profile.announce_settings_changed(settings)
+	_bus.player.announce_perfect_evade(Vector3.ZERO, RunRules.PERFECT_EVADE_OVERDRIVE)
+	var _no_flash: GdUnitAssert = assert_float(_rig.overlay.evade_flash()).is_equal(0.0)
+	var _still_slows: GdUnitAssert = assert_float(_rig.time.time_scale()).is_less(1.0)

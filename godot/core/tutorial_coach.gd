@@ -10,6 +10,7 @@ extends RefCounted
 ##   BOSS_GAUGE     at 25% of the Boss Gauge, until the Boss Warning (or a while)
 ##   REPAIR_KITS    on the first Repair Kit drop, until one is collected (or a while)
 ##   BOSS_INCOMING  on the Boss Warning, for a while
+##   EVADE          on the first hit taken (#107), until the pilot evades (or a while)
 ##
 ## One prompt shows at a time; others wait in order. A prompt whose condition
 ## is met while it waits is done without showing (the player already knows).
@@ -27,6 +28,7 @@ extends RefCounted
 ## Listens: profile.settings_changed, flow.game_state_changed, run.run_started,
 ## run.level_intro_completed, run.level_cleared, run.run_ended,
 ## run.boss_gauge_changed, player.player_moved, player.player_fired,
+## player.armor_changed, player.evade_started,
 ## player.shot_missed, player.repair_kit_dropped, player.repair_collected,
 ## enemy.enemy_hit, boss.boss_hit and boss.boss_warning_started.
 ## Announces: run.tutorial_prompt_shown and run.tutorial_prompt_dismissed.
@@ -45,6 +47,7 @@ const TIMED: Array[TutorialPrompt.Id] = [
 	TutorialPrompt.Id.BOSS_GAUGE,
 	TutorialPrompt.Id.REPAIR_KITS,
 	TutorialPrompt.Id.BOSS_INCOMING,
+	TutorialPrompt.Id.EVADE,
 ]
 const NONE: int = -1
 
@@ -76,6 +79,8 @@ func _init(events: EventBus, progress: TutorialProgress) -> void:
 		_events.player.player_moved.connect(_on_player_moved),
 		_events.player.player_fired.connect(_on_player_fired),
 		_events.player.shot_missed.connect(_on_shot_missed),
+		_events.player.armor_changed.connect(_on_armor_changed),
+		_events.player.evade_started.connect(_on_evade_started),
 		_events.player.repair_kit_dropped.connect(_on_repair_kit_dropped),
 		_events.player.repair_collected.connect(_on_repair_collected),
 		_events.enemy.enemy_hit.connect(_on_enemy_hit),
@@ -232,6 +237,20 @@ func _on_enemy_hit(_enemy_id: int, _position: Vector3) -> void:
 func _on_boss_hit(_damage: int, _position: Vector3) -> void:
 	if _current == TutorialPrompt.Id.SHOTS_DROP:
 		_complete(TutorialPrompt.Id.SHOTS_DROP)
+
+
+## The first hit teaches the dodge: the pilot now knows what Evade is for.
+func _on_armor_changed(_armor: int, _max_armor: int, delta: int) -> void:
+	if delta < 0:
+		_offer(TutorialPrompt.Id.EVADE)
+
+
+## A pilot who evades before ever being hit already knows: never offer it.
+func _on_evade_started(_position: Vector3, _direction: Vector3) -> void:
+	if _current == TutorialPrompt.Id.EVADE or _queue.has(TutorialPrompt.Id.EVADE):
+		_complete(TutorialPrompt.Id.EVADE)
+	elif is_running():
+		var _new: bool = _progress.mark_done(TutorialPrompt.Id.EVADE)
 
 
 func _on_repair_kit_dropped(_position: Vector3) -> void:

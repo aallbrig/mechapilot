@@ -82,6 +82,7 @@ func _ready() -> void:
 	_tutorial.restore()
 	_stage.use_levels(levels)
 	_run.setup(Events, rng, levels, _stage.player(), _stage.shots(), _stage.camera_rig().camera())
+	_touch.watch_evade(_stage.player())
 	_wire_mech_feedback()
 	_machine.boot()
 	if _ui.visible_screens() == [&"Boot"]:
@@ -129,6 +130,7 @@ func _wire_mech_feedback() -> void:
 	_check(player.motion_sampled.connect(_mech_feedback.on_motion) as Error)
 	_check(player.destroyed.connect(_mech_feedback.on_destroyed.unbind(1)) as Error)
 	_check(player.respawned.connect(_mech_feedback.on_respawned.unbind(1)) as Error)
+	_check(player.evaded.connect(_mech_feedback.on_evaded.unbind(2)) as Error)
 
 
 func _check(err: Error) -> void:

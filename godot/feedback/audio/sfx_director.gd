@@ -1,6 +1,7 @@
 class_name SfxDirector
 extends Node
-## Plays a sound for every action (#26, #73; Squadrons #143), from the synthesized SfxBank, on
+## Plays a sound for every action (#26, #73; Squadrons #143; Evade #107), from the
+## synthesized SfxBank, on
 ## the SFX bus (UI cues on the UI bus), through a fixed set of voices that
 ## steal the oldest when all are busy. It also runs two timed sounds:
 ##
@@ -80,6 +81,8 @@ func bind(bus: EventBus) -> void:
 				bus.player.armor_changed.connect(_on_armor_changed),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
+				bus.player.evade_started.connect(_on_evade_started),
+				bus.player.perfect_evade.connect(_on_perfect_evade),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.player.player_respawned.connect(_on_player_respawned),
 				bus.boss.boss_warning_started.connect(_on_boss_warning_started),
@@ -228,6 +231,14 @@ func _on_repair_collected(_position: Vector3) -> void:
 
 func _on_bonus_life_awarded(_lives: int) -> void:
 	play(SfxBank.Cue.ONE_UP, 1.0)
+
+
+func _on_evade_started(_position: Vector3, _direction: Vector3) -> void:
+	play(SfxBank.Cue.EVADE, 1.0 + rng.randf_range(-SHOT_PITCH_SPREAD, SHOT_PITCH_SPREAD))
+
+
+func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
+	play(SfxBank.Cue.PERFECT_EVADE, 1.0)
 
 
 func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> void:
