@@ -19,8 +19,9 @@
 #   Linux   under scripts/godot-run (bubblewrap, required in CI), on a private
 #           Xvfb display started inside the sandbox, with Mesa's software
 #           OpenGL (llvmpipe); no host display or socket is reachable
-# Every run uses --fixed-fps, so the animated skies are rendered at the same
-# moments each time.
+# Every run uses the dummy audio driver (frames need no sound device; ALSA
+# with no card logs an error on CI runners) and --fixed-fps, so the animated
+# skies are rendered at the same moments each time.
 #
 # Writes:
 #   capture: godot/tests/visuals/readability/captures.json (committed)
@@ -101,12 +102,12 @@ if [ "${godot_os}" = Linux ]; then
   # Mesa's software renderer, so every runner renders alike.
   GODOT_RUN_TIMEOUT="${timeout_secs}" "${here}/godot-run" "${box}" "${project}" --exec -- \
     /usr/bin/env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x1024x24' \
-    "${godot_bin}" --path "${box}/project" --fixed-fps "${fps}" --resolution 360x640 "${scene}" \
+    "${godot_bin}" --path "${box}/project" --fixed-fps "${fps}" --audio-driver Dummy --resolution 360x640 "${scene}" \
     >"${work}/run.log" 2>&1 &
 else
   HOME="${box}/home" XDG_DATA_HOME="${box}/data" XDG_CONFIG_HOME="${box}/config" \
     XDG_CACHE_HOME="${box}/cache" \
-    "${godot_bin}" --path "${project}" --fixed-fps "${fps}" --resolution 360x640 "${scene}" \
+    "${godot_bin}" --path "${project}" --fixed-fps "${fps}" --audio-driver Dummy --resolution 360x640 "${scene}" \
     >"${work}/run.log" 2>&1 &
 fi
 pid=$!
@@ -131,7 +132,7 @@ if [ -z "${done_file}" ]; then
   printf 'godot-capture-readability: the capture did not finish\n' >&2
   exit 1
 fi
-if grep -E '(ERROR|SCRIPT ERROR):' "${work}/run.log" >&2; then
+if grep -A 3 -E '(ERROR|SCRIPT ERROR):' "${work}/run.log" >&2; then
   printf 'godot-capture-readability: the capture logged errors\n' >&2
   exit 1
 fi
