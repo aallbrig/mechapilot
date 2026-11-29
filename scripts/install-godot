@@ -21,6 +21,8 @@ LC_ALL=C
 export LC_ALL
 # shellcheck source=lib-godot
 . "$(dirname "$0")/lib-godot"
+# shellcheck source=lib-fetch
+. "$(dirname "$0")/lib-fetch"
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 sums_file="${repo_root}/.godot-sha512sums"
@@ -63,7 +65,7 @@ fetch() {
   fi
   printf 'install-godot: downloading %s\n' "$1"
   rm -f "${dest}" "${dest}.part"
-  curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 5 -o "${dest}.part" "${base_url}/$1"
+  toolchain_fetch "${base_url}/$1" "${dest}.part"
   got="$(sha512_of "${dest}.part")"
   if [ "${got}" != "${want}" ]; then
     rm -f "${dest}.part"

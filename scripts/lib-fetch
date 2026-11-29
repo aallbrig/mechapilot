@@ -1,0 +1,54 @@
+#!/bin/sh
+# Sourced helper: toolchain_fetch <url> <dest> downloads one pinned toolchain
+# file with curl (#171). scripts/install-godot and scripts/install-bubblewrap
+# download only through it; the caller verifies the checksum.
+#
+# A mirror that accepts the connection and then stalls never errors, so
+# without time limits curl waits until the CI job is cancelled. Every attempt
+# is bounded: the connection (TCP and TLS) within 15 s, a transfer slower than
+# 10 KiB/s for 20 s is a stall, and no attempt runs past 300 s. Any failure,
+# a timeout included, is retried 5 times, 5 s apart.
+#
+# The tests shorten these through MECHAPILOT_FETCH_CONNECT_TIMEOUT,
+# MECHAPILOT_FETCH_SPEED_TIME, MECHAPILOT_FETCH_MAX_TIME and
+# MECHAPILOT_FETCH_RETRY. An override can only tighten a limit: it must be a
+# whole number no larger than the default (and above 0, except the retry
+# count), or the script refuses to download. The URL is never read from the
+# environment.
+
+# fetch_limit <name> <override> <default> <minimum>: print <override> if it is
+# set, else <default>; exit 1 if the override is not a whole number from
+# <minimum> to <default>. <name> is only for the message.
+fetch_limit() {
+  fetch_value="$2"
+  if [ -z "${fetch_value}" ]; then
+    printf '%s\n' "$3"
+    return 0
+  fi
+  case "${fetch_value}" in
+    *[!0-9]* | 0?*)
+      printf 'lib-fetch: %s must be a whole number from %s to %s, not "%s"\n' "$1" "$4" "$3" "${fetch_value}" >&2
+      exit 1
+      ;;
+    *) ;;
+  esac
+  if [ "${fetch_value}" -lt "$4" ] || [ "${fetch_value}" -gt "$3" ]; then
+    printf 'lib-fetch: %s must be a whole number from %s to %s, not "%s"\n' "$1" "$4" "$3" "${fetch_value}" >&2
+    exit 1
+  fi
+  printf '%s\n' "${fetch_value}"
+}
+
+fetch_connect_timeout="$(fetch_limit MECHAPILOT_FETCH_CONNECT_TIMEOUT "${MECHAPILOT_FETCH_CONNECT_TIMEOUT:-}" 15 1)"
+fetch_speed_time="$(fetch_limit MECHAPILOT_FETCH_SPEED_TIME "${MECHAPILOT_FETCH_SPEED_TIME:-}" 20 1)"
+fetch_max_time="$(fetch_limit MECHAPILOT_FETCH_MAX_TIME "${MECHAPILOT_FETCH_MAX_TIME:-}" 300 1)"
+fetch_retry="$(fetch_limit MECHAPILOT_FETCH_RETRY "${MECHAPILOT_FETCH_RETRY:-}" 5 0)"
+
+toolchain_fetch() {
+  curl --proto '=https' --tlsv1.2 -fsSL \
+    --connect-timeout "${fetch_connect_timeout}" \
+    --speed-limit 10240 --speed-time "${fetch_speed_time}" \
+    --max-time "${fetch_max_time}" \
+    --retry "${fetch_retry}" --retry-delay 5 --retry-all-errors \
+    -o "$2" "$1"
+}

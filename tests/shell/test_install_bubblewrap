@@ -50,11 +50,36 @@ STUB
   : >"$1/log"
 }
 
-# install <dir> [env assignments...]: run the script with the stubs first on PATH.
+# install <dir> [env assignments...]: run the script with the stubs first on PATH
+# and its download cache in <dir>/tools/bubblewrap.
 install() {
   stub_dir="$1"
   shift
-  env STUB_DIR="${stub_dir}" PATH="${stub_dir}/bin:${PATH}" "$@" scripts/install-bubblewrap
+  env "$@" STUB_DIR="${stub_dir}" PATH="${stub_dir}/bin:${PATH}" MECHAPILOT_TOOLS="${stub_dir}/tools" \
+    scripts/install-bubblewrap
+}
+
+# install_home <dir>: run the script as CI does, with its cache at the default
+# path under HOME=<dir>/home (no MECHAPILOT_TOOLS or XDG_CACHE_HOME).
+install_home() {
+  env -u MECHAPILOT_TOOLS -u XDG_CACHE_HOME HOME="$1/home" STUB_DIR="$1" PATH="$1/bin:${PATH}" \
+    GITHUB_ACTIONS=true scripts/install-bubblewrap
+}
+
+# checksummed <dir>: a sha256sum stub that reports the pinned sum only for a
+# file whose content is exactly "deb", and another sum for anything else.
+checksummed() {
+  printf '%s\n' "${pinned_sha256}" >"$1/sum"
+  cat >"$1/bin/sha256sum" <<'STUB'
+#!/bin/sh
+content="$(cat "$1")"
+if [ "${content}" = deb ]; then
+  printf '%s  %s\n' "$(cat "${STUB_DIR}/sum")" "$1"
+else
+  printf '%s  %s\n' 0000000000000000000000000000000000000000000000000000000000000000 "$1"
+fi
+STUB
+  chmod +x "$1/bin/sha256sum"
 }
 
 test_install_bubblewrap_refuses_a_wrong_checksum() {
@@ -122,4 +147,59 @@ STUB
     }
     rm -rf "${d}"
   done
+}
+
+# CI restores the .deb from its toolchain cache (#171): the cache's path is
+# where the script keeps the .deb, its key changes with the pinned URL and
+# checksum (constants in the script), it is saved right after install, and a
+# restored copy is still checked against the pinned SHA-256 before dpkg sees it.
+test_ci_caches_bubblewrap_with_checksum() {
+  for job in part ci; do
+    yq -o=json ".jobs.${job}.steps" .github/workflows/ci.yml | jq -e --arg bw "'scripts/install-bubblewrap'" --arg lf "'scripts/lib-fetch'" '
+      [.[] | select(.id == "godot-cache")] as $r
+      | ($r | length) == 1
+      and ($r[0].uses | test("^actions/cache/restore@[0-9a-f]{40}$"))
+      and ($r[0].with.path | split("\n") | index("~/.cache/mechapilot/bubblewrap") != null)
+      and ($r[0].with.key | test("hashFiles\\(") and contains($bw) and contains($lf))
+      and ([.[] | select((.uses // "") | test("^actions/cache/save@"))
+        | select(.with.key == "${{ steps.godot-cache.outputs.cache-primary-key }}")
+        | .with.path == $r[0].with.path] == [true])' >/dev/null || {
+      printf 'job %s does not cache ~/.cache/mechapilot/bubblewrap with the toolchain\n' "${job}"
+      return 1
+    }
+  done
+  d="$(mktemp -d)"
+  stubs "${d}" "deb"
+  checksummed "${d}"
+  mkdir -p "${d}/home"
+  # The cache path is where the script keeps the verified .deb by default.
+  install_home "${d}" >/dev/null 2>&1 || return 1
+  kept="${d}/home/.cache/mechapilot/bubblewrap/bubblewrap_0.9.0-1ubuntu0.3_amd64.deb"
+  content="$(cat "${kept}")"
+  [ "${content}" = deb ] || return 1
+  # A restored copy that matches the pin installs without a download.
+  : >"${d}/log"
+  install_home "${d}" >/dev/null 2>&1 || return 1
+  ! grep -q '^curl ' "${d}/log" || return 1
+  grep -qxF "sudo dpkg -i ${kept}" "${d}/log" || return 1
+  # A tampered cached copy is never installed: a verified download replaces it.
+  printf 'tampered' >"${kept}"
+  : >"${d}/log"
+  install_home "${d}" >/dev/null 2>&1 || return 1
+  first="$(head -n 1 "${d}/log")"
+  case "${first}" in curl\ *) ;; *) return 1 ;; esac
+  content="$(cat "${kept}")"
+  [ "${content}" = deb ] || return 1
+  # A tampered copy and a bad download: refused, nothing installed or kept.
+  printf 'tampered' >"${kept}"
+  printf 'also wrong' >"${d}/deb"
+  : >"${d}/log"
+  ! install_home "${d}" >/dev/null 2>&1 || return 1
+  ! grep -qv '^curl ' "${d}/log" || return 1
+  left="$(ls -A "${d}/home/.cache/mechapilot/bubblewrap")"
+  [ -z "${left}" ] || {
+    printf 'left in the cache: %s\n' "${left}"
+    return 1
+  }
+  rm -rf "${d}"
 }
