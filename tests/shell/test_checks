@@ -9,6 +9,10 @@ test_forbidden_paths_rejects_env_file() {
   ! scripts/checks/forbidden-paths site/.env.production
 }
 
+test_forbidden_paths_rejects_engine_override_config() {
+  ! scripts/checks/forbidden-paths godot/override.cfg && ! scripts/checks/forbidden-paths godot/project.binary
+}
+
 test_forbidden_paths_allows_source() {
   scripts/checks/forbidden-paths godot/project.godot scripts/test-shell
 }

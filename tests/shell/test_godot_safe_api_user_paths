@@ -2,7 +2,7 @@
 # Tests for the user:// confinement in scripts/checks/godot-safe-api (#155, run
 # by scripts/test-shell). Game code reaches user:// only through the document
 # store's four files; test code only through user://test_* files; a harness
-# named in the check only through its own prefix.
+# named in the check (none today) only through its own prefix.
 
 # game_file <path> <body lines...>: a project script outside tests/ whose one
 # function has the given body.
@@ -111,39 +111,81 @@ test_safe_api_rejects_autoload_verdict_forger() {
   rejects 'autoload/events.gd: no test code from outside tests/'
 }
 
-# Each harness named in the check writes only its own prefix, and only from
-# its own file; nothing else may write that prefix.
-test_safe_api_harness_prefixes_are_owned() {
+# ---- Gate-bypass round 1 (PR #163): sinks reached without a literal ----
+
+# The reviewer's repro: a bound save_png with a built path, from the autoload.
+test_safe_api_rejects_bound_writer() {
   # shellcheck source=test_godot_safe_api
   . tests/shell/test_godot_safe_api
-  for entry in tests/visuals/readability/readability_capture.gd:readability_ tests/feel/feel_driver.gd:feel_; do
-    owner="${entry%%:*}"
-    prefix="${entry#*:}"
-    safe_project
-    mkdir -p "${d}/${owner%/*}"
-    printf 'extends Node\n\n\nfunc probe() -> void:\n\tvar f: FileAccess = FileAccess.open("user://%sout.json", FileAccess.WRITE)\n\tf.close()\n\tvar _e: Error = Image.create(1, 1, false, Image.FORMAT_RGB8).save_png("user://%ssheet.png")\n\tvar _t: FileAccess = FileAccess.open("user://test_scratch.txt", FileAccess.WRITE)\n' \
-      "${prefix}" "${prefix}" >"${d}/${owner}"
-    scripts/checks/godot-safe-api "${d}" || {
-      printf '%s may not write its own user://%s files\n' "${owner}" "${prefix}"
+  safe_project
+  mkdir -p "${d}/autoload"
+  for body in \
+    'var _c: int = ready.connect(img.save_png.bind("us" + "er://readability_compare.txt"))' \
+    'var w: Callable = img.save_jpg' \
+    'var _c: int = ready.connect(FileAccess.open.bind("us" + "er://x.txt", FileAccess.WRITE))' \
+    'var fa: Variant = FileAccess' \
+    'var _f: Variant = [FileAccess][0]'; do
+    printf 'extends Node\n\nvar img: Image = Image.create(2, 2, false, Image.FORMAT_RGBA8)\n\n\nfunc _init() -> void:\n\t%s\n' "${body}" >"${d}/autoload/events.gd"
+    rejects 'autoload/events.gd: file writers only' || {
+      printf 'accepted: %s\n' "${body}"
       return 1
     }
-    # Its prefix with a subdirectory is still outside it.
-    printf '\tvar _s: FileAccess = FileAccess.open("user://%sa/b.txt", FileAccess.WRITE)\n' "${prefix}" >>"${d}/${owner}"
-    rejects "${owner}: user:// only" || return 1
-    rm -rf "${d}"
-    # Another suite next to the harness may not write the harness's prefix.
-    safe_project
-    mkdir -p "${d}/${owner%/*}"
-    write_suite test_neighbour "var _w: FileAccess = FileAccess.open(\"user://${prefix}out.json\", FileAccess.WRITE)" \
-      'var _ok: GdUnitAssert = assert_bool(true).is_true()'
-    rejects 'tests/test_neighbour.gd: user:// only' || return 1
-    # Nor another harness's prefix (the two never share one).
-    for other in readability_ feel_; do
-      if [ "${other}" = "${prefix}" ]; then continue; fi
-      printf 'extends Node\n\n\nfunc probe() -> void:\n\tvar f: FileAccess = FileAccess.open("user://%sout.json", FileAccess.WRITE)\n\tf.close()\n' \
-        "${other}" >"${d}/${owner}"
-      rejects "${owner}: user:// only" || return 1
-    done
-    rm -rf "${d}"
   done
+  # The same token inside a string is only text, and a declared type is fine.
+  printf 'extends Node\n\n\nfunc _init() -> void:\n\tprint("save_png FileAccess")\n\tvar files: Array[FileAccess] = [FileAccess.open("res://a.txt", FileAccess.READ)]\n\tfor file: FileAccess in files:\n\t\tprint(file)\n' >"${d}/autoload/events.gd"
+  scripts/checks/godot-safe-api "${d}"
+}
+
+# The reviewer's second repro: a subclass of Image calling save_png bare.
+test_safe_api_rejects_bare_writer_in_subclass() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  mkdir -p "${d}/game"
+  printf 'class_name Shot\nextends Image\n\n\nfunc keep(p: String) -> Error:\n\treturn save_png(p)\n' >"${d}/game/shot.gd"
+  rejects 'game/shot.gd: file writers only' || return 1
+  printf 'class_name Sink\nextends FileAccess\n' >"${d}/game/shot.gd"
+  rejects 'game/shot.gd: file writers only' || return 1
+  # A test may save only into its own sandbox, on one literal.
+  rm "${d}/game/shot.gd"
+  write_suite test_shot 'var img: Image = Image.create(1, 1, false, Image.FORMAT_RGB8)' \
+    'var _ok: GdUnitAssert = assert_int(img.save_png("user://test_shot.png")).is_equal(OK)'
+  scripts/checks/godot-safe-api "${d}" || return 1
+  write_suite test_shot 'var img: Image = Image.create(1, 1, false, Image.FORMAT_RGB8)' \
+    'var p: String = "user://test_shot.png"' \
+    'var _ok: GdUnitAssert = assert_int(img.save_png(p)).is_equal(OK)'
+  rejects 'tests/test_shot.gd: file writers only'
+}
+
+# The reviewer's third repro: override.cfg pointing the engine log at a verdict.
+test_safe_api_rejects_override_cfg_log_path() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  printf '[debug]\n\nfile_logging/enable_file_logging=true\nfile_logging/log_path="\\u0075ser://readability_compare.txt"\n' >"${d}/override.cfg"
+  rejects 'override.cfg: no override.cfg or project.binary' || return 1
+  rejects 'override.cfg: no file_logging settings' || return 1
+  rm "${d}/override.cfg"
+  printf 'x' >"${d}/project.binary"
+  rejects 'project.binary: no override.cfg or project.binary' || return 1
+  rm "${d}/project.binary"
+  printf '[application]\n\n[debug]\n\nfile_logging/log_path="res://log.txt"\n' >"${d}/project.godot"
+  rejects 'project.godot: no file_logging settings'
+}
+
+# An escaped key or path in project.godot, a scene, or game code.
+test_safe_api_rejects_escaped_settings() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  printf '[application]\n\n[debug]\n\nfile_lo\\u0067ging/log_path="x"\n' >"${d}/project.godot"
+  rejects 'project.godot: no \u, \U or \x escapes' || return 1
+  printf '[application]\n' >"${d}/project.godot"
+  printf '[gd_scene format=3]\n\n[node name="Get" type="HTTPRequest"]\nname = "\\x75ser"\n' >"${d}/core/get.tscn"
+  rejects 'core/get.tscn: no \u, \U or \x escapes' || return 1
+  rm "${d}/core/get.tscn"
+  printf 'extends Node\n\nconst P: String = "\\u0075ser://readability_compare.txt"\n' >"${d}/core/esc.gd"
+  rejects 'core/esc.gd: no \u, \U or \x escapes' || return 1
+  rm "${d}/core/esc.gd"
+  scripts/checks/godot-safe-api "${d}"
 }

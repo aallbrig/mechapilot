@@ -19,6 +19,8 @@ while IFS= read -r f; do
     *) bad=0 ;;
   esac
   case "${base}" in
+    # Godot loads these over project.godot (godot-safe-api rejects them too).
+    override.cfg | project.binary) bad=1 ;;
     .env | .env.* | *.pem | *.key | id_rsa* | id_ed25519* | *.p12 | *.pfx | credentials | credentials.json) bad=1 ;;
     *) ;;
   esac
