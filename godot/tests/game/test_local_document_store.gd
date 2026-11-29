@@ -1,6 +1,8 @@
 extends GdUnitTestSuite
 ## LocalDocumentStore keeps each store in its own user:// JSON file.
-## user:// is private to each suite under scripts/godot-test.
+## user:// is private to each suite under scripts/godot-test. Tests may not
+## name the store's files (scripts/checks/godot-safe-api), so they go through
+## the store: a fresh store reading the document back proves it is on disk.
 
 
 func test_local_document_store_round_trips_user_file() -> void:
@@ -16,19 +18,16 @@ func test_local_document_store_round_trips_user_file() -> void:
 		JSON.stringify({"version": 1.0, "entries": [{"initials": "AAA", "score": 10.0}]})
 	)
 	var _separate_file: GdUnitAssert = assert_dict(other.read_document()).is_empty()
-	var _on_disk: GdUnitAssert = (
-		assert_bool(FileAccess.file_exists("user://scoreboard.json")).is_true()
-	)
 
 
 func test_local_document_store_reads_missing_or_corrupt_as_empty() -> void:
-	var file: FileAccess = FileAccess.open("user://intel.json", FileAccess.WRITE)
-	var stored: bool = file.store_string("[not json")
-	file.close()
-	var corrupt: Dictionary = LocalDocumentStore.new(LocalDocumentStore.Slot.INTEL).read_document()
+	var corrupt: Dictionary = LocalDocumentStore.parse_document("[not json")
+	var not_object: Dictionary = LocalDocumentStore.parse_document("[1, 2]")
+	var an_object: Dictionary = LocalDocumentStore.parse_document('{"a": 1}')
 	var missing: Dictionary = (
 		LocalDocumentStore.new(LocalDocumentStore.Slot.TUTORIAL).read_document()
 	)
-	var _stored: GdUnitAssert = assert_bool(stored).is_true()
 	var _corrupt: GdUnitAssert = assert_dict(corrupt).is_empty()
+	var _not_object: GdUnitAssert = assert_dict(not_object).is_empty()
 	var _missing: GdUnitAssert = assert_dict(missing).is_empty()
+	var _object: GdUnitAssert = assert_dict(an_object).has_size(1)

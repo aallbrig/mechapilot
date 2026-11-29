@@ -27,6 +27,24 @@
 #                      string literal, with no "..", no escapes, no concatenation or
 #                      formatting and no variables: load() only "res://...", FileAccess
 #                      only "user://..." (or reading "res://..."), .save*() only "user://..."
+#   user:// writes     least privilege (#155): every string literal that names user://
+#                      (any case, any quoting, in any position) must be one sanctioned
+#                      complete "user://<name>" literal for its file, or the check fails
+#                      with the file and line:
+#                        game/local_document_store.gd  only its four files:
+#                          "user://scoreboard.json" "user://settings.json"
+#                          "user://intel.json" "user://tutorial.json"
+#                        tests/                        only "user://test_<name>"
+#                        a harness in user_harnesses   also "user://<its prefix><name>"
+#                        anything else                 none
+#                      <name> is [A-Za-z0-9_.-]+: no "/", so a sandbox is a flat file-name
+#                      prefix (DirAccess is banned and FileAccess cannot create a directory).
+#                      Code outside tests/ may not name a class declared in tests/ or a
+#                      res://tests/ path, so it cannot call a harness to write for it; and
+#                      scenes, resources and settings (.tscn .tres .godot .cfg .import
+#                      .gdshader) may not mention user:// at all (an HTTPRequest
+#                      download_file or a log_path writes a file). download_file and
+#                      write_to_filesystem are banned in code for the same reason.
 #   path escapes       DirAccess, globalize_path, localize_path and the OS/host
 #                      directory and environment getters (get_user_data_dir,
 #                      get_data_dir, get_executable_path, get_environment, ...), so no
@@ -111,6 +129,25 @@ fi
 # Autoload files allowed to reach the scene root (none today; add paths here).
 tree_allowlist=''
 
+# Harnesses that own a user:// file-name prefix, as <file>:<prefix>. Only that
+# file may write user://<prefix>*, and nothing else may: a shell script judges
+# those files, so any other writer could forge the verdict (the #137 review).
+# Every entry needs a reason here and a case in
+# tests/shell/test_godot_safe_api_user_paths (test_safe_api_harness_prefixes_are_owned).
+#   readability_  the enemy-readability capture scene (#135, PR #137): its
+#                 captures, contact sheet, comparison verdict and done marker,
+#                 which scripts/godot-capture-readability collects.
+#   feel_         the game-feel collector's headless driver (#140): its report,
+#                 which task game:feel copies to build/feel/.
+user_harnesses='tests/visuals/readability/readability_capture.gd:readability_ tests/feel/feel_driver.gd:feel_'
+user_name='[A-Za-z0-9_.-]+'
+
+# Classes declared in tests/: code outside tests/ may not name them.
+for f in $(grep '^tests/' "${work}/files" || true); do
+  gd_code blank "${root}/${f}" |
+    sed -n 's/^class_name[[:space:]]\{1,\}\([A-Za-z_][A-Za-z0-9_]*\).*/\1/p'
+done | sort -u >"${work}/test-classes"
+
 w='(^|[^A-Za-z0-9_])'
 os_calls="OS[[:space:]]*\\.[[:space:]]*(execute|execute_with_pipe|create_process|create_instance|shell_open|shell_show_in_file_manager|get_cmdline_args|get_cmdline_user_args|kill|set_environment|unset_environment|crash|move_to_trash|set_restart_on_exit)([^A-Za-z0-9_]|$)"
 reflect_words='(get|set|call|callv|call_deferred|set_deferred|get_indexed|set_indexed|emit_signal|get_script|set_script|get_meta|set_meta|has_meta|remove_meta|get_meta_list|get_property_list|get_method_list|get_signal_list|get_signal_connection_list|get_incoming_connections|propagate_call|call_group|call_group_flags|notify_group|notify_group_flags|set_group|set_group_flags|instance_from_id|str_to_var|bytes_to_var_with_objects|dict_to_inst|inst_to_dict)'
@@ -121,6 +158,8 @@ banned_words='(Expression|ClassDB|GDScript|JavaScriptBridge|ResourceLoader|Resou
 # check runner reads (it hid a result line from a check once); print_rich can
 # carry terminal control sequences.
 output_words='(printraw|print_rich)'
+# Engine APIs that write a file at a path not passed to FileAccess or .save*().
+path_writer_words='(download_file|write_to_filesystem|dump_memory_to_file|dump_resources_to_file)'
 # Decoding media or config from data in code would ship assets that the credits
 # check never sees as files (str_to_var is banned with reflection above).
 decode_words='(load_svg_from_string|load_(png|jpg|webp|bmp|tga|ktx|svg)_from_buffer)'
@@ -220,6 +259,50 @@ while IFS= read -r f; do
   if grep -En '"[^"]*\.\.[^"]*"' "${work}/strings" | grep -E '(user|res)://' >"${work}/hits"; then
     fail "${f}" 'no ".." in user:// or res:// paths' hit
   fi
+  # user:// confinement: blank the literals this file may name, then any
+  # user: left inside a string is a stray (the blanked code shows how many
+  # user: are outside strings, such as `var user: int`).
+  case "${f}" in
+    game/local_document_store.gd) user_ok='"user://(scoreboard|settings|intel|tutorial)[.]json"' ;;
+    tests/*)
+      user_ok="\"user://test_${user_name}\""
+      for h in ${user_harnesses}; do
+        if [ "${f}" = "${h%%:*}" ]; then user_ok="${user_ok}|\"user://${h#*:}${user_name}\""; fi
+      done
+      ;;
+    *) user_ok='' ;;
+  esac
+  USER_OK="${user_ok}" awk '
+    NR == FNR { blank[FNR] = $0; next }
+    {
+      line = $0
+      if (ENVIRON["USER_OK"] != "") gsub(ENVIRON["USER_OK"], "", line)
+      n = gsub(/[Uu][Ss][Ee][Rr]:/, "", line)
+      b = blank[FNR]
+      m = gsub(/[Uu][Ss][Ee][Rr]:/, "", b)
+      if (n > m) print FNR ":" $0
+    }
+  ' "${work}/code" "${work}/strings" >"${work}/hits"
+  if [ -s "${work}/hits" ]; then
+    fail "${f}" "user:// only in the document store's four files, user://test_* in tests/, or a named harness's own prefix" hit
+  fi
+  if grep -Ewn "${path_writer_words}" "${work}/code" >"${work}/hits"; then
+    fail "${f}" "no APIs that write a file at a path (user:// writes go through FileAccess)" hit
+  fi
+  case "${f}" in
+    tests/*) ;;
+    *)
+      : >"${work}/hits"
+      if [ -s "${work}/test-classes" ]; then
+        grep -Fwn -f "${work}/test-classes" "${work}/code" >>"${work}/hits" || true
+      fi
+      grep -Ein '"res://tests/' "${work}/strings" >>"${work}/hits" || true
+      if [ -s "${work}/hits" ]; then
+        fail "${f}" "no test code from outside tests/ (it could write a harness's user:// files)" hit
+      fi
+      ;;
+  esac
+
   if grep -En 'FileAccess[[:space:]]*\.[[:space:]]*set_' "${work}/code" >"${work}/hits"; then
     fail "${f}" "no file attribute changes" hit
   fi
@@ -275,6 +358,16 @@ if [ -s "${work}/hits" ]; then
     fail "${bad}" "binary packs, archives, binary resources and native code are not allowed (use text .tscn/.tres)"
   done <"${work}/hits"
 fi
+
+# Scenes, resources and settings set no file paths under user:// (an
+# HTTPRequest download_file or a log_path would write one past this check).
+(cd "${root}" && find . -type f ! -path './addons/*' ! -path './.godot/*') | sed 's|^\./||' |
+  grep -Ei '\.(tscn|tres|godot|cfg|import|gdshader|gdshaderinc)$' | sort >"${work}/settings"
+while IFS= read -r s; do
+  if grep -in 'user:' "${root}/${s}" >"${work}/hits"; then
+    fail "${s}" "no user:// paths outside GDScript (a scene or setting must not name a file to write)" hit
+  fi
+done <"${work}/settings"
 
 while IFS= read -r s; do
   if grep -n 'script/source' "${root}/${s}" >"${work}/hits"; then

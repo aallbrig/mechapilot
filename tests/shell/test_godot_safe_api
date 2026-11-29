@@ -95,7 +95,7 @@ test_safe_api_rejects_res_write() {
 test_safe_api_accepts_user_write_and_res_read() {
   safe_project
   write_suite test_files \
-    'var _w: FileAccess = FileAccess.open("user://x.txt", FileAccess.WRITE)' \
+    'var _w: FileAccess = FileAccess.open("user://test_x.txt", FileAccess.WRITE)' \
     'var _r: FileAccess = FileAccess.open("res://project.godot", FileAccess.READ)' \
     'var _ok: GdUnitAssert = assert_bool(true).is_true()'
   scripts/checks/godot-safe-api "${d}"

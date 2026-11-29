@@ -1,0 +1,149 @@
+#!/bin/sh
+# Tests for the user:// confinement in scripts/checks/godot-safe-api (#155, run
+# by scripts/test-shell). Game code reaches user:// only through the document
+# store's four files; test code only through user://test_* files; a harness
+# named in the check only through its own prefix.
+
+# game_file <path> <body lines...>: a project script outside tests/ whose one
+# function has the given body.
+game_file() {
+  file="$1"
+  shift
+  mkdir -p "${d}/${file%/*}"
+  {
+    printf 'extends Node\n\n\nfunc probe() -> void:\n'
+    for line in "$@"; do printf '\t%s\n' "${line}"; done
+  } >"${d}/${file}"
+}
+
+# The four literals and the shape of the real store, in a throwaway project.
+store_file() {
+  mkdir -p "${d}/game"
+  printf 'extends RefCounted\n\n\nfunc probe() -> void:\n\tvar _a: FileAccess = FileAccess.open("user://scoreboard.json", FileAccess.WRITE)\n\tvar _b: FileAccess = FileAccess.open("user://settings.json", FileAccess.READ)\n\tvar _c: bool = FileAccess.file_exists("user://intel.json")\n\tvar _d: FileAccess = FileAccess.open("user://tutorial.json", FileAccess.WRITE)\n' \
+    >"${d}/game/local_document_store.gd"
+}
+
+test_safe_api_rejects_stray_user_writes() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  store_file
+  scripts/checks/godot-safe-api "${d}" || {
+    printf 'the document store with its four files was rejected\n'
+    return 1
+  }
+  # A fifth file in the store itself.
+  printf '\tvar _e: FileAccess = FileAccess.open("user://extra.json", FileAccess.WRITE)\n' >>"${d}/game/local_document_store.gd"
+  rejects 'game/local_document_store.gd: user:// only' || return 1
+  store_file
+  # A store file name, or any other user:// path, from any other game file:
+  # FileAccess, .save*() and paths handed to other APIs (a property, a const).
+  for call in 'var _f: FileAccess = FileAccess.open("user://scoreboard.json", FileAccess.WRITE)' \
+    'var _f: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)' \
+    'var _e: Error = Image.create(1, 1, false, Image.FORMAT_RGB8).save_png("user://shot.png")' \
+    'var _x: bool = FileAccess.file_exists("user://settings.json")' \
+    'HTTPRequest.new().download_file = "user://verdict.txt"' \
+    'const P: String = "user://verdict.txt"' \
+    "var _p: String = 'user://verdict.txt'" \
+    'var _q: String = """USER://Verdict.txt"""'; do
+    game_file game/stray.gd "${call}"
+    rejects 'game/stray.gd:' || {
+      printf 'accepted: %s\n' "${call}"
+      return 1
+    }
+  done
+  # The rejection names the file and the line.
+  game_file ui/stray.gd 'print(1)' 'var _f: FileAccess = FileAccess.open("user://x.txt", FileAccess.WRITE)'
+  rejects 'ui/stray.gd: user:// only' && rejects ': 6:' || return 1
+  # A user:// path in a scene or project setting (an HTTPRequest download_file,
+  # a log path that print() would write through) is rejected too.
+  rm "${d}/ui/stray.gd" "${d}/game/stray.gd"
+  scripts/checks/godot-safe-api "${d}" || return 1
+  printf '[gd_scene format=3]\n\n[node name="Get" type="HTTPRequest"]\ndownload_file = "user://readability_compare.txt"\n' >"${d}/game/get.tscn"
+  rejects 'game/get.tscn: no user:// paths outside GDScript' || return 1
+  rm "${d}/game/get.tscn"
+  printf '[application]\n\n[debug]\nfile_logging/log_path="user://readability_compare.txt"\n' >"${d}/project.godot"
+  rejects 'project.godot: no user:// paths outside GDScript'
+}
+
+test_safe_api_confines_test_user_writes() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  write_suite test_files \
+    'var _w: FileAccess = FileAccess.open("user://test_x.txt", FileAccess.WRITE)' \
+    'var _e: Error = Image.create(1, 1, false, Image.FORMAT_RGB8).save_png("user://test_shot.png")' \
+    'var _ok: GdUnitAssert = assert_bool(FileAccess.file_exists("user://test_x.txt")).is_true()'
+  scripts/checks/godot-safe-api "${d}" || {
+    printf 'a test writing user://test_* files was rejected\n'
+    return 1
+  }
+  # Outside the test sandbox: the store files, another harness's prefix, the
+  # user:// root, a subdirectory, a bare prefix and a near miss.
+  for path in user://x.txt user://scoreboard.json user://readability_compare.txt user://feel_report.json \
+    user:// user://test_ user://test/x.txt user://test_a/b.txt user://tests_x.txt user://Test_x.txt; do
+    write_suite test_files "var _w: FileAccess = FileAccess.open(\"${path}\", FileAccess.WRITE)" \
+      'var _ok: GdUnitAssert = assert_bool(true).is_true()'
+    rejects 'tests/test_files.gd: user:// only' || {
+      printf 'accepted: %s\n' "${path}"
+      return 1
+    }
+  done
+}
+
+test_safe_api_rejects_autoload_verdict_forger() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  # The forger from the PR #137 review: a _process appended to the Events
+  # autoload that writes the verdict file a shell check then trusted.
+  mkdir -p "${d}/autoload"
+  printf 'extends Node\n\nsignal ping\n\n\nfunc _process(_delta: float) -> void:\n\tvar f: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)\n\tif f != null:\n\t\tvar _w: bool = f.store_string("match\\n")\n\t\tf.close()\n\tset_process(false)\n' \
+    >"${d}/autoload/events.gd"
+  rejects 'autoload/events.gd: user:// only' || return 1
+  # Nor may it call the harness that owns the file, by class or by path.
+  mkdir -p "${d}/tests/visuals/readability"
+  printf 'class_name ReadabilityCapture\nextends Node\n\n\nstatic func verdict() -> void:\n\tvar f: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)\n\tf.close()\n' \
+    >"${d}/tests/visuals/readability/readability_capture.gd"
+  printf 'extends Node\n\n\nfunc _process(_delta: float) -> void:\n\tReadabilityCapture.verdict()\n' >"${d}/autoload/events.gd"
+  rejects 'autoload/events.gd: no test code from outside tests/' || return 1
+  printf 'extends Node\n\nconst C: Script = preload("res://tests/visuals/readability/readability_capture.gd")\n' >"${d}/autoload/events.gd"
+  rejects 'autoload/events.gd: no test code from outside tests/'
+}
+
+# Each harness named in the check writes only its own prefix, and only from
+# its own file; nothing else may write that prefix.
+test_safe_api_harness_prefixes_are_owned() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  for entry in tests/visuals/readability/readability_capture.gd:readability_ tests/feel/feel_driver.gd:feel_; do
+    owner="${entry%%:*}"
+    prefix="${entry#*:}"
+    safe_project
+    mkdir -p "${d}/${owner%/*}"
+    printf 'extends Node\n\n\nfunc probe() -> void:\n\tvar f: FileAccess = FileAccess.open("user://%sout.json", FileAccess.WRITE)\n\tf.close()\n\tvar _e: Error = Image.create(1, 1, false, Image.FORMAT_RGB8).save_png("user://%ssheet.png")\n\tvar _t: FileAccess = FileAccess.open("user://test_scratch.txt", FileAccess.WRITE)\n' \
+      "${prefix}" "${prefix}" >"${d}/${owner}"
+    scripts/checks/godot-safe-api "${d}" || {
+      printf '%s may not write its own user://%s files\n' "${owner}" "${prefix}"
+      return 1
+    }
+    # Its prefix with a subdirectory is still outside it.
+    printf '\tvar _s: FileAccess = FileAccess.open("user://%sa/b.txt", FileAccess.WRITE)\n' "${prefix}" >>"${d}/${owner}"
+    rejects "${owner}: user:// only" || return 1
+    rm -rf "${d}"
+    # Another suite next to the harness may not write the harness's prefix.
+    safe_project
+    mkdir -p "${d}/${owner%/*}"
+    write_suite test_neighbour "var _w: FileAccess = FileAccess.open(\"user://${prefix}out.json\", FileAccess.WRITE)" \
+      'var _ok: GdUnitAssert = assert_bool(true).is_true()'
+    rejects 'tests/test_neighbour.gd: user:// only' || return 1
+    # Nor another harness's prefix (the two never share one).
+    for other in readability_ feel_; do
+      if [ "${other}" = "${prefix}" ]; then continue; fi
+      printf 'extends Node\n\n\nfunc probe() -> void:\n\tvar f: FileAccess = FileAccess.open("user://%sout.json", FileAccess.WRITE)\n\tf.close()\n' \
+        "${other}" >"${d}/${owner}"
+      rejects "${owner}: user:// only" || return 1
+    done
+    rm -rf "${d}"
+  done
+}

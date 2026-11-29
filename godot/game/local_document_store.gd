@@ -1,9 +1,9 @@
 class_name LocalDocumentStore
 extends DocumentStore
 ## A DocumentStore kept as a JSON file under user:// (IndexedDB on the web).
-## Each Slot maps to one fixed file: scripts/checks/godot-safe-api only allows a
-## FileAccess path that is one complete "user://" literal, so the paths are
-## spelled out per slot instead of being computed.
+## Each Slot maps to one fixed file: scripts/checks/godot-safe-api allows game
+## code exactly these four complete "user://" literals, and only in this file,
+## so the paths are spelled out per slot instead of being computed.
 
 enum Slot { SCOREBOARD, SETTINGS, INTEL, TUTORIAL }
 
@@ -22,6 +22,12 @@ func read_document() -> Dictionary:
 		return {}
 	var text: String = file.get_as_text()
 	file.close()
+	return parse_document(text)
+
+
+## The document a slot's file holds: its JSON object, or empty when the text
+## is not a JSON object (a corrupt or foreign file).
+static func parse_document(text: String) -> Dictionary:
 	var json: JSON = JSON.new()
 	if json.parse(text) != OK or not json.data is Dictionary:
 		return {}
