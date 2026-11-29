@@ -1,0 +1,26 @@
+---
+name: game-feel
+description: Measured pacing audit of Mecha Fighter. Seeded autopilot Runs report dead air, enemies on screen, kills per minute, close calls, damage taken, Level and boss durations and the Boss Gauge curve, scored against arcade target bands. Use when asked whether the game is fun, boring, too slow, too easy or too hard, or to prove a gameplay or tuning change moved the numbers.
+---
+
+# Game feel
+
+Measure first, then judge. A **feel report** comes from seeded autopilot Runs of the real `main.tscn`, which play only through real input (`godot/tests/support/autopilot.gd`). Every number and verdict you write comes from the report, never from reading code or guessing.
+
+## Steps
+
+1. **Collect.** Run `task game:feel`. It plays every Level with several seeds and writes `build/feel/report.json`, which holds per-Level metrics and a verdict per band.
+   - If the task does not exist yet, building it is the work: follow [COLLECTOR.md](COLLECTOR.md), deliver it through the merge gate, then come back.
+   - Done when every Level has a report row for every metric in [BANDS.md](BANDS.md).
+2. **Compare.**
+   - For a change under test, collect on `origin/main` and on the branch with the same seeds, and diff the two reports.
+   - Otherwise, compare against the last report in the newest merged PR body that carries one.
+   - Done when every metric has a before, an after and a delta.
+3. **Judge.** For each metric outside its band, name the player-facing symptom it explains, for example "dead air 14% in Level 1: the sky is empty between waves." Then name the data or code that drives it, such as the Level JSON field, the spawner constant or the enemy behaviour. Rank the findings by how much play time each one affects.
+4. **Report.** Give a table of Level × metric with the value, the band and a verdict (`in`, `low`, `high`), the worst first, followed by the ranked findings. Hand them to the `game-design` skill when the question is what to build, not only what is wrong.
+
+## Rules
+
+- The autopilot is a skill floor, not a player. Read its numbers as relative: compare runs, and avoid absolute claims like "players kill 30 per minute".
+- Use the same seeds and the same `TIME_FACTOR` for every run in a comparison. A delta smaller than the spread across seeds is noise; say so.
+- [BANDS.md](BANDS.md) is the single source of the target bands. Retune a band only with a stated reason (owner feedback, or a reference measurement), and record the change in the PR that makes it.
