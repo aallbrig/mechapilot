@@ -13,15 +13,27 @@ export const scenarios = {
       { capture: "after-hold" },
     ],
   },
-  // A Developer console command as every-level runs one: the click, then the
-  // marker the game prints when the command is applied.
-  "console-click": {
-    description: "Click a console button and wait for the game's proof",
+  // A Developer console command as every-level runs one: open the console,
+  // press the command's key, wait for the marker the game prints when the
+  // command is applied.
+  "console-command": {
+    description: "Run a console command by its key and wait for the game's proof",
     steps: [
       { marker: "mechapilot: boot ok", timeoutMs: 20_000 },
-      { click: [100, 100], from: [0, 0] },
+      { press: "Backquote" },
+      { command: "FILL_BOSS_GAUGE" },
       { marker: "mechapilot: dev command FILL_BOSS_GAUGE applied", timeoutMs: 3_000 },
-      { capture: "after-click" },
+      { capture: "after-command" },
+    ],
+  },
+  // The same key with the console closed: the game ignores it.
+  "closed-console-command": {
+    description: "Press a command's key with the console closed",
+    steps: [
+      { marker: "mechapilot: boot ok", timeoutMs: 20_000 },
+      { command: "FILL_BOSS_GAUGE" },
+      { marker: "mechapilot: dev command FILL_BOSS_GAUGE applied", timeoutMs: 3_000 },
+      { capture: "after-command" },
     ],
   },
 };

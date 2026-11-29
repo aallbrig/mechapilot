@@ -20,9 +20,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { METAL_GL, openGame, SOFTWARE_GL, webglRenderer } from "../harness.mjs";
-import { validateScenario } from "./scenarios.mjs";
+import { devCommandKey, validateScenario } from "./scenarios.mjs";
 
-const UI_SHORT_SIDE = 640;
 const PRESS_PAUSE_MS = 250;
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 const SHEET_COLUMNS = 4;
@@ -173,12 +172,9 @@ async function run(step) {
     for (const key of step.hold) await page.keyboard.up(key);
   } else if ("touch" in step) {
     await holdTouches(step.touch, step.ms);
-  } else if ("click" in step) {
-    const box = await canvasBox();
-    const scale = Math.min(box.width, box.height) / UI_SHORT_SIDE;
-    const x = box.x + step.from[0] * box.width + step.click[0] * scale;
-    const y = box.y + step.from[1] * box.height + step.click[1] * scale;
-    await page.mouse.click(x, y);
+  } else if ("command" in step) {
+    await page.keyboard.press(devCommandKey(step.command));
+    await page.waitForTimeout(PRESS_PAUSE_MS);
   }
 }
 

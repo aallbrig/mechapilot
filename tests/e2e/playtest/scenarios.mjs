@@ -19,15 +19,17 @@
 //   { hold: [...], untilMs }         hold them until `untilMs` after the
 //                                    last marker step's line printed
 //   { touch: [[fx, fy], ...], ms }   hold fingers at canvas fractions for `ms`
-//   { click: [x, y], from: [ax, ay] } click a point given in UI pixels (the
-//                                    game's 640-pixel short side) from an
-//                                    anchor in canvas fractions ([0, 0] the
-//                                    top-left corner, [1, 1] the bottom-right).
-//                                    A marker step must follow it before the
-//                                    next capture: the game's proof it landed.
+//   { command: "<NAME>" }            press the Developer console's key for
+//                                    DevCommand.Command.<NAME> (1-9, in the
+//                                    console's COMMANDS order; the console must
+//                                    be open). The next marker step must be
+//                                    that command's own marker, before any
+//                                    capture or other command: the game's
+//                                    proof the command applied. A plain press
+//                                    of a digit key is refused.
 //
-// Level jumps use the Developer console's own buttons (#116); the game has no
-// test-only hooks.
+// Level jumps use the Developer console's own hotkeys (#116, #149); the game
+// has no test-only hooks.
 
 export const BOOT_MARKER = "mechapilot: boot ok";
 export const playMarker = (level) => `mechapilot: level ${level} in play`;
@@ -66,28 +68,35 @@ const TOUCH_FLIGHT = [
   ],
 ];
 
-// The Developer console's command buttons (godot/ui/dev/dev_console.gd): each
-// one's centre in UI pixels from the top-left corner, measured from a capture
-// of the open console in the landscape 1280x720 viewport every-level uses. The
-// panel there is as wide as its content needs, so these hold for that
-// viewport only. Each click is proven by the marker the game prints when the
-// rules apply the command (godot/game/run/play_markers.gd), so a click that
-// misses fails the playtest instead of capturing the wrong moment.
-const CONSOLE_BUTTONS = {
-  invulnerable: { at: [609, 477], command: "TOGGLE_INVULNERABILITY" },
-  boss: { at: [609, 531], command: "FILL_BOSS_GAUGE" },
-  skip: { at: [807, 531], command: "SKIP_LEVEL" },
-};
+// The Developer console's commands in its COMMANDS order
+// (godot/ui/dev/dev_console.gd): while the console is open, key N runs the
+// Nth. Only the ones that act on a Run (DevCommand.Command) are listed; the
+// last two keys are local (Debug draw, Copy diagnostics).
+// tests/shell/test_playtest holds this list to the console's.
+export const DEV_COMMANDS = [
+  "TOGGLE_INVULNERABILITY",
+  "ADD_SCORE",
+  "FILL_BOSS_GAUGE",
+  "SKIP_LEVEL",
+  "KILL_ALL_ENEMIES",
+  "RESTORE_ARMOR",
+  "ADD_LIFE",
+];
+export const devCommandKey = (command) => `Digit${DEV_COMMANDS.indexOf(command) + 1}`;
+// The marker the game prints when the rules apply a command
+// (godot/game/run/play_markers.gd).
+export const devCommandMarker = (command) => `mechapilot: dev command ${command} applied`;
 const COMMAND_TIMEOUT_MS = 5_000;
 const BOSS_TIMEOUT_MS = 10_000;
-export const devCommandMarker = (command) => `mechapilot: dev command ${command} applied`;
 const BOSS_MARKER = "mechapilot: boss ";
 const TOGGLE_CONSOLE = { press: "Backquote" };
-const consoleCommand = (id) => [
+// Open the console, run `command` by its key and wait for the game's proof,
+// then close the console so the captures show the game.
+const consoleCommand = (command) => [
   TOGGLE_CONSOLE,
   { wait: 400 },
-  { click: CONSOLE_BUTTONS[id].at, from: [0, 0] },
-  { marker: devCommandMarker(CONSOLE_BUTTONS[id].command), timeoutMs: COMMAND_TIMEOUT_MS },
+  { command },
+  { marker: devCommandMarker(command), timeoutMs: COMMAND_TIMEOUT_MS },
   TOGGLE_CONSOLE,
 ];
 
@@ -160,19 +169,19 @@ function everyLevel() {
     { press: "ArrowUp", times: 4 },
     { press: "Enter" },
     { marker: playMarker(1), timeoutMs: PLAY_TIMEOUT_MS },
-    ...consoleCommand("invulnerable"),
+    ...consoleCommand("TOGGLE_INVULNERABILITY"),
   ];
   for (let level = 1; level <= LEVEL_COUNT; level++) {
     if (level > 1) steps.push({ marker: playMarker(level), timeoutMs: PLAY_TIMEOUT_MS });
     steps.push(...fly(4_000, level), { capture: `level-${level}-skirmish` });
-    steps.push(...consoleCommand("boss"));
+    steps.push(...consoleCommand("FILL_BOSS_GAUGE"));
     steps.push(...fly(1_000, level + 1), { capture: `level-${level}-boss-warning` });
     // The boss arrives when the warning ends.
     steps.push({ marker: BOSS_MARKER, timeoutMs: BOSS_TIMEOUT_MS });
     steps.push(...fly(4_000, level + 2), { capture: `level-${level}-boss-fight` });
     // Skipping the last Level wins the Run: Victory, where Enter would play again.
     const last = level === LEVEL_COUNT;
-    steps.push(...consoleCommand("skip"), { wait: 1_500 }, { capture: last ? "victory" : `level-${level}-clear` });
+    steps.push(...consoleCommand("SKIP_LEVEL"), { wait: 1_500 }, { capture: last ? "victory" : `level-${level}-clear` });
     // Level Clear: the first confirm ends the count, the second continues.
     if (!last) steps.push(...guardedPresses("Enter", 2));
   }
@@ -205,7 +214,6 @@ export const scenarios = {
   },
   "every-level": {
     description: "Turns on Developer mode, then for each Level: the Skirmish, the Boss Warning and the boss fight",
-    viewport: { width: 1280, height: 720 },
     steps: everyLevel(),
   },
   "game-over": {
@@ -220,8 +228,10 @@ export const scenarios = {
   },
 };
 
-const ACTIONS = ["marker", "capture", "wait", "tap", "press", "hold", "touch", "click"];
+const ACTIONS = ["marker", "capture", "wait", "tap", "press", "hold", "touch", "command"];
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
+// The keys that run a console command: only a `command` step may press them.
+const COMMAND_KEY = /^(?:Digit|Numpad)?[1-9]$/;
 const isMs = (v) => Number.isInteger(v) && v > 0 && v <= 600_000;
 const isFraction = (v) => typeof v === "number" && v >= 0 && v <= 1;
 const isPoint = (p, check) => Array.isArray(p) && p.length === 2 && p.every(check);
@@ -244,15 +254,17 @@ export function validateScenario(name, s) {
   if (!Array.isArray(s.steps) || s.steps.length === 0) return [...problems, `${name}: needs steps`];
   const names = new Set();
   let firstMarker = true;
-  // The step number of a click no marker has confirmed yet, or 0.
-  let unconfirmedClick = 0;
+  // The command step no marker has confirmed yet: { step, command }, or null.
+  let unconfirmed = null;
+  const needsMarker = (at, where) =>
+    at(`the command ${unconfirmed.command} at step ${unconfirmed.step} needs its marker "${devCommandMarker(unconfirmed.command)}" ${where}`);
   s.steps.forEach((step, i) => {
     const at = (msg) => bad(`step ${i + 1}: ${msg}`);
     if (step === null || typeof step !== "object") return at("not an object");
     const actions = Object.keys(step).filter((k) => ACTIONS.includes(k));
     if (actions.length !== 1) return at(`needs exactly one of ${ACTIONS.join(", ")}`);
     const [action] = actions;
-    const allowed = { marker: ["timeoutMs"], press: ["times"], hold: ["ms", "untilMs"], touch: ["ms"], click: ["from"] }[action] ?? [];
+    const allowed = { marker: ["timeoutMs"], press: ["times"], hold: ["ms", "untilMs"], touch: ["ms"] }[action] ?? [];
     const extraKeys = Object.keys(step).filter((k) => k !== action && !allowed.includes(k));
     if (extraKeys.length > 0) return at(`unknown keys: ${extraKeys.join(", ")}`);
     const v = step[action];
@@ -262,10 +274,11 @@ export function validateScenario(name, s) {
         if (!isMs(step.timeoutMs)) at("marker needs timeoutMs");
         if (firstMarker && v !== BOOT_MARKER) at(`the first marker must be "${BOOT_MARKER}"`);
         firstMarker = false;
-        unconfirmedClick = 0;
+        if (unconfirmed && v !== devCommandMarker(unconfirmed.command)) needsMarker(at, "as the next marker step");
+        unconfirmed = null;
         break;
       case "capture":
-        if (unconfirmedClick > 0) at(`the click at step ${unconfirmedClick} needs a marker step before this capture`);
+        if (unconfirmed) needsMarker(at, "before this capture");
         if (typeof v !== "string" || !NAME.test(v)) at("a capture name is lowercase kebab-case");
         else if (names.has(v)) at(`capture "${v}" is not unique`);
         else names.add(v);
@@ -278,10 +291,12 @@ export function validateScenario(name, s) {
         break;
       case "press":
         if (typeof v !== "string" || v.length === 0) at("press needs a key");
+        else if (COMMAND_KEY.test(v)) at(`${v} runs a console command: use a command step`);
         if (step.times !== undefined && !(Number.isInteger(step.times) && step.times >= 1 && step.times <= 20)) at("times is 1..20");
         break;
       case "hold":
         if (!Array.isArray(v) || v.length === 0 || !v.every((k) => typeof k === "string" && k.length > 0)) at("hold needs keys");
+        else if (v.some((k) => COMMAND_KEY.test(k))) at("a digit key runs a console command: use a command step");
         if (isMs(step.ms) === isMs(step.untilMs) || Object.keys(step).length !== 2) at("hold needs ms or untilMs, not both");
         if (step.untilMs !== undefined && firstMarker) at("untilMs counts from a marker: put a marker step first");
         break;
@@ -290,14 +305,14 @@ export function validateScenario(name, s) {
         if (!Array.isArray(v) || v.length === 0 || v.length > 5 || !v.every((p) => isPoint(p, isFraction))) at("touch needs 1..5 [fx, fy] canvas fractions");
         if (!isMs(step.ms)) at("touch needs ms");
         break;
-      case "click":
-        if (!isPoint(v, Number.isFinite)) at("click needs [x, y] UI pixels");
-        if (!isPoint(step.from, isFraction)) at("click needs from: [ax, ay] canvas fractions");
-        unconfirmedClick = i + 1;
+      case "command":
+        if (unconfirmed) needsMarker(at, "before the next command");
+        if (!DEV_COMMANDS.includes(v)) at(`command is one of ${DEV_COMMANDS.join(", ")}`);
+        else unconfirmed = { step: i + 1, command: v };
         break;
     }
   });
-  if (unconfirmedClick > 0) bad(`the click at step ${unconfirmedClick} needs a marker step after it`);
+  if (unconfirmed) bad(`the command ${unconfirmed.command} at step ${unconfirmed.step} needs its marker after it`);
   if (names.size === 0) bad("needs at least one capture");
   if (firstMarker) bad("needs a marker step");
   return problems;
