@@ -30,5 +30,5 @@ void sky() {
 	float inside = smoothstep(0.002, -0.002, d);
 	color = mix(color, earth, inside);
 	color += atmosphere_color * exp(-abs(d) / atmosphere_width) * 0.9;
-	COLOR = color;
+	COLOR = sky_out(color);
 }

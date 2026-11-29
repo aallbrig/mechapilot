@@ -39,6 +39,11 @@
 #                      from data in code would ship assets the credits check
 #                      never sees; tests are not exported)
 #   node paths         absolute ("/root...") node paths
+#   readability        string literals, double- or single-quoted, naming the
+#                      readability capture's outputs ("user://readability..."
+#                      files, "readability-..." stdout lines) outside
+#                      tests/visuals/readability/ (#135); names built at run
+#                      time are GT-23's residual
 #   scenes             scripts embedded in .tscn/.tres (they would skip every check)
 #   @tool              @tool scripts (they run in the editor and during --import)
 #   extensions         Godot file extensions (.gd .tscn .tres .gdshader .cfg .godot ...)
@@ -227,6 +232,23 @@ while IFS= read -r f; do
   if grep -En '[$^]?"/root|\$/root' "${work}/strings" >"${work}/hits"; then
     fail "${f}" "no absolute node paths" hit
   fi
+
+  # The readability capture's outputs (#135): only its own directory may name
+  # them in a string literal (double- or single-quoted), so no other project
+  # code can write its user:// files or print its stdout protocol lines by
+  # *literal* name (scripts/godot-capture-readability rejects a line it sees
+  # twice). A name built by concatenation or decoding at run time is not
+  # caught here; that is GT-23's residual, resting on review (GT-01). Matched
+  # case-insensitively; no allowlist beyond that directory.
+  case "${f}" in
+    tests/visuals/readability/*) ;;
+    *)
+      if grep -Ein "\"[^\"]*(user://readability|readability-)|'[^']*(user://readability|readability-)" \
+        "${work}/strings" >"${work}/hits"; then
+        fail "${f}" "readability capture outputs are named only in tests/visuals/readability/" hit
+      fi
+      ;;
+  esac
 
   case "${f}" in
     tests/*)

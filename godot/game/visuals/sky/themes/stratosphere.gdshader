@@ -19,5 +19,5 @@ void sky() {
 	color += haze_color * exp(-abs(h) * 9.0) * 0.35;
 	color += vec3(1.0) * stars(p, star_density, star_amount, TIME) * smoothstep(0.45, 0.9, h) * 0.8;
 	color += sun_glow(p, sun_position, sun_radius, sun_color, sun_halo);
-	COLOR = color;
+	COLOR = sky_out(color);
 }

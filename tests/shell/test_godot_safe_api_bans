@@ -61,3 +61,40 @@ test_safe_api_rejects_str_to_var() {
   write_code parse.gd 'var _v: Variant = str_to_var("Object(DPITexture)")'
   rejects "no reflection"
 }
+
+# The gate-bypass review's round-2 forger on #137: a few lines appended to an
+# autoload wrote the readability capture's verdict ("match") into user://, and
+# could overwrite its rendered samples there, while the real frames measured
+# 1.00:1. Only the capture's own directory may name those outputs, as files or
+# as its stdout protocol lines, in any case.
+test_safe_api_rejects_readability_output_writes_outside_capture() {
+  # shellcheck source=test_godot_safe_api
+  . tests/shell/test_godot_safe_api
+  safe_project
+  mkdir -p "${d}/autoload" "${d}/tests/visuals/readability"
+  {
+    printf 'extends Node\n\n\nfunc _process(_delta: float) -> void:\n'
+    printf '\tif FileAccess.file_exists("user://readability_done.txt"):\n'
+    printf '\t\tvar verdict: FileAccess = FileAccess.open("user://readability_compare.txt", FileAccess.WRITE)\n'
+    printf '\t\tif verdict != null:\n'
+    printf '\t\t\tvar _stored: bool = verdict.store_string("match\\n")\n'
+  } >"${d}/autoload/events.gd"
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  rm -f "${d}/autoload/events.gd"
+  write_code forge.gd 'var _f: FileAccess = FileAccess.open("user://READABILITY_captures.json", FileAccess.WRITE)'
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  write_code forge.gd 'print("readability-sample: {}")'
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  write_code forge.gd 'print("Readability-done: 1")'
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  # A single-quoted literal, even one holding a double quote, is a literal too.
+  write_code forge.gd "print('readability-\"')"
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  write_code forge.gd "var _f: FileAccess = FileAccess.open('user://readability_compare.txt', FileAccess.WRITE)"
+  rejects "readability capture outputs are named only in tests/visuals/readability/" || return 1
+  rm -f "${d}/core/forge.gd"
+  # The capture itself may.
+  printf 'extends Node\n\n\nfunc probe() -> void:\n\tprint("readability-done: %%d" %% 1)\n' \
+    >"${d}/tests/visuals/readability/capture.gd"
+  scripts/checks/godot-safe-api "${d}"
+}

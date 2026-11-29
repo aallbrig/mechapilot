@@ -15,7 +15,7 @@ shader_parameter/horizon_height = -0.55
 shader_parameter/gradient_span = null
 shader_parameter/parallax = null
 shader_parameter/world_offset = null
-shader_parameter/sun_position = null
+shader_parameter/sun_position = Vector2(0.55, 0.75)
 shader_parameter/sun_color = null
 shader_parameter/sun_radius = null
 shader_parameter/sun_halo = null
@@ -37,7 +37,7 @@ reflected_light_source = 1
 glow_enabled = true
 glow_intensity = 0.8
 glow_bloom = 0.05
-glow_hdr_threshold = 0.9
+glow_hdr_scale = 1.9
 fog_enabled = true
 fog_light_color = Color(0.6, 0.45, 0.8, 1)
 fog_density = 0.004
@@ -53,6 +53,7 @@ shader_parameter/softness = null
 [node name="StratosphereSky" type="Node3D"]
 script = ExtResource("1_sky_environm")
 sky_id = &"stratosphere"
+hostile_accent = Color(1, 0.95, 0.2, 1)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")

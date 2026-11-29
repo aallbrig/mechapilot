@@ -18,5 +18,5 @@ void sky() {
 	vec3 sun = sun_glow(p, sun_position, sun_radius, sun_color, sun_halo);
 	color += sun * mix(1.0, 0.55, band * smoothstep(0.2, 0.0, abs(p.y - sun_position.y)));
 	color = mix(color, color * haze_tint, band * smoothstep(0.1, -0.3, h) * 0.5);
-	COLOR = color;
+	COLOR = sky_out(color);
 }

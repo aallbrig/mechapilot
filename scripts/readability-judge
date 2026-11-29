@@ -1,0 +1,190 @@
+#!/bin/sh
+# Judge a fresh render of the enemy readability captures (#135) against the
+# committed ones, outside Godot: the verdict is this script's exit status, so no
+# project code (which runs inside the capture's Godot process) can write it.
+#
+# Mismatch (exit 1) when:
+#   - the fingerprints differ (the committed captures are not of these visuals);
+#   - a sample (Level, subject, camera x, altitude, spot) is missing, extra or
+#     repeated in either file, or has no pixels;
+#   - a sample's mean silhouette or sky colour (linear RGB, any channel) differs
+#     by more than COMPARE_COLOR. GPUs and drivers round and blend differently,
+#     and the skies' value noise lands differently on Mesa's llvmpipe than on
+#     Metal: the measured worst was 0.058, behind Edge of Orbit's Earth;
+#   - the render itself fails the readability bar the GdUnit tests apply to the
+#     committed captures (ReadabilityFrames): an enemy below 3:1 against its sky
+#     under normal, deuteranopia or protanopia vision, or the player and an
+#     enemy at the same place whose dominant hues are less than 60 degrees
+#     apart (no dominant hue on either side counts as no gap) and whose
+#     luminances are less than 3:1 apart.
+# The measures are ReadabilityFrames' (WCAG luminance and contrast, Machado
+# 2009 dichromacy, saturation-weighted 15-degree hue histogram);
+# tests/shell/test_readability_capture checks the two agree.
+#
+# Prints "match" or "mismatch" and one line per finding.
+# Usage: scripts/readability-judge <committed.json> <rendered.json>
+set -eu
+LC_ALL=C
+export LC_ALL
+
+committed="${1:?usage: readability-judge <committed.json> <rendered.json>}"
+rendered="${2:?usage: readability-judge <committed.json> <rendered.json>}"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+
+flatten() {
+  jq -r '.samples[] | [.level, .subject, .camera_x, .altitude, .spot, .silhouette, .sky] | @tsv' "$1"
+}
+for f in "${committed}" "${rendered}"; do
+  if ! jq -e '(.fingerprint | type == "string") and (.samples | type == "array")' "${f}" >/dev/null 2>&1; then
+    printf 'mismatch\n%s is not a captures file\n' "${f}"
+    exit 1
+  fi
+done
+want_fp="$(jq -r .fingerprint "${committed}")"
+have_fp="$(jq -r .fingerprint "${rendered}")"
+flatten "${committed}" >"${work}/committed.tsv"
+flatten "${rendered}" >"${work}/rendered.tsv"
+
+status=0
+awk -F '\t' -v want_fp="${want_fp}" -v have_fp="${have_fp}" '
+  BEGIN {
+    COMPARE_COLOR = 0.08; MIN_CONTRAST = 3.0; MIN_HUE_GAP = 60.0; MIN_PLAYER_CONTRAST = 3.0
+    HUE_MIN_SATURATION = 0.25; HUE_MIN_VALUE = 0.12; BINS = 24; HUE_MIN_SHARE = 0.05
+    PI = atan2(0, -1)
+    split("0.367322 0.860646 -0.227968 0.280085 0.672501 0.047413 -0.011820 0.042940 0.968881", D, " ")
+    split("0.152286 1.052583 -0.204868 0.114503 0.786281 0.099216 -0.003882 -0.048116 1.051998", P, " ")
+    for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i
+    bad = 0
+    if (want_fp != have_fp) finding("fingerprints differ: " want_fp ", rendered " have_fp)
+  }
+  function finding(text) { bad = 1; print text }
+  function lin(c) { return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4 }
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x) }
+  # Decode a hex pixel string into the global arrays R G B (sRGB 0..1); returns the count.
+  function decode(hex,    n, i) {
+    n = int(length(hex) / 6)
+    for (i = 0; i < n; i++) {
+      R[i] = HEX[substr(hex, i * 6 + 1, 2)] / 255
+      G[i] = HEX[substr(hex, i * 6 + 3, 2)] / 255
+      B[i] = HEX[substr(hex, i * 6 + 5, 2)] / 255
+    }
+    return n
+  }
+  # Mean linear colour of the decoded pixels into MC[1..3], and mean luminance
+  # under each vision into ML[1] normal, ML[2] deuteranopia, ML[3] protanopia.
+  function measure(n,    i, r, g, b, x, y, z) {
+    MC[1] = MC[2] = MC[3] = 0; ML[1] = ML[2] = ML[3] = 0
+    for (i = 0; i < n; i++) {
+      r = lin(R[i]); g = lin(G[i]); b = lin(B[i])
+      MC[1] += r; MC[2] += g; MC[3] += b
+      ML[1] += 0.2126 * r + 0.7152 * g + 0.0722 * b
+      x = clamp01(D[1] * r + D[2] * g + D[3] * b)
+      y = clamp01(D[4] * r + D[5] * g + D[6] * b)
+      z = clamp01(D[7] * r + D[8] * g + D[9] * b)
+      ML[2] += 0.2126 * x + 0.7152 * y + 0.0722 * z
+      x = clamp01(P[1] * r + P[2] * g + P[3] * b)
+      y = clamp01(P[4] * r + P[5] * g + P[6] * b)
+      z = clamp01(P[7] * r + P[8] * g + P[9] * b)
+      ML[3] += 0.2126 * x + 0.7152 * y + 0.0722 * z
+    }
+    if (n > 0) for (i = 1; i <= 3; i++) { MC[i] /= n; ML[i] /= n }
+  }
+  function contrast(a, b) { return (a > b ? a + 0.05 : b + 0.05) / (a > b ? b + 0.05 : a + 0.05) }
+  # The dominant hue (degrees) of the decoded pixels, or -1 (ReadabilityFrames.dominant_hue).
+  function dominant(n,    i, k, r, g, b, mx, mn, d, h, s, w, sn, cs, total, best) {
+    for (k = 0; k < BINS; k++) { w[k] = 0; sn[k] = 0; cs[k] = 0 }
+    total = 0
+    for (i = 0; i < n; i++) {
+      r = R[i]; g = G[i]; b = B[i]
+      mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+      mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+      d = mx - mn
+      s = mx > 0 ? d / mx : 0
+      if (s < HUE_MIN_SATURATION || mx < HUE_MIN_VALUE) continue
+      if (d == 0) h = 0
+      else if (r == mx) h = (g - b) / d
+      else if (g == mx) h = 2 + (b - r) / d
+      else h = 4 + (r - g) / d
+      h /= 6; if (h < 0) h += 1
+      k = int(h * BINS); if (k > BINS - 1) k = BINS - 1; if (k < 0) k = 0
+      w[k] += s; sn[k] += sin(h * 2 * PI) * s; cs[k] += cos(h * 2 * PI) * s
+      total += s
+    }
+    best = -1
+    for (k = 0; k < BINS; k++) if (best < 0 || w[k] > w[best]) best = k
+    if (n == 0 || total <= 0 || w[best] < HUE_MIN_SHARE * n) return -1
+    h = atan2(sn[best], cs[best]) * 180 / PI
+    h = h - 360 * int(h / 360); if (h < 0) h += 360
+    return h
+  }
+  function hue_gap(a, b,    d) {
+    if (a < 0 || b < 0) return -1
+    d = a - b; d = d - 360 * int(d / 360); if (d < 0) d += 360
+    return d < 360 - d ? d : 360 - d
+  }
+  FNR == 1 { file = (FILENAME == ARGV[1]) ? 1 : 2 }
+  NF != 7 { finding("file " file ", line " FNR ": malformed sample"); next }
+  {
+    key = $1 SUBSEP $2 SUBSEP $3 SUBSEP $4 SUBSEP $5
+    label = "level " $1 " " $2 " at camera (" $3 ", " $4 ") spot " $5
+    if ((file, key) in seen) { finding(label ": repeated in " (file == 1 ? "the committed" : "the rendered") " captures"); next }
+    seen[file, key] = 1
+    n = decode($6); if (n == 0) { finding(label ": no silhouette pixels"); next }
+    measure(n); s1 = MC[1]; s2 = MC[2]; s3 = MC[3]; l1 = ML[1]; l2 = ML[2]; l3 = ML[3]
+    hue = (file == 2) ? dominant(n) : -1
+    n = decode($7); if (n == 0) { finding(label ": no sky pixels"); next }
+    measure(n)
+    if (file == 1) {
+      C1[key] = s1; C2[key] = s2; C3[key] = s3; K1[key] = MC[1]; K2[key] = MC[2]; K3[key] = MC[3]
+      LABEL[key] = label
+      next
+    }
+    RS1[key] = s1; RS2[key] = s2; RS3[key] = s3; RK1[key] = MC[1]; RK2[key] = MC[2]; RK3[key] = MC[3]
+    RLABEL[key] = label
+    place = $1 SUBSEP $3 SUBSEP $4 SUBSEP $5
+    if ($2 == "player") { PHUE[place] = hue; PLUM[place] = l1; next }
+    enemies++
+    ENEMY[key] = place; EHUE[key] = hue; ELUM[key] = l1
+    split("NORMAL DEUTERANOPIA PROTANOPIA", vision, " ")
+    sl[1] = l1; sl[2] = l2; sl[3] = l3; kl[1] = ML[1]; kl[2] = ML[2]; kl[3] = ML[3]
+    for (v = 1; v <= 3; v++) {
+      c = contrast(sl[v], kl[v])
+      if (c < MIN_CONTRAST) finding("rendered: " label ": " sprintf("%.2f", c) ":1 (" vision[v] ")")
+    }
+  }
+  function gap3(a1, a2, a3, b1, b2, b3,    g, x) {
+    g = a1 - b1; if (g < 0) g = -g
+    x = a2 - b2; if (x < 0) x = -x; if (x > g) g = x
+    x = a3 - b3; if (x < 0) x = -x; if (x > g) g = x
+    return g
+  }
+  END {
+    for (key in LABEL) {
+      if (!((key) in RLABEL)) { finding(LABEL[key] ": was not rendered"); continue }
+      sg = gap3(C1[key], C2[key], C3[key], RS1[key], RS2[key], RS3[key])
+      kg = gap3(K1[key], K2[key], K3[key], RK1[key], RK2[key], RK3[key])
+      if (sg > COMPARE_COLOR || kg > COMPARE_COLOR)
+        finding(LABEL[key] ": colours differ by " sprintf("%.3f", sg) " (silhouette), " sprintf("%.3f", kg) " (sky)")
+    }
+    for (key in RLABEL) if (!((key) in LABEL)) finding(RLABEL[key] ": is not in the committed captures")
+    if (enemies == 0) finding("rendered: no enemy samples")
+    for (key in ENEMY) {
+      place = ENEMY[key]
+      if (!(place in PLUM)) { finding(RLABEL[key] ": no player rendered at its place"); continue }
+      g = hue_gap(PHUE[place], EHUE[key])
+      c = contrast(PLUM[place], ELUM[key])
+      if (g < MIN_HUE_GAP && c < MIN_PLAYER_CONTRAST)
+        finding("rendered: " RLABEL[key] ": player hue " sprintf("%.0f", PHUE[place]) ", enemy hue " sprintf("%.0f", EHUE[key]) ", luminance " sprintf("%.2f", c) ":1")
+    }
+    exit bad
+  }
+' "${work}/committed.tsv" "${work}/rendered.tsv" >"${work}/findings" || status=$?
+
+if [ "${status}" -eq 0 ]; then
+  printf 'match\n'
+else
+  printf 'mismatch\n'
+  sort "${work}/findings"
+fi
+exit "${status}"

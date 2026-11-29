@@ -38,7 +38,7 @@ reflected_light_source = 1
 glow_enabled = true
 glow_intensity = 0.8
 glow_bloom = 0.05
-glow_hdr_threshold = 0.9
+glow_hdr_scale = 1.9
 fog_light_color = Color(0.02, 0.04, 0.1, 1)
 fog_density = 0.004
 fog_sky_affect = 0.0
@@ -53,6 +53,7 @@ shader_parameter/softness = null
 [node name="OrbitSky" type="Node3D"]
 script = ExtResource("1_sky_environm")
 sky_id = &"orbit"
+hostile_accent = Color(1, 0.8, 0.1, 1)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")
@@ -73,7 +74,7 @@ span = Vector2(260, 140)
 depth = -55
 size_range = Vector2(6, 12)
 stretch_range = Vector2(3, 4.5)
-opacity = 0.3
+opacity = 0.15
 wind = Vector2(-0.4, 0)
 seed_value = 11
 
@@ -85,7 +86,7 @@ span = Vector2(190, 110)
 depth = -30
 size_range = Vector2(4, 8)
 stretch_range = Vector2(3, 4.5)
-opacity = 0.35
+opacity = 0.18
 wind = Vector2(-0.4, 0)
 seed_value = 23
 
@@ -97,6 +98,6 @@ span = Vector2(140, 90)
 depth = -12
 size_range = Vector2(3, 5.5)
 stretch_range = Vector2(3, 4.5)
-opacity = 0.4
+opacity = 0.22
 wind = Vector2(-0.4, 0)
 seed_value = 37

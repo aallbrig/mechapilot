@@ -35,7 +35,7 @@ reflected_light_source = 1
 glow_enabled = true
 glow_intensity = 0.8
 glow_bloom = 0.05
-glow_hdr_threshold = 0.9
+glow_hdr_scale = 1.9
 fog_enabled = true
 fog_light_color = Color(0.4, 0.42, 0.46, 1)
 fog_density = 0.004
@@ -64,6 +64,7 @@ shader_parameter/parallax = null
 script = ExtResource("1_sky_environm")
 sky_id = &"storm"
 lightning_interval = Vector2(3, 8)
+hostile_accent = Color(1, 0.7, 0.1, 1)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")

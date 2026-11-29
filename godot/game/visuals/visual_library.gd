@@ -25,6 +25,14 @@ const BOSSES: Dictionary[StringName, PackedScene] = {
 }
 
 
+## The running engine's version ("4.7.2-stable" and its build hash). The
+## readability captures (#135) are fingerprinted with it, since the engine
+## renders them.
+static func engine_version() -> String:
+	var info: Dictionary = Engine.get_version_info()
+	return "%s %s" % [info["string"], info["hash"]]
+
+
 static func player_mech() -> PlayerMechVisual:
 	return PLAYER_MECH.instantiate() as PlayerMechVisual
 

@@ -22,9 +22,14 @@ const BOLT_PARAM: StringName = &"bolt_x"
 const WORLD_OFFSET_PARAM: StringName = &"world_offset"
 ## Range of the bolt's horizontal position in sky coordinates.
 const BOLT_RANGE: Vector2 = Vector2(-0.9, 0.9)
+const HOSTILE_ACCENT_PARAM: StringName = &"hostile_accent"
 ## Chance that a strike flickers a second time.
 const DOUBLE_FLASH_CHANCE: float = 0.5
 const DOUBLE_FLASH_DELAY: float = 0.12
+
+## The instance id of the sky the hostile material matches now (the one
+## followed last), so a freed sky is never compared against.
+static var _hostiles_match: int = 0
 
 ## The Level data id this sky answers to (dawn, storm, sunset, night,
 ## stratosphere, orbit).
@@ -37,6 +42,10 @@ const DOUBLE_FLASH_DELAY: float = 0.12
 @export var lightning_light_boost: float = 2.5
 ## Seed for lightning timing and placement, so a run replays the same.
 @export var lightning_seed: int = 7
+## The hue enemies lean toward in front of this sky (#135): chosen against the
+## sky and away from the player mech's blue and white. The hostile material
+## sets their brightness from the sky drawn behind them; this sets their colour.
+@export var hostile_accent: Color = Color(1.0, 0.35, 0.1)
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _flash: float = 0.0
@@ -69,8 +78,11 @@ func _process(delta: float) -> void:
 	_apply_flash()
 
 
-## Keep the weather and the cloud wrap centred on the focus.
+## Keep the weather and the cloud wrap centred on the focus. The sky being
+## followed is the one on screen, so the enemies are matched to it.
 func follow(focus: Vector3) -> void:
+	if _hostiles_match != get_instance_id():
+		match_hostiles()
 	var weather: Node3D = get_node_or_null(WEATHER) as Node3D
 	if weather != null:
 		weather.position = focus
@@ -94,6 +106,17 @@ func shift_origin(offset: Vector3) -> void:
 	var material: ShaderMaterial = sky_material()
 	if material != null:
 		material.set_shader_parameter(WORLD_OFFSET_PARAM, _world_offset)
+
+
+## Give the enemies' shared hostile material this sky's hostile accent.
+func match_hostiles() -> void:
+	_hostiles_match = get_instance_id()
+	VisualPiece.HOSTILE_MATERIAL.set_shader_parameter(HOSTILE_ACCENT_PARAM, hostile_accent)
+
+
+## Whether the hostile material is matched to this sky now.
+func hostiles_match() -> bool:
+	return _hostiles_match == get_instance_id()
 
 
 ## The total distance the origin has been moved back by.

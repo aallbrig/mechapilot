@@ -172,12 +172,12 @@ test_ci_parts_cover_task_ci() {
       return 1
     }
   }
-  is ci '[{"task":"ci:guard:begin"},{"task":"ci:fast"},{"task":"site"},{"task":"e2e:web"},{"task":"pages:assemble"},{"task":"secrets"},{"task":"ci:guard:end"}]' || return 1
+  is ci '[{"task":"ci:guard:begin"},{"task":"ci:fast"},{"task":"godot:capture:verify"},{"task":"site"},{"task":"e2e:web"},{"task":"pages:assemble"},{"task":"secrets"},{"task":"ci:guard:end"}]' || return 1
   is ci:fast '[{"task":"lint"},{"task":"godot:check"},{"task":"test"}]' || return 1
   is test '["rm -rf build/test-results","mkdir -p build/test-results","scripts/test-shell",{"task":"godot:test"},"scripts/checks/test-results-clean"]' || return 1
   is ci:part:static '[{"task":"ci:guard:begin"},{"task":"lint"},{"task":"godot:check"},{"task":"secrets"},{"task":"ci:guard:end"}]' || return 1
   is ci:part:shell '[{"task":"ci:guard:begin"},"rm -rf build/test-results","mkdir -p build/test-results","scripts/test-shell --shard \"{{.SHARD}}\" build/test-results","scripts/checks/test-results-clean",{"task":"ci:guard:end"}]' || return 1
-  is ci:part:godot '[{"task":"ci:guard:begin"},"rm -rf build/test-results","mkdir -p build/test-results",{"task":"godot:test"},"scripts/checks/test-results-clean",{"task":"ci:guard:end"}]' || return 1
+  is ci:part:godot '[{"task":"ci:guard:begin"},"rm -rf build/test-results","mkdir -p build/test-results",{"task":"godot:test"},"scripts/checks/test-results-clean",{"task":"godot:capture:verify"},{"task":"ci:guard:end"}]' || return 1
   is ci:part:web '[{"task":"ci:guard:begin"},{"task":"site"},{"task":"e2e:web"},{"task":"pages:assemble"},{"task":"ci:guard:end"}]' || return 1
   # Nothing on a part that could skip it or run something else first.
   for p in ci:part:static ci:part:shell ci:part:godot ci:part:web; do
