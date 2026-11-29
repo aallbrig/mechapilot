@@ -11,8 +11,8 @@
     "set_on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "When the bands were last set (YYYY-MM-DD)." },
     "bands": {
       "type": "array",
-      "minItems": 14,
-      "maxItems": 14,
+      "minItems": 16,
+      "maxItems": 16,
       "items": { "$ref": "#/$defs/band" },
       "allOf": [
         { "contains": { "properties": { "metric": { "const": "dead_air_share" } } } },
@@ -28,7 +28,9 @@
         { "contains": { "properties": { "metric": { "const": "boss_fight_s" } } } },
         { "contains": { "properties": { "metric": { "const": "gauge_flat_longest_s" } } } },
         { "contains": { "properties": { "metric": { "const": "kinds_seen_by_half" } } } },
-        { "contains": { "properties": { "metric": { "const": "untelegraphed_hits" } } } }
+        { "contains": { "properties": { "metric": { "const": "untelegraphed_hits" } } } },
+        { "contains": { "properties": { "metric": { "const": "camera_shake_view_share_p90" } } } },
+        { "contains": { "properties": { "metric": { "const": "boss_under_hud_share" } } } }
       ]
     }
   },
@@ -48,7 +50,9 @@
         "boss_fight_s",
         "gauge_flat_longest_s",
         "kinds_seen_by_half",
-        "untelegraphed_hits"
+        "untelegraphed_hits",
+        "camera_shake_view_share_p90",
+        "boss_under_hud_share"
       ]
     },
     "band": {

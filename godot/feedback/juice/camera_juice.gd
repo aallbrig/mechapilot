@@ -24,8 +24,10 @@ const HIT_FOV_PUNCH: float = 4.0
 ## The player's death.
 const DEATH_TRAUMA: float = 1.0
 const DEATH_FOV_PUNCH: float = 14.0
-## A boss phase change and a boss kill.
-const PHASE_TRAUMA: float = 0.45
+## A boss phase change (#174): a beat clearly bigger than a hit, below a death.
+const PHASE_TRAUMA: float = 0.75
+const PHASE_FOV_PUNCH: float = 8.0
+## A boss kill.
 const BOSS_DEFEAT_TRAUMA: float = 1.0
 const BOSS_DEFEAT_FOV_PUNCH: float = 10.0
 ## A Squadron clear (#143): a solid thump and a small FOV punch.
@@ -79,7 +81,7 @@ func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> voi
 
 
 func _on_boss_phase_changed(_phase: int, _phases: int) -> void:
-	_shake(PHASE_TRAUMA, 0.0, true)
+	_shake(PHASE_TRAUMA, PHASE_FOV_PUNCH, true)
 
 
 func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:

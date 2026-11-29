@@ -142,3 +142,29 @@ func test_hits_deaths_and_boss_kills_shake_and_punch() -> void:
 	var _punched: GdUnitAssert = assert_array(_punches).has_size(3)
 	# Only the big moments roll the camera (#174).
 	var _rolled: GdUnitAssert = assert_array(_rolls).is_equal([true, true, true])
+
+
+## The shake and FOV punch the last event asked for, as [trauma, punch], then
+## forget them for the next event.
+func _take_juice() -> Array[float]:
+	var trauma: float = _trauma[0] if _trauma.size() == 1 else -1.0
+	var punch: float = _punches[0] if _punches.size() == 1 else 0.0
+	_trauma.clear()
+	_punches.clear()
+	return [trauma, punch]
+
+
+## #174: a boss phase change is a big moment: a clearly bigger beat than a hit
+## (more shake and a bigger FOV punch) and no bigger than the player's death.
+func test_phase_change_lands_between_hit_and_death() -> void:
+	_bus.player.announce_armor_changed(70, 100, -30)
+	var hit: Array[float] = _take_juice()
+	_bus.boss.announce_boss_phase_changed(1, 3)
+	var phase: Array[float] = _take_juice()
+	_bus.player.announce_player_destroyed(Vector3.ZERO, DestroyCause.Cause.SHOT)
+	var death: Array[float] = _take_juice()
+	var _shake_over_hit: GdUnitAssert = assert_float(phase[0]).is_greater(hit[0])
+	var _punch_over_hit: GdUnitAssert = assert_float(phase[1]).is_greater(hit[1])
+	var _shake_to_death: GdUnitAssert = assert_float(death[0]).is_greater_equal(phase[0])
+	var _punch_to_death: GdUnitAssert = assert_float(death[1]).is_greater_equal(phase[1])
+	var _all_roll: GdUnitAssert = assert_array(_rolls).is_equal([true, true, true])
