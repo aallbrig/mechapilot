@@ -273,6 +273,31 @@ func test_credits_show_name_author_and_licence_text() -> void:
 	var _ofl_b: GdUnitAssert = assert_str(licences[1]).contains("Chakra Petch")
 
 
+func test_hud_shows_combo_timer() -> void:
+	_h.reach_title()
+	_h.bus.flow.announce_play_requested()
+	var hud: Hud = _h.screen(&"Hud") as Hud
+	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
+	var idle_shown: bool = hud.combo_timer_shown()
+	var _first: int = _h.run.kill(EnemyKind.Kind.FIGHTER)
+	var _second: int = _h.run.kill(EnemyKind.Kind.FIGHTER)
+	var combo: String = hud.combo_text()
+	var full: float = hud.combo_timer_ratio()
+	_h.run.advance(RunRules.COMBO_WINDOW * 0.5)
+	var draining: float = hud.combo_timer_ratio()
+	var shown_while_draining: bool = hud.combo_timer_shown()
+	_h.run.advance(RunRules.COMBO_WINDOW * 0.5 + RunHarness.STEP * 2.0)
+	var _idle: GdUnitAssert = assert_bool(idle_shown).is_false()
+	var _combo: GdUnitAssert = assert_str(combo).is_equal("x2 COMBO")
+	var _full: GdUnitAssert = assert_float(full).is_equal_approx(1.0, 1e-3)
+	var _draining: GdUnitAssert = assert_float(draining).is_between(0.4, 0.6)
+	var _shown: GdUnitAssert = assert_bool(shown_while_draining).is_true()
+	var _window: GdUnitAssert = assert_float(RunRules.COMBO_WINDOW).is_equal(2.5)
+	var _reset: GdUnitAssert = assert_str(hud.combo_text()).is_empty()
+	var _empty: GdUnitAssert = assert_float(hud.combo_timer_ratio()).is_equal(0.0)
+	var _hidden: GdUnitAssert = assert_bool(hud.combo_timer_shown()).is_false()
+
+
 func test_hud_gauge_hides_behind_level_intro_card() -> void:
 	_h.reach_title()
 	_h.bus.flow.announce_play_requested()

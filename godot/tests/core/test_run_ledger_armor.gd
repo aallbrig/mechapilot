@@ -140,7 +140,7 @@ func test_ledger_awards_one_bonus_life_at_100000() -> void:
 		_ledger.award_boss()
 	for i: int in 49:
 		var _points: int = _kill(EnemyKind.Kind.FIGHTER)
-		_advance(1.25)
+		_advance(RunRules.COMBO_WINDOW + 0.05)
 	var at_99900: int = _ledger.score()
 	var none_below: int = _bonus_lives.size()
 	var _last: int = _kill(EnemyKind.Kind.FIGHTER)

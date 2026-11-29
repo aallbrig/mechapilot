@@ -25,9 +25,24 @@ const RESPAWN_DELAY: float = 1.6
 const START_LIVES: int = 3
 const BONUS_LIFE_SCORE: int = 100000
 
-## Kills within this many seconds of each other raise the combo multiplier.
-const COMBO_WINDOW: float = 1.2
+## Kills within this many seconds of each other raise the combo multiplier
+## (#144 raised it from 1.2 s, so a combo survives the current enemy density;
+## a graze refills it too).
+const COMBO_WINDOW: float = 2.5
 const COMBO_MAX_MULTIPLIER: int = 8
+
+## Grazes (#144): an enemy projectile or body whose edge passes within this many
+## units of the mech's contact edge without touching it scores GRAZE_POINTS
+## (flat, not multiplied) and refills the combo timer. No graze scores while
+## the mech is invulnerable or down: there was no risk.
+const GRAZE_RADIUS: float = 1.5
+const GRAZE_POINTS: int = 50
+
+## Point-blank kills (#144): a shot kill with the enemy's centre within this many
+## units of the mech's scores its base points times POINT_BLANK_FACTOR (rounded),
+## before the combo multiplier.
+const POINT_BLANK_RANGE: float = 6.0
+const POINT_BLANK_FACTOR: float = 1.5
 
 ## Base points per shot kill (#73's scoring table), before the combo multiplier.
 const KILL_POINTS: Dictionary[EnemyKind.Kind, int] = {
@@ -60,6 +75,20 @@ const LEVEL_COUNT: int = 6
 ## Base points for a shot kill of `kind`, before the combo multiplier.
 static func kill_points(kind: EnemyKind.Kind) -> int:
 	return KILL_POINTS[kind]
+
+
+## Base points for a shot kill of `kind` from `distance` units away (the
+## point-blank bonus included), before the combo multiplier. A negative
+## `distance` means the range is unknown: no bonus.
+static func ranged_kill_points(kind: EnemyKind.Kind, distance: float) -> int:
+	if is_point_blank(distance):
+		return roundi(kill_points(kind) * POINT_BLANK_FACTOR)
+	return kill_points(kind)
+
+
+## True when a kill from `distance` units is point-blank (unknown, < 0, is not).
+static func is_point_blank(distance: float) -> bool:
+	return distance >= 0.0 and distance <= POINT_BLANK_RANGE
 
 
 ## Armor damage of a hit. `attack_damage` is used only for BOSS_ATTACK and is

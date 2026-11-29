@@ -16,6 +16,11 @@ extends Node3D
 ## range, a member shot or lost, or its time up (squadron_broke). Leaders wear
 ## a ring (LeaderMarks, one draw for all of them).
 ##
+## Risk pays (#144): an enemy body or projectile that passes near the live
+## player without touching it (GrazeWatch) is reported as player.graze_reported,
+## and every shot kill first reports how far the enemy was from the player
+## (enemy.kill_range_reported), so the ledger can score a point-blank kill.
+##
 ## It runs only while the Game State is in play (not paused), clears the field
 ## at Level Clear and whenever the Run ends, and holds fire while the player is
 ## destroyed (the director stops spawning meanwhile).
@@ -23,8 +28,9 @@ extends Node3D
 ## Listens: flow.game_state_changed, run.level_intro_started,
 ## enemy.spawn_requested and dev.enemies_purge_ordered (#116: every enemy in
 ## play is destroyed as by a shot, through the same path).
-## Announces: enemy.enemy_spawned, enemy.enemy_hit, enemy.enemy_destroyed,
-## enemy.enemy_left_play_sphere and enemy.squadron_member_spawned.
+## Announces: enemy.enemy_spawned, enemy.enemy_hit, enemy.kill_range_reported,
+## enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
+## enemy.squadron_member_spawned and player.graze_reported.
 
 ## An enemy was destroyed at `position` (explosion juice and SFX hook).
 signal enemy_burst(position: Vector3, kind: EnemyKind.Kind, cause: DestroyCause.Cause)
@@ -55,6 +61,8 @@ var _flights: Dictionary[int, SquadronFlight] = {}
 func _init() -> void:
 	_shots.name = "EnemyShots"
 	add_child(_shots)
+	if _shots.shot_grazed.connect(_on_shot_grazed) != OK:
+		push_error("EnemyField: could not watch the enemy shots")
 	_glows.name = "TelegraphGlows"
 	add_child(_glows)
 	_marks.name = "LeaderMarks"
@@ -111,6 +119,8 @@ func step(delta: float) -> void:
 			var into: Vector3 = FiringSolution.aimed(enemy.position, _target.position())
 			var _landed: bool = _target.strike(enemy.profile.contact, 0, into)
 			_destroy(enemy, DestroyCause.Cause.COLLISION)
+		elif _target.is_alive():
+			_watch_graze(enemy)
 	_shots.step(delta, _target)
 	_shots.cull_outside(_sphere.centre, _sphere.radius)
 	show_telegraphs(delta)
@@ -238,8 +248,24 @@ func _destroy(enemy: Enemy, cause: DestroyCause.Cause) -> void:
 	var at: Vector3 = enemy.position
 	_break_flight(enemy.squadron_id)
 	enemy.park()
+	if cause == DestroyCause.Cause.SHOT and _target != null:
+		_events.enemy.announce_kill_range_reported(
+			enemy.enemy_id, _plane_distance(at, _target.position())
+		)
 	_events.enemy.announce_enemy_destroyed(enemy.enemy_id, enemy.kind, at, cause)
 	enemy_burst.emit(at, enemy.kind, cause)
+
+
+func _watch_graze(enemy: Enemy) -> void:
+	var before: GrazeWatch.State = enemy.graze
+	enemy.graze = GrazeWatch.step(before, GrazeWatch.gap(enemy.position, enemy.radius(), _target))
+	if GrazeWatch.grazed(before, enemy.graze):
+		_events.player.announce_graze_reported(enemy.position)
+
+
+func _on_shot_grazed(at: Vector3) -> void:
+	if _events != null:
+		_events.player.announce_graze_reported(at)
 
 
 func _touches(at: Vector3, enemy_radius: float) -> bool:

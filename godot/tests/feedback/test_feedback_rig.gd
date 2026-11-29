@@ -84,3 +84,23 @@ func test_player_destroyed_slows_time_shakes_hard_and_desaturates() -> void:
 	var _grey: GdUnitAssert = assert_float(_rig.overlay.desaturation()).is_equal(1.0)
 	var _restored: GdUnitAssert = assert_float(_rig.time.time_scale()).is_equal(1.0)
 	var _blast: GdUnitAssert = assert_int(_rig.explosions.active_count()).is_equal(1)
+
+
+func test_graze_and_point_blank_spark_pop_sound_and_rumble() -> void:
+	var _cleared: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	_bus.run.announce_graze_scored(RunRules.GRAZE_POINTS, Vector3(1.0, 2.0, 0.0))
+	var graze_sparks: int = _rig.sparks.showing()
+	var graze_rumbles: int = _rumbles
+	var graze_cues: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	_bus.run.announce_kill_scored(150, 1, Vector3.ZERO)
+	_bus.run.announce_point_blank_scored(50, Vector3.ZERO)
+	var blank_cues: Array[SfxBank.Cue] = _rig.sfx.take_played()
+	var _spark: GdUnitAssert = assert_int(graze_sparks).is_equal(1)
+	var _both_sparks: GdUnitAssert = assert_int(_rig.sparks.showing()).is_equal(2)
+	var _graze_rumble: GdUnitAssert = assert_int(graze_rumbles).is_equal(1)
+	var _blank_rumble: GdUnitAssert = assert_int(_rumbles).is_equal(2)
+	var _tick: GdUnitAssert = assert_array(graze_cues).is_equal([SfxBank.Cue.GRAZE])
+	var _punch: GdUnitAssert = assert_array(blank_cues).contains([SfxBank.Cue.POINT_BLANK])
+	var _popups: GdUnitAssert = assert_array(_rig.popups.showing()).contains(
+		[ScorePopups.GRAZE_TEXT % RunRules.GRAZE_POINTS, ScorePopups.POINT_BLANK_TEXT]
+	)

@@ -122,6 +122,14 @@ class RunChannel:
 	## Every member of Squadron `squadron_id` fell to shots: `bonus` points
 	## (already in the score) pay out at `position`, the last kill.
 	signal squadron_cleared(squadron_id: int, bonus: int, position: Vector3)
+	## The combo timer: `seconds_left` of the `window` before the combo resets.
+	## Announced on every refill, every tick while it drains, and 0 at the reset.
+	signal combo_timer_changed(seconds_left: float, window: float)
+	## A near miss scored `points` at `position`; the combo timer refilled.
+	signal graze_scored(points: int, position: Vector3)
+	## A point-blank shot kill at `position` scored `bonus` extra points (already
+	## in its kill_scored points).
+	signal point_blank_scored(bonus: int, position: Vector3)
 	## A first-flight tutorial prompt appears.
 	signal tutorial_prompt_shown(prompt: TutorialPrompt.Id)
 	## A tutorial prompt leaves: `completed` when its condition was met.
@@ -158,6 +166,15 @@ class RunChannel:
 
 	func announce_squadron_cleared(squadron_id: int, bonus: int, position: Vector3) -> void:
 		squadron_cleared.emit(squadron_id, bonus, position)
+
+	func announce_combo_timer_changed(seconds_left: float, window: float) -> void:
+		combo_timer_changed.emit(seconds_left, window)
+
+	func announce_graze_scored(points: int, position: Vector3) -> void:
+		graze_scored.emit(points, position)
+
+	func announce_point_blank_scored(bonus: int, position: Vector3) -> void:
+		point_blank_scored.emit(bonus, position)
 
 	func announce_tutorial_prompt_shown(prompt: TutorialPrompt.Id) -> void:
 		tutorial_prompt_shown.emit(prompt)
@@ -199,6 +216,9 @@ class PlayerChannel:
 	signal player_moved
 	## Reported by game/: a player shot expired without hitting anything.
 	signal shot_missed(position: Vector3)
+	## Reported by game/: an enemy projectile or body passed within
+	## RunRules.GRAZE_RADIUS of the mech's edge without touching it.
+	signal graze_reported(position: Vector3)
 
 	func announce_player_fired(origin: Vector3, direction: Vector3) -> void:
 		player_fired.emit(origin, direction)
@@ -244,6 +264,9 @@ class PlayerChannel:
 	func announce_shot_missed(position: Vector3) -> void:
 		shot_missed.emit(position)
 
+	func announce_graze_reported(position: Vector3) -> void:
+		graze_reported.emit(position)
+
 
 ## Spawn decisions and enemy facts.
 class EnemyChannel:
@@ -264,6 +287,9 @@ class EnemyChannel:
 	## Reported by game/, right after its enemy_spawned: enemy `enemy_id` flies
 	## in Squadron `squadron_id` of `size` members; `leader` marks the lead craft.
 	signal squadron_member_spawned(enemy_id: int, squadron_id: int, size: int, leader: bool)
+	## Reported by game/, just before a shot kill's enemy_destroyed: how far the
+	## enemy was from the player (units, on the play plane) when it was shot down.
+	signal kill_range_reported(enemy_id: int, distance: float)
 
 	func announce_spawn_requested(order: SpawnOrder) -> void:
 		spawn_requested.emit(order)
@@ -286,6 +312,9 @@ class EnemyChannel:
 		enemy_id: int, squadron_id: int, size: int, leader: bool
 	) -> void:
 		squadron_member_spawned.emit(enemy_id, squadron_id, size, leader)
+
+	func announce_kill_range_reported(enemy_id: int, distance: float) -> void:
+		kill_range_reported.emit(enemy_id, distance)
 
 
 ## The boss of the current Level.

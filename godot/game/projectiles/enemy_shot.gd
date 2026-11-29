@@ -31,6 +31,8 @@ static var _material: StandardMaterial3D
 var spec: ShotSpec
 var velocity: Vector3 = Vector3.ZERO
 var life_left: float = 0.0
+## Its near-miss state against the player (#144), stepped by the pool.
+var graze: GrazeWatch.State = GrazeWatch.State.CLEAR
 
 
 func _init() -> void:
@@ -43,6 +45,7 @@ func launch(shot_spec: ShotSpec, origin: Vector3, launch_velocity: Vector3) -> v
 	position = Vector3(origin.x, origin.y, 0.0)
 	velocity = Vector3(launch_velocity.x, launch_velocity.y, 0.0)
 	life_left = shot_spec.life
+	graze = GrazeWatch.State.CLEAR
 	visible = true
 	_orient()
 

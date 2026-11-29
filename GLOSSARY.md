@@ -49,8 +49,16 @@ The single extra life awarded once per Run when the score first reaches 100,000.
 _Avoid_: extra life, 1UP
 
 **Combo**:
-The score multiplier (x1 to x8) that rises with each kill made within 1.2 s of the last, and resets after 1.2 s without a kill or when the player takes damage.
+The score multiplier (x1 to x8) that rises with each kill made within 2.5 s of the last, and resets after 2.5 s without a kill or Graze, or when the player takes damage. The HUD shows its timer draining under the score.
 _Avoid_: streak, chain
+
+**Graze**:
+An enemy projectile or body that passes within 1.5 units of the mech's edge without touching it, while the mech is neither invulnerable nor destroyed. It scores 50 points and refills the Combo timer.
+_Avoid_: near miss, close call (except as the feel metric's name)
+
+**Point Blank**:
+A shot kill made with the enemy within 6 units of the mech. It scores x1.5 points, before the Combo.
+_Avoid_: close kill
 
 **Intel**:
 The codex of enemies and Bosses. An entry shows "???" until that enemy or Boss is first encountered in play, and stays unlocked.

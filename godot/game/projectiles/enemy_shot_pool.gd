@@ -4,11 +4,16 @@ extends Node3D
 ## allocates nodes in play. step() flies the live shots and checks each against
 ## the player by distance: a shot that reaches a live player strikes it with
 ## its spec's damage source and is spent, whether or not the hit lands (the
-## mech may be invulnerable). It draws every live shot as one MultiMesh: a unit
-## box sized and coloured per instance by its style, so any volley is one draw.
+## mech may be invulnerable). A shot that passes near the live player without
+## touching it is a graze (#144, GrazeWatch): shot_grazed, once per pass.
+## It draws every live shot as one MultiMesh: a unit box sized and coloured per
+## instance by its style, so any volley is one draw.
 
 ## A shot reached the player, or fizzled at the end of its life (for juice).
 signal shot_burst(position: Vector3, style: ShotSpec.Style, struck: bool)
+## A shot passed within RunRules.GRAZE_RADIUS of the player's edge and left
+## (or fizzled) without touching it.
+signal shot_grazed(position: Vector3)
 
 ## Instances added at a time when a style's MultiMesh runs out.
 const GROW_CHUNK: int = 32
@@ -60,6 +65,8 @@ func step(delta: float, target: CombatTarget) -> void:
 			continue
 		shot.step(delta, aim, alive)
 		if not shot.is_live():
+			if alive and shot.graze == GrazeWatch.State.NEAR:
+				shot_grazed.emit(shot.position)
 			shot_burst.emit(shot.position, shot.spec.style, false)
 			continue
 		if alive and _touches(shot, target):
@@ -68,6 +75,13 @@ func step(delta: float, target: CombatTarget) -> void:
 			)
 			shot.park()
 			shot_burst.emit(shot.position, shot.spec.style, true)
+		elif alive:
+			var before: GrazeWatch.State = shot.graze
+			shot.graze = GrazeWatch.step(
+				before, GrazeWatch.gap(shot.position, shot.spec.radius, target)
+			)
+			if GrazeWatch.grazed(before, shot.graze):
+				shot_grazed.emit(shot.position)
 	show_shots()
 
 

@@ -1,11 +1,12 @@
 class_name Hud
 extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
-## combo, the Boss Gauge and, in the Boss Fight, the boss's health bar, plus
-## the first-flight tutorial prompts (run.tutorial_prompt_*) with glyphs. The
-## pause keys (Esc, P, Start) are routed by UiRoot. The one on-screen pause
-## button is the touch controls' (game/input/touch_controls.gd, #25 and #84).
-## Everything lets the pointer through to the game, so touches reach the sticks.
+## combo with its draining timer bar under the score (#144), the Boss Gauge
+## and, in the Boss Fight, the boss's health bar, plus the first-flight
+## tutorial prompts (run.tutorial_prompt_*) with glyphs. The pause keys (Esc,
+## P, Start) are routed by UiRoot. The one on-screen pause button is the touch
+## controls' (game/input/touch_controls.gd, #25 and #84). Everything lets the
+## pointer through to the game, so touches reach the sticks.
 
 const BAR_SIZE: Vector2 = Vector2(220.0, 24.0)
 const WIDE_BAR_SIZE: Vector2 = Vector2(360.0, 22.0)
@@ -28,12 +29,20 @@ const ONE_UP_POP: float = 0.1
 const ONE_UP_HOLD: float = 0.8
 const ONE_UP_FADE: float = 0.4
 const GAUGE_FULL_PUNCH: float = 0.2
+## The combo timer's bar (#144): thin, right-aligned under the combo, so it sits
+## in the top row beside the score and clear of the pause button's room.
+const COMBO_BAR_SIZE: Vector2 = Vector2(140.0, 6.0)
+## Below this share of its window the combo timer turns hot, to say "kill now".
+const COMBO_LOW_SHARE: float = 0.3
+const COMBO_LOW_COLOR: Color = Color(1.0, 0.35, 0.3)
 
 var _top_row: HBoxContainer
 var _armor_bar: ProgressBar
 var _lives: LifeIcons
 var _score: Label
 var _combo: Label
+var _combo_bar: ProgressBar
+var _multiplier: int = 1
 var _gauge_row: Control
 var _gauge_bar: ProgressBar
 var _boss_row: Control
@@ -93,6 +102,16 @@ func score_text() -> String:
 ## The combo shown ("" when there is no combo).
 func combo_text() -> String:
 	return _combo.text if _combo.visible else ""
+
+
+## True while the combo timer's bar is shown (a combo window is running).
+func combo_timer_shown() -> bool:
+	return _combo_bar.visible
+
+
+## The combo timer left, as a share of its window (0 when none is running).
+func combo_timer_ratio() -> float:
+	return _combo_bar.ratio if _combo_bar.visible else 0.0
 
 
 ## The Armor the bar is heading to.
@@ -155,6 +174,7 @@ func _subscribe() -> void:
 			_bus.run.level_intro_completed.connect(_on_level_intro_completed),
 			_bus.run.score_changed.connect(_on_score_changed),
 			_bus.run.combo_changed.connect(_on_combo_changed),
+			_bus.run.combo_timer_changed.connect(_on_combo_timer_changed),
 			_bus.run.boss_gauge_changed.connect(_on_boss_gauge_changed),
 			_bus.player.armor_changed.connect(_on_armor_changed),
 			_bus.player.lives_changed.connect(_on_lives_changed),
@@ -183,7 +203,10 @@ func _request_pause() -> void:
 
 func _reset() -> void:
 	_score.text = UiFormat.score(0)
+	_multiplier = 1
 	_combo.visible = false
+	_combo_bar.visible = false
+	_combo_bar.value = 0.0
 	_gauge_bar.value = 0.0
 	_gauge_row.visible = true
 	_boss_row.visible = false
@@ -212,10 +235,31 @@ func _on_score_changed(total: int, _delta: int) -> void:
 
 
 func _on_combo_changed(multiplier: int) -> void:
-	_combo.visible = multiplier > 1
+	_multiplier = multiplier
 	_combo.text = "x%d COMBO" % multiplier
+	_show_combo()
 	if multiplier > 1:
 		TweenFx.punch(_combo, COMBO_PUNCH + COMBO_PUNCH_PER_STEP * multiplier)
+
+
+## The bar follows the ledger's timer exactly (it announces every tick), so it
+## drains with play time and holds still while paused.
+func _on_combo_timer_changed(seconds_left: float, window: float) -> void:
+	_combo_bar.max_value = maxf(window, 0.001)
+	var refilled: bool = seconds_left > _combo_bar.value + 0.001
+	_combo_bar.value = clampf(seconds_left, 0.0, _combo_bar.max_value)
+	_combo_bar.self_modulate = (
+		COMBO_LOW_COLOR if _combo_bar.ratio < COMBO_LOW_SHARE else Color.WHITE
+	)
+	_combo_bar.visible = seconds_left > 0.0
+	_show_combo()
+	if refilled and _multiplier <= 1:
+		TweenFx.punch(_combo_bar, COMBO_PUNCH)
+
+
+## The combo shows while it multiplies or while its window runs.
+func _show_combo() -> void:
+	_combo.visible = _multiplier > 1 or _combo_bar.visible
 
 
 func _on_boss_gauge_changed(points: int, threshold: int) -> void:
@@ -313,8 +357,12 @@ func _build_score() -> Control:
 	_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_combo = UiBuild.label("", &"ComboLabel")
 	_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_combo_bar = _bar(&"GaugeBar")
+	_combo_bar.custom_minimum_size = COMBO_BAR_SIZE
+	_combo_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
 	center.add_child(_score)
 	center.add_child(_combo)
+	center.add_child(_combo_bar)
 	return center
 
 

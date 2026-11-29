@@ -7,9 +7,11 @@ extends RefCounted
 ## so the order of Run-level steps never depends on signal order.
 ##
 ## Listens: flow.game_state_changed, player.player_fired, player.player_hit,
-## player.repair_collected, enemy.enemy_hit, enemy.enemy_destroyed,
-## enemy.enemy_left_play_sphere, enemy.squadron_member_spawned, boss.boss_hit.
-## Announces: run.kill_scored, run.score_changed, run.combo_changed,
+## player.repair_collected, player.graze_reported, enemy.enemy_hit,
+## enemy.kill_range_reported, enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
+## enemy.squadron_member_spawned, boss.boss_hit.
+## Announces: run.kill_scored, run.point_blank_scored, run.graze_scored,
+## run.score_changed, run.combo_changed, run.combo_timer_changed,
 ## run.squadron_cleared,
 ## player.armor_changed, player.invulnerability_started,
 ## player.invulnerability_ended, player.player_destroyed, player.life_lost,
@@ -24,6 +26,13 @@ extends RefCounted
 ## (once; no combo, and not into the Boss Gauge) and announces squadron_cleared
 ## at the last kill. A member that escapes the Play Sphere, crashes, or dies
 ## without scoring spoils its squadron's bonus. A new Level forgets them all.
+##
+## Risk pays (#144): a shot kill whose kill_range_reported (the one just before
+## its enemy_destroyed) is within RunRules.POINT_BLANK_RANGE scores the
+## point-blank bonus. A graze scores RunRules.GRAZE_POINTS and refills the
+## combo timer, only in timed phases while the player is neither down nor
+## invulnerable. The combo timer is announced on every refill, on every tick
+## while it drains, and as 0 when it resets.
 ##
 ## Developer commands (#116, through DevCommands): developer invulnerability
 ## (hits are ignored while it is on, and a Run started with it on is
@@ -51,6 +60,9 @@ var _down: bool = false
 var _invulnerable_left: float = 0.0
 var _multiplier: int = 1
 var _combo_left: float = 0.0
+## The enemy and range of the last kill_range_reported (-1: none pending).
+var _range_enemy_id: int = -1
+var _range: float = -1.0
 var _run_time: float = 0.0
 var _run_kills: int = 0
 var _level_number: int = 1
@@ -73,7 +85,9 @@ func _init(events: EventBus) -> void:
 		_events.player.player_fired.connect(_on_player_fired),
 		_events.player.player_hit.connect(_on_player_hit),
 		_events.player.repair_collected.connect(_on_repair_collected),
+		_events.player.graze_reported.connect(_on_graze_reported),
 		_events.enemy.enemy_hit.connect(_on_enemy_hit),
+		_events.enemy.kill_range_reported.connect(_on_kill_range_reported),
 		_events.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
 		_events.enemy.enemy_left_play_sphere.connect(_on_enemy_left_play_sphere),
 		_events.enemy.squadron_member_spawned.connect(_on_squadron_member_spawned),
@@ -92,12 +106,14 @@ func start_run() -> void:
 	_invulnerable_left = 0.0
 	_multiplier = 1
 	_combo_left = 0.0
+	_range_enemy_id = -1
 	_run_time = 0.0
 	_run_kills = 0
 	_dev_assisted = _dev_invulnerable
 	start_level(1)
 	_events.run.announce_score_changed(_score, 0)
 	_events.run.announce_combo_changed(_multiplier)
+	_events.run.announce_combo_timer_changed(0.0, RunRules.COMBO_WINDOW)
 	_events.player.announce_armor_changed(_armor, RunRules.MAX_ARMOR, 0)
 	_events.player.announce_lives_changed(_lives)
 
@@ -208,7 +224,11 @@ func tick(delta: float) -> void:
 	if _combo_left > 0.0:
 		_combo_left -= delta
 		if _combo_left <= 0.0:
+			_combo_left = 0.0
+			_events.run.announce_combo_timer_changed(0.0, RunRules.COMBO_WINDOW)
 			_reset_combo()
+		else:
+			_events.run.announce_combo_timer_changed(_combo_left, RunRules.COMBO_WINDOW)
 	if _invulnerable_left > 0.0:
 		_invulnerable_left -= delta
 		if _invulnerable_left <= 0.0:
@@ -269,6 +289,8 @@ func _on_boss_hit(_damage: int, _position: Vector3) -> void:
 func _on_enemy_destroyed(
 	enemy_id: int, kind: EnemyKind.Kind, position: Vector3, cause: DestroyCause.Cause
 ) -> void:
+	var distance: float = _range if enemy_id == _range_enemy_id else -1.0
+	_range_enemy_id = -1
 	if cause != DestroyCause.Cause.SHOT or not GameState.is_timed(_phase) or _down:
 		_spoil_squadron(enemy_id)
 		return
@@ -276,11 +298,15 @@ func _on_enemy_destroyed(
 	_level_kills += 1
 	var before: int = _multiplier
 	_multiplier = mini(_multiplier + 1, RunRules.COMBO_MAX_MULTIPLIER) if _combo_left > 0.0 else 1
-	_combo_left = RunRules.COMBO_WINDOW
+	_refill_combo()
 	if _multiplier != before:
 		_events.run.announce_combo_changed(_multiplier)
-	var points: int = RunRules.kill_points(kind) * _multiplier
+	var base: int = RunRules.ranged_kill_points(kind, distance)
+	var points: int = base * _multiplier
 	_events.run.announce_kill_scored(points, _multiplier, position)
+	if RunRules.is_point_blank(distance):
+		var bonus: int = (base - RunRules.kill_points(kind)) * _multiplier
+		_events.run.announce_point_blank_scored(bonus, position)
 	_add_points(points)
 	_count_squadron_kill(enemy_id, kind, position)
 
@@ -323,6 +349,19 @@ func _count_squadron_kill(enemy_id: int, kind: EnemyKind.Kind, position: Vector3
 	var bonus: int = RunRules.squadron_bonus(account.points)
 	_add_points(bonus)
 	_events.run.announce_squadron_cleared(squadron_id, bonus, position)
+
+
+func _on_kill_range_reported(enemy_id: int, distance: float) -> void:
+	_range_enemy_id = enemy_id
+	_range = distance
+
+
+func _on_graze_reported(position: Vector3) -> void:
+	if not GameState.is_timed(_phase) or _down or _invulnerable_left > 0.0:
+		return
+	_refill_combo()
+	_events.run.announce_graze_scored(RunRules.GRAZE_POINTS, position)
+	_add_points(RunRules.GRAZE_POINTS)
 
 
 func _on_player_hit(source: DamageSource.Source, position: Vector3, attack_damage: int) -> void:
@@ -374,7 +413,14 @@ func _add_points(points: int) -> void:
 		_events.player.announce_lives_changed(_lives)
 
 
+func _refill_combo() -> void:
+	_combo_left = RunRules.COMBO_WINDOW
+	_events.run.announce_combo_timer_changed(_combo_left, RunRules.COMBO_WINDOW)
+
+
 func _reset_combo() -> void:
+	if _combo_left > 0.0:
+		_events.run.announce_combo_timer_changed(0.0, RunRules.COMBO_WINDOW)
 	_combo_left = 0.0
 	if _multiplier != 1:
 		_multiplier = 1

@@ -296,6 +296,8 @@ func _log_run(c: EventBus.RunChannel) -> Array[int]:
 		c.score_changed.connect(_on_two.bind("run.score_changed")),
 		c.combo_changed.connect(_on_one.bind("run.combo_changed")),
 		c.squadron_cleared.connect(_on_three.bind("run.squadron_cleared")),
+		c.graze_scored.connect(_on_two.bind("run.graze_scored")),
+		c.point_blank_scored.connect(_on_two.bind("run.point_blank_scored")),
 	]
 
 
