@@ -182,6 +182,19 @@ test_guard_flags_threat_model_changes() {
   [ "${rc}" = 0 ]
 }
 
+# The engine loads these over project.godot, so they are verification paths.
+test_guard_flags_engine_override_config() {
+  for cfg in godot/override.cfg godot/project.binary; do
+    r="$(guard_repo)"
+    guard="$(pwd)/scripts/checks/verification-guard"
+    mkdir -p "${r}/godot"
+    printf 'changed\n' >"${r}/${cfg}"
+    commit_all "${r}"
+    rc="$(run_guard "${r}")"
+    [ "${rc}" = 3 ] || return 1
+  done
+}
+
 test_guard_flags_godot_pins() {
   for pin in .godot-version .godot-sha512sums godot/addons.sha256; do
     r="$(guard_repo)"
