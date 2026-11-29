@@ -36,6 +36,8 @@ signal squadron_broke(position: Vector3, size: int)
 
 ## Hits one player shot deals to an enemy (Heavy: 4 HP = 4 shots).
 const PLAYER_SHOT_HITS: int = 1
+## resolve_shot_through() hit nothing.
+const NO_ENEMY: int = -1
 
 var _events: EventBus
 var _rng: RandomNumberGenerator
@@ -144,17 +146,27 @@ func telegraph_glows() -> TelegraphGlows:
 ## `enemy_hit`, then `enemy_destroyed` with cause SHOT if that was its last).
 ## Returns true when it hit, so the caller spends the shot.
 func resolve_shot(at: Vector3, shot_radius: float, direction: Vector3) -> bool:
+	return resolve_shot_through(at, shot_radius, direction, []) != NO_ENEMY
+
+
+## A piercing shot (#145) as resolve_shot(), except that it skips the enemies
+## whose ids are in `passed` (the ones it already went through). Returns the id
+## of the enemy it hit, or NO_ENEMY.
+func resolve_shot_through(
+	at: Vector3, shot_radius: float, direction: Vector3, passed: Array[int]
+) -> int:
 	for enemy: Enemy in _enemies:
-		if not enemy.is_active():
+		if not enemy.is_active() or passed.has(enemy.enemy_id):
 			continue
 		if _plane_distance(enemy.position, at) > enemy.radius() + shot_radius:
 			continue
-		_events.enemy.announce_enemy_hit(enemy.enemy_id, enemy.position)
+		var hit_id: int = enemy.enemy_id
+		_events.enemy.announce_enemy_hit(hit_id, enemy.position)
 		_break_flight(enemy.squadron_id)
 		if enemy.take_hits(PLAYER_SHOT_HITS, direction):
 			_destroy(enemy, DestroyCause.Cause.SHOT)
-		return true
-	return false
+		return hit_id
+	return NO_ENEMY
 
 
 ## Put an enemy of `kind` in play at `at`, heading along `heading`, and report

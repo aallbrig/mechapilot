@@ -313,6 +313,11 @@ func _log_player(c: EventBus.PlayerChannel) -> Array[int]:
 		c.player_respawned.connect(_log.bind("player.player_respawned", [])),
 		c.repair_kit_dropped.connect(_on_one.bind("player.repair_kit_dropped")),
 		c.repair_collected.connect(_on_one.bind("player.repair_collected")),
+		c.power_up_dropped.connect(_on_two.bind("player.power_up_dropped")),
+		c.power_up_collected.connect(_on_two.bind("player.power_up_collected")),
+		c.power_up_started.connect(_on_two.bind("player.power_up_started")),
+		c.power_up_ended.connect(_on_one.bind("player.power_up_ended")),
+		c.shield_absorbed.connect(_on_one.bind("player.shield_absorbed")),
 	]
 
 

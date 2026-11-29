@@ -7,6 +7,8 @@ extends CanvasLayer
 ##   boss warning      a red edge that pulses for the Boss Warning
 ##   desaturate        the world drains to grey when the mech is destroyed and
 ##                     comes back on respawn, a new Run or the Title
+##   power-up flash    a quick full-screen flash in the colour of a power-up
+##                     as it is collected (#145); softer with flashes reduced
 ##
 ## It runs in real time, so hit-stop and slow-mo never freeze it. Reduced motion
 ## stops the pulsing (the edges hold steady instead). Canvas shaders only, so it
@@ -28,6 +30,11 @@ const WARNING_LEVEL: float = 0.8
 const PULSE_SPEED: float = 9.0
 ## How fast the world drains to grey and back (per second).
 const DESATURATE_SPEED: float = 2.5
+## The power-up flash (#145): its peak opacity (and with flashes reduced), and
+## how fast it fades (opacity per second).
+const FLASH_PEAK: float = 0.35
+const FLASH_PEAK_REDUCED: float = 0.12
+const FLASH_FADE: float = 1.6
 const VIGNETTE_SHADER: String = """
 shader_type canvas_item;
 
@@ -58,6 +65,8 @@ var _real_time: RealClock = RealClock.new()
 var _vignette: ColorRect = ColorRect.new()
 var _desaturate: ColorRect = ColorRect.new()
 var _vignette_material: ShaderMaterial = ShaderMaterial.new()
+var _flash: ColorRect = ColorRect.new()
+var _flash_level: float = 0.0
 var _desaturate_material: ShaderMaterial = ShaderMaterial.new()
 var _damage: float = 0.0
 var _low_armor: bool = false
@@ -78,6 +87,10 @@ func _init() -> void:
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rect.color = Color.WHITE
 		add_child(rect)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.color = Color(1.0, 1.0, 1.0, 0.0)
+	add_child(_flash)
 	_desaturate.material = _desaturate_material
 	_vignette.material = _vignette_material
 	_show()
@@ -99,6 +112,7 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_respawned.connect(_on_restored),
 				bus.run.run_started.connect(_on_run_started),
 				bus.boss.boss_warning_started.connect(_on_boss_warning_started),
+				bus.player.power_up_collected.connect(_on_power_up_collected),
 				bus.flow.game_state_changed.connect(_on_game_state_changed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
@@ -112,7 +126,13 @@ func advance(real_delta: float) -> void:
 	_damage = maxf(0.0, _damage - DAMAGE_FADE * real_delta)
 	_warning_left = maxf(0.0, _warning_left - real_delta)
 	_desaturation = move_toward(_desaturation, _desaturate_to, DESATURATE_SPEED * real_delta)
+	_flash_level = maxf(0.0, _flash_level - FLASH_FADE * real_delta)
 	_show()
+
+
+## The power-up flash's opacity now (0..1).
+func flash() -> float:
+	return _flash_level
 
 
 ## The red edge's strength now (0..1).
@@ -147,6 +167,8 @@ func _show() -> void:
 	_vignette_material.set_shader_parameter(&"intensity", level)
 	_desaturate.visible = _desaturation > 0.0
 	_desaturate_material.set_shader_parameter(&"amount", _desaturation)
+	_flash.visible = _flash_level > 0.0
+	_flash.color.a = _flash_level
 
 
 func _clear() -> void:
@@ -155,6 +177,7 @@ func _clear() -> void:
 	_warning_left = 0.0
 	_desaturate_to = 0.0
 	_desaturation = 0.0
+	_flash_level = 0.0
 	_show()
 
 
@@ -193,6 +216,13 @@ func _on_boss_warning_started(_boss_name: String, duration: float) -> void:
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:
 	if to == GameState.Phase.TITLE or to == GameState.Phase.LEVEL_CLEAR:
 		_clear()
+
+
+func _on_power_up_collected(kind: PowerUp.Kind, _position: Vector3) -> void:
+	var color: Color = PowerUp.color_of(kind)
+	_flash_level = FLASH_PEAK if _pulses else FLASH_PEAK_REDUCED
+	_flash.color = Color(color.r, color.g, color.b, _flash_level)
+	_show()
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

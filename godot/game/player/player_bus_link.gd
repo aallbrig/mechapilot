@@ -7,6 +7,8 @@ extends Node
 ##              PlayerMech.fired         -> player.player_fired
 ##              ShotPool.missed          -> player.shot_missed (when the mech has a pool)
 ##              PlayerMech.repaired      -> player.repair_collected
+##              PlayerMech.pickup_collected -> player.power_up_collected (#145)
+##              PowerUpGear.shield_broke -> player.shield_absorbed (#145)
 ##              PlayerInput.device_changed -> flow.input_device_changed
 ##   decided    player.armor_changed (a loss)  -> PlayerMech.react_to_hit()
 ##              player.invulnerability_started -> PlayerMech.guard_for()
@@ -15,6 +17,8 @@ extends Node
 ##              player.player_respawned        -> PlayerMech.respawn() where it fell
 ##              run.run_started                -> end_guard(), then respawn() at the origin
 ##              flow.game_state_changed        -> PlayerMech.drop_queued_tap()
+##              player.power_up_started        -> PowerUpGear.equip() (#145)
+##              player.power_up_ended          -> PowerUpGear.unequip() (#145)
 ##
 ## Once linked, the mech stops guarding itself: the RunLedger owns the window.
 ## Hits are not forwarded from here: CombatTarget.strike() (through
@@ -37,6 +41,10 @@ func link(bus: EventBus, player: PlayerMech, input: PlayerInput) -> void:
 	if player.shots != null:
 		_check(player.shots.missed.connect(bus.player.announce_shot_missed) as Error)
 	_check(player.repaired.connect(bus.player.announce_repair_collected) as Error)
+	_check(player.pickup_collected.connect(bus.player.announce_power_up_collected) as Error)
+	_check(player.gear().shield_broke.connect(bus.player.announce_shield_absorbed) as Error)
+	_check(bus.player.power_up_started.connect(_on_power_up_started) as Error)
+	_check(bus.player.power_up_ended.connect(player.gear().unequip) as Error)
 	_check(input.device_changed.connect(bus.flow.announce_input_device_changed) as Error)
 	_check(bus.player.armor_changed.connect(_on_armor_changed) as Error)
 	_check(bus.player.invulnerability_started.connect(player.guard_for) as Error)
@@ -55,6 +63,10 @@ func error_count() -> int:
 func _on_armor_changed(_armor: int, _max_armor: int, delta: int) -> void:
 	if delta < 0:
 		_player.react_to_hit()
+
+
+func _on_power_up_started(kind: PowerUp.Kind, _duration: float) -> void:
+	_player.gear().equip(kind)
 
 
 func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> void:

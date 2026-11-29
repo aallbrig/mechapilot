@@ -3,7 +3,7 @@ extends RefCounted
 ## The game guide's How to Play pages (#73, #75): one short illustrated page
 ## per topic, each with the controls of the current device.
 
-enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, BOSSES, LEVELS }
+enum Topic { CONTROLS, MOVING, AIMING, ARMOR, LIVES, COMBOS, SQUADRONS, POWER_UPS, BOSSES, LEVELS }
 
 const TITLES: Dictionary[Topic, String] = {
 	Topic.CONTROLS: "CONTROLS",
@@ -13,6 +13,7 @@ const TITLES: Dictionary[Topic, String] = {
 	Topic.LIVES: "LIVES AND THE BONUS LIFE",
 	Topic.COMBOS: "COMBOS",
 	Topic.SQUADRONS: "SQUADRONS",
+	Topic.POWER_UPS: "POWER-UPS",
 	Topic.BOSSES: "THE BOSS GAUGE AND BOSSES",
 	Topic.LEVELS: "LEVELS",
 }
@@ -54,6 +55,11 @@ const BODIES: Dictionary[Topic, String] = {
 		"Squadrons sweep in as one formation behind a ringed leader, then break apart"
 		+ " when you close in. Shoot down every one of them and they pay their points again."
 	),
+	Topic.POWER_UPS:
+	(
+		"Leaders drop power-ups for 10 seconds: Spread fires three arcs, Rapid doubles"
+		+ " fire, Pierce cuts through, Shield blocks a hit. Same again refreshes; new replaces."
+	),
 	Topic.BOSSES:
 	(
 		"Points fill the Boss Gauge; when it is full, the boss arrives. Its attacks"
@@ -81,6 +87,8 @@ static func controls(topic: Topic, device: InputDevice.Kind) -> Array[InputGlyph
 			return [InputGlyphs.Segment.new(InputGlyphs.move(device), "move")]
 		Topic.ARMOR:
 			return [InputGlyphs.Segment.new(InputGlyphs.move(device), "fly through Repair Kits")]
+		Topic.POWER_UPS:
+			return [InputGlyphs.Segment.new(InputGlyphs.move(device), "fly through power-ups")]
 		Topic.LIVES, Topic.LEVELS:
 			return [InputGlyphs.Segment.new(InputGlyphs.pause(device), "pause")]
 		_:

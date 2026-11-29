@@ -70,6 +70,7 @@ func test_how_to_play_has_a_page_per_topic() -> void:
 				"LIVES AND THE BONUS LIFE",
 				"COMBOS",
 				"SQUADRONS",
+				"POWER-UPS",
 				"THE BOSS GAUGE AND BOSSES",
 				"LEVELS",
 			]
@@ -104,6 +105,14 @@ func test_how_to_play_states_the_rules() -> void:
 		[
 			"ringed leader",
 			"pay their points again" if RunRules.SQUADRON_BONUS_SHARE == 1 else "unstated share",
+		],
+		GuidePages.Topic.POWER_UPS:
+		[
+			"for %d seconds" % roundi(PowerUp.DURATION),
+			"three" if PowerUp.SPREAD_ARCS == 3 else "unstated arcs",
+			"doubles" if is_equal_approx(PowerUp.RAPID_INTERVAL_SCALE, 0.5) else "unstated rate",
+			"refreshes",
+			"replaces",
 		],
 		GuidePages.Topic.LEVELS:
 		[
@@ -207,10 +216,16 @@ func test_intel_lists_every_enemy_and_boss() -> void:
 	var missing: Array[String] = []
 	for entry: IntelEntry in catalog:
 		bosses += 1 if entry.boss else 0
-		if entry.description.is_empty() or entry.hit_points <= 0 or entry.points <= 0:
+		# A power-up (#145) has no hit points or points: it lasts for its seconds.
+		var stats: bool = (
+			entry.seconds > 0.0
+			if entry.is_power_up()
+			else entry.hit_points > 0 and entry.points > 0
+		)
+		if entry.description.is_empty() or not stats:
 			missing.append(str(entry.id))
 	var _all: GdUnitAssert = assert_int(catalog.size()).is_equal(
-		EnemyKind.IDS.size() + RunRules.LEVEL_COUNT
+		EnemyKind.IDS.size() + RunRules.LEVEL_COUNT + PowerUp.IDS.size()
 	)
 	var _six_bosses: GdUnitAssert = assert_int(bosses).is_equal(RunRules.LEVEL_COUNT)
 	var _complete: GdUnitAssert = assert_array(missing).is_empty()

@@ -1,11 +1,13 @@
 class_name IntelCodex
 extends RefCounted
-## Intel unlocks (#73): an enemy kind or a boss stays "???" in the Intel codex
-## until it is first encountered in play, and the unlock persists through a
-## DocumentStore. Only ids in the known catalog can unlock.
+## Intel unlocks (#73): an enemy kind, a boss or a power-up (#145) stays "???"
+## in the Intel codex until it is first encountered in play (a power-up: first
+## collected), and the unlock persists through a DocumentStore. Only ids in the
+## known catalog can unlock.
 ##
 ## Listens: flow.game_state_changed (encounters count only during play, not
-## the Title's attract mode), enemy.enemy_spawned and boss.boss_summoned.
+## the Title's attract mode), enemy.enemy_spawned, boss.boss_summoned and
+## player.power_up_started.
 ## Announces: profile.intel_unlocked (first encounter), and on restore()
 ## profile.intel_catalog_changed (what the codex lists) and profile.intel_changed.
 
@@ -35,21 +37,27 @@ func _init(
 		_events.flow.game_state_changed.connect(_on_game_state_changed),
 		_events.enemy.enemy_spawned.connect(_on_enemy_spawned),
 		_events.boss.boss_summoned.connect(_on_boss_summoned),
+		_events.player.power_up_started.connect(_on_power_up_started),
 	]
 	Subscriptions.require_ok("IntelCodex", subscribed)
 
 
-## The catalog for a Run: every enemy kind, then every Level's boss.
+## The catalog for a Run: every enemy kind, then every Level's boss, then
+## every power-up.
 static func catalog(levels: Array[LevelDefinition]) -> Array[StringName]:
 	var ids: Array[StringName] = EnemyKind.IDS.duplicate()
 	for level: LevelDefinition in levels:
 		if not ids.has(level.boss.id):
 			ids.append(level.boss.id)
+	for id: StringName in PowerUp.IDS:
+		if not ids.has(id):
+			ids.append(id)
 	return ids
 
 
 ## The codex's entries for a Run, in catalog() order: every enemy kind (from
-## EnemyRoster), then every Level's boss (its health, and 5,000 x its Level).
+## EnemyRoster), then every Level's boss (its health, and 5,000 x its Level),
+## then every power-up (#145).
 static func entries_for(levels: Array[LevelDefinition]) -> Array[IntelEntry]:
 	var entries: Array[IntelEntry] = []
 	for kind: int in EnemyKind.Kind.size():
@@ -66,6 +74,8 @@ static func entries_for(levels: Array[LevelDefinition]) -> Array[IntelEntry]:
 				true
 			)
 		)
+	for kind: int in PowerUp.Kind.size():
+		entries.append(IntelEntry.for_power_up(kind as PowerUp.Kind))
 	return entries
 
 
@@ -123,3 +133,8 @@ func _on_boss_summoned(
 ) -> void:
 	if GameState.is_play(_phase):
 		var _new: bool = unlock(boss_id)
+
+
+func _on_power_up_started(kind: PowerUp.Kind, _duration: float) -> void:
+	if GameState.is_play(_phase):
+		var _new: bool = unlock(PowerUp.id_of(kind))

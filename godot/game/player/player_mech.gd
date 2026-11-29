@@ -11,6 +11,12 @@ extends Node3D
 ## destroy() (the death ragdoll) and respawn(). Standalone (`self_guarding`, used
 ## before it is linked and in tests) take_hit() also guards and reacts by itself.
 ##
+## Power-ups (#145): the rules decide which one is active, and the mech wears
+## it through its PowerUpGear (gear()): Spread fans each trigger pull into
+## several arcs, Rapid shortens the fire interval, Pierce dresses the shots,
+## and the Shield takes the next hit before take_hit() reports it. Pickups
+## report through collect_power_up().
+##
 ## It reaches only the nodes it is given: `input`, `shots`, `debris` and `view`.
 
 ## The pilot started steering (the move input crossed the thrust deadzone).
@@ -28,6 +34,8 @@ signal destroyed(position: Vector3)
 signal respawned(position: Vector3)
 ## One frame of motion, for flames, vapor and eye trails (feedback/).
 signal motion_sampled(sample: MechMotionSample)
+## A power-up pickup of `kind` was flown through at `position` (#145).
+signal pickup_collected(kind: PowerUp.Kind, position: Vector3)
 
 ## Aim at a cursor or tap only when it is at least this far from the mech (units).
 const MIN_POINT_AIM: float = 0.5
@@ -71,6 +79,7 @@ var _was_steering: bool = false
 var _flash_left: float = 0.0
 var _alive: bool = true
 var _last_hit_direction: Vector3 = Vector3.ZERO
+var _gear: PowerUpGear
 
 
 func _init() -> void:
@@ -78,6 +87,8 @@ func _init() -> void:
 	add_child(_model)
 	_animator = MechAnimator.new(_model)
 	velocity = tuning.spawn_velocity
+	_gear = PowerUpGear.new(tuning.contact_radius())
+	add_child(_gear)
 
 
 func _ready() -> void:
@@ -98,6 +109,7 @@ func tick(delta: float, intent: PilotIntent) -> void:
 		return
 	_guard.tick(delta)
 	_model.visible = _guard.blink_visible(tuning.blink_rate, tuning.blink_hidden_share)
+	_gear.tick(delta)
 	if _flash_left > 0.0:
 		_flash_left -= delta
 		_model.set_flash(_flash_left > 0.0)
@@ -158,7 +170,7 @@ func drop_queued_tap() -> void:
 ## Report a hit from `source` travelling along `direction`. Returns false (and
 ## does nothing) while invulnerable or destroyed.
 func take_hit(source: DamageSource.Source, direction: Vector3, attack_damage: int = 0) -> bool:
-	if not _alive or _guard.is_active():
+	if not _alive or _guard.is_active() or _gear.absorb():
 		return false
 	_last_hit_direction = Vector3(direction.x, direction.y, 0.0)
 	if self_guarding:
@@ -200,6 +212,18 @@ func repair() -> void:
 	repaired.emit(global_position)
 
 
+## Report flying through a power-up pickup of `kind` (the rules activate it).
+func collect_power_up(kind: PowerUp.Kind) -> void:
+	if not _alive:
+		return
+	pickup_collected.emit(kind, global_position)
+
+
+## The power-up the mech wears (#145).
+func gear() -> PowerUpGear:
+	return _gear
+
+
 ## Break apart into the death ragdoll. The mech stays hidden until respawn().
 func destroy() -> void:
 	if not _alive:
@@ -209,6 +233,7 @@ func destroy() -> void:
 		debris.burst(_model.meshes(), _model.global_position, velocity, rng)
 	_model.visible = false
 	_model.set_flash(false)
+	_gear.show_with_mech(false)
 	destroyed.emit(global_position)
 
 
@@ -229,6 +254,8 @@ func respawn(at: Vector3) -> void:
 	_flash_left = 0.0
 	_model.set_flash(false)
 	_model.visible = true
+	_gear.reset_grace()
+	_gear.show_with_mech(true)
 	_animator.reset(_model)
 	if self_guarding:
 		_guard.clear()
@@ -288,16 +315,21 @@ func _face_aim() -> void:
 
 func _fire() -> void:
 	# Carry at most one interval of debt, so a long frame can't queue a burst.
-	_cooldown = maxf(_cooldown, -tuning.fire_interval) + tuning.fire_interval
+	var interval: float = _gear.fire_interval(tuning.fire_interval)
+	_cooldown = maxf(_cooldown, -interval) + interval
 	_since_shot = 0.0
 	var spread: float = rng.randf_range(-tuning.shot_spread, tuning.shot_spread)
 	var dir: Vector3 = aim_direction.rotated(Vector3.BACK, spread)
 	var muzzle: Vector3 = _model.muzzle_position() if _model.is_inside_tree() else global_position
-	var launch: Vector3 = Ballistics.launch_velocity(
-		dir, velocity, tuning.shot_speed, tuning.shot_inherit
-	)
-	if shots != null:
-		var _shot: PlayerShot = shots.fire(muzzle, launch, tuning.shot_life, tuning.shot_gravity)
+	var arcs: int = _gear.arcs()
+	for arc: int in arcs:
+		var fan: float = (float(arc) - float(arcs - 1) * 0.5) * PowerUp.SPREAD_ANGLE
+		var launch: Vector3 = Ballistics.launch_velocity(
+			dir.rotated(Vector3.BACK, fan), velocity, tuning.shot_speed, tuning.shot_inherit
+		)
+		if shots != null:
+			var shot: PlayerShot = shots.fire(muzzle, launch, tuning.shot_life, tuning.shot_gravity)
+			shot.dress(_gear.look())
 	velocity -= dir * tuning.recoil
 	_animator.impulse(-dir, facing, rng)
 	fired.emit(muzzle, dir)

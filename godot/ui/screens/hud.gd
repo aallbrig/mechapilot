@@ -2,7 +2,10 @@ class_name Hud
 extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
 ## combo, the Boss Gauge and, in the Boss Fight, the boss's health bar, plus
-## the first-flight tutorial prompts (run.tutorial_prompt_*) with glyphs. The
+## the first-flight tutorial prompts (run.tutorial_prompt_*) with glyphs, and
+## the active power-up's countdown ring (#145) under the lives, at the top left:
+## clear of the Boss Gauge (bottom centre), the thumb zones (bottom corners),
+## the Pause and DEV buttons (top and bottom right) and the combo. The
 ## pause keys (Esc, P, Start) are routed by UiRoot. The one on-screen pause
 ## button is the touch controls' (game/input/touch_controls.gd, #25 and #84).
 ## Everything lets the pointer through to the game, so touches reach the sticks.
@@ -41,6 +44,8 @@ var _boss_name: Label
 var _boss_bar: ProgressBar
 var _one_up: Label
 var _tutorial: TutorialBanner
+var _power_up: PowerUpRing
+var _phase: GameState.Phase = GameState.Phase.BOOT
 
 
 func _ready() -> void:
@@ -142,6 +147,42 @@ func request_pause() -> void:
 	_request_pause()
 
 
+## The active power-up's name as shown ("" when none).
+func power_up_text() -> String:
+	return _power_up.text() if _power_up.visible else ""
+
+
+## The power-up ring's fill: the share of its time left (0 when none).
+func power_up_ratio() -> float:
+	return _power_up.ratio() if _power_up.visible else 0.0
+
+
+## Seconds left on the power-up shown.
+func power_up_time_left() -> float:
+	return _power_up.time_left()
+
+
+## The power-up ring (ring and name), in canvas coordinates.
+func power_up_rect() -> Rect2:
+	return _power_up.get_global_rect()
+
+
+## The combo label, in canvas coordinates.
+func combo_rect() -> Rect2:
+	return _combo.get_global_rect()
+
+
+## Runs the power-up ring's countdown on by `delta` seconds, in timed play only
+## (the rules' clock holds through Pause, the Level Intro and Level Clear too).
+func advance(delta: float) -> void:
+	if GameState.is_timed(_phase):
+		_power_up.advance(delta)
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
 ## The tutorial prompt shown, glyphs in brackets ("" when none).
 func tutorial_text() -> String:
 	return _tutorial.text()
@@ -164,6 +205,9 @@ func _subscribe() -> void:
 			_bus.boss.boss_defeated.connect(_on_boss_defeated),
 			_bus.run.tutorial_prompt_shown.connect(_on_tutorial_prompt_shown),
 			_bus.run.tutorial_prompt_dismissed.connect(_tutorial.dismiss),
+			_bus.player.power_up_started.connect(_on_power_up_started),
+			_bus.player.power_up_ended.connect(_power_up.clear),
+			_bus.flow.game_state_changed.connect(_on_game_state_changed),
 		]
 	)
 
@@ -177,6 +221,14 @@ func _on_tutorial_prompt_shown(prompt: TutorialPrompt.Id) -> void:
 	_tutorial.show_prompt(prompt)
 
 
+func _on_power_up_started(kind: PowerUp.Kind, duration: float) -> void:
+	_power_up.show_power_up(kind, duration)
+
+
+func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:
+	_phase = to
+
+
 func _request_pause() -> void:
 	_bus.flow.announce_pause_requested()
 
@@ -188,6 +240,7 @@ func _reset() -> void:
 	_gauge_row.visible = true
 	_boss_row.visible = false
 	_armor_bar.value = _armor_bar.max_value
+	_power_up.clear_all()
 
 
 func _on_run_started(_level_number: int) -> void:
@@ -300,6 +353,9 @@ func _build_status() -> Control:
 	status.add_child(holder)
 	_lives = LifeIcons.new()
 	status.add_child(_lives)
+	_power_up = PowerUpRing.new()
+	_power_up.name = "PowerUpRing"
+	status.add_child(_power_up)
 	for child: Node in status.get_children():
 		(child as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return status
