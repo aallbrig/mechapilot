@@ -12,7 +12,7 @@ const NAMES: Array[String] = ["Spread", "Rapid", "Pierce", "Shield"]
 const DESCRIPTIONS: Array[String] = [
 	"Every trigger pull fires three arcs in a fan.",
 	"Halves the time between shots: twice the fire rate.",
-	"Glowing shots punch through every enemy in their path.",
+	"Glowing shots punch through enemies in their path. Bosses stop them.",
 	"A bubble that absorbs the next hit, then pops.",
 ]
 ## The colour each kind wears: pickup, shots, HUD ring and pop-up.

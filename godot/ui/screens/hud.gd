@@ -174,6 +174,8 @@ func combo_rect() -> Rect2:
 
 ## Runs the power-up ring's countdown on by `delta` seconds, in timed play only
 ## (the rules' clock holds through Pause, the Level Intro and Level Clear too).
+## The rules' clock is the source of truth: each whole second it reports the
+## time left (player.power_up_clock_changed) and the ring snaps to it.
 func advance(delta: float) -> void:
 	if GameState.is_timed(_phase):
 		_power_up.advance(delta)
@@ -207,6 +209,7 @@ func _subscribe() -> void:
 			_bus.run.tutorial_prompt_dismissed.connect(_tutorial.dismiss),
 			_bus.player.power_up_started.connect(_on_power_up_started),
 			_bus.player.power_up_ended.connect(_power_up.clear),
+			_bus.player.power_up_clock_changed.connect(_power_up.sync),
 			_bus.flow.game_state_changed.connect(_on_game_state_changed),
 		]
 	)

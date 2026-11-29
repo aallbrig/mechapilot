@@ -100,6 +100,15 @@ func clear_all() -> void:
 	visible = false
 
 
+## Sets the time left to the rules' clock (player.power_up_clock_changed), so
+## the ring never drifts from it; advance() only smooths between reports.
+func sync(kind: PowerUp.Kind, seconds_left: float) -> void:
+	if _kind != kind:
+		return
+	_left = clampf(seconds_left, 0.0, _total)
+	_redraw()
+
+
 ## Runs the countdown on by `delta` seconds.
 func advance(delta: float) -> void:
 	if _kind < 0:

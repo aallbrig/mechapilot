@@ -45,7 +45,7 @@ A pickup that restores 30 Armor when the player flies through it. Kills sometime
 _Avoid_: health pack, Power-up (a Power-up is timed and changes firing)
 
 **Power-up**:
-A timed pickup that changes how the mech fights for 10 seconds: Spread (three arcs per shot), Rapid (double fire rate), Pierce (shots pass through enemies) or Shield (a bubble that absorbs the next hit). Squadron leaders and Squadron clears always drop one; other kills rarely do. Only one is active at a time: the same one again refreshes it and a different one replaces it.
+A timed pickup that changes how the mech fights for 10 seconds: Spread (three arcs per shot), Rapid (double fire rate), Pierce (shots pass through enemies) or Shield (a bubble that absorbs the next hit). Each Squadron drops exactly one (where its leader falls, or at the clear); other kills rarely do. Only one is active at a time: the same one again refreshes it and a different one replaces it.
 _Avoid_: powerup, buff, Repair Kit (a Repair Kit restores Armor and is not timed)
 
 **Bonus Life**:

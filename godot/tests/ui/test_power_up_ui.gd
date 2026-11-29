@@ -37,6 +37,11 @@ func test_hud_shows_active_power_up() -> void:
 		# The same kind again refreshes it; another kind replaces it.
 		h.bus.player.announce_power_up_started(PowerUp.Kind.SPREAD, PowerUp.DURATION)
 		var refreshed: float = hud.power_up_ratio()
+		# The ring follows the rules' clock when it reports.
+		h.bus.player.announce_power_up_clock_changed(PowerUp.Kind.SPREAD, 3.0)
+		var synced: float = hud.power_up_ratio()
+		h.bus.player.announce_power_up_clock_changed(PowerUp.Kind.RAPID, 1.0)
+		var other_kind: float = hud.power_up_ratio()
 		h.bus.player.announce_power_up_ended(PowerUp.Kind.SPREAD)
 		h.bus.player.announce_power_up_started(PowerUp.Kind.SHIELD, PowerUp.DURATION)
 		var replaced: String = hud.power_up_text()
@@ -49,10 +54,24 @@ func test_hud_shows_active_power_up() -> void:
 		overlaps.append_array(_overlaps(h, hud, screen_size))
 		h.bus.player.announce_power_up_ended(PowerUp.Kind.SHIELD)
 		var after_end: String = hud.power_up_text()
-		seen.append(
-			(
-				"%s|%s|%.2f|%.2f|%.2f|%.2f|%s|%s"
-				% [before_any, shown, full, counted, paused, refreshed, replaced, after_end]
+		(
+			seen
+			. append(
+				(
+					"%s|%s|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%s|%s"
+					% [
+						before_any,
+						shown,
+						full,
+						counted,
+						paused,
+						refreshed,
+						synced,
+						other_kind,
+						replaced,
+						after_end,
+					]
+				)
 			)
 		)
 		h.dispose()
@@ -60,8 +79,8 @@ func test_hud_shows_active_power_up() -> void:
 		assert_array(seen)
 		. is_equal(
 			[
-				"|SPREAD|1.00|0.60|0.60|1.00|SHIELD|",
-				"|SPREAD|1.00|0.60|0.60|1.00|SHIELD|",
+				"|SPREAD|1.00|0.60|0.60|1.00|0.30|0.30|SHIELD|",
+				"|SPREAD|1.00|0.60|0.60|1.00|0.30|0.30|SHIELD|",
 			]
 		)
 	)

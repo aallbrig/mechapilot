@@ -206,6 +206,8 @@ class PlayerChannel:
 	## Power-up `kind` is active for `duration` seconds from now (collected,
 	## refreshed by the same kind, or replacing another).
 	signal power_up_started(kind: PowerUp.Kind, duration: float)
+	## Power-up `kind` has `time_left` seconds left (each whole second of its clock).
+	signal power_up_clock_changed(kind: PowerUp.Kind, time_left: float)
 	## Power-up `kind` is no longer active (expired, replaced, popped or lost).
 	signal power_up_ended(kind: PowerUp.Kind)
 	## Reported by game/: the Shield bubble absorbed a hit at `position` and popped.
@@ -263,6 +265,9 @@ class PlayerChannel:
 
 	func announce_power_up_started(kind: PowerUp.Kind, duration: float) -> void:
 		power_up_started.emit(kind, duration)
+
+	func announce_power_up_clock_changed(kind: PowerUp.Kind, time_left: float) -> void:
+		power_up_clock_changed.emit(kind, time_left)
 
 	func announce_power_up_ended(kind: PowerUp.Kind) -> void:
 		power_up_ended.emit(kind)

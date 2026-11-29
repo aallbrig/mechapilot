@@ -136,5 +136,6 @@ func _on_boss_summoned(
 
 
 func _on_power_up_started(kind: PowerUp.Kind, _duration: float) -> void:
-	if GameState.is_play(_phase):
+	# A pickup flown through during Level Clear counts too (#145).
+	if GameState.is_play(_phase) or _phase == GameState.Phase.LEVEL_CLEAR:
 		var _new: bool = unlock(PowerUp.id_of(kind))
