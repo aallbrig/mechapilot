@@ -528,7 +528,7 @@ test_lan_follow_rebuilds_on_new_main() {
   previous="$(cat "${d}/out/www.previous/commit.txt")" || return 1
   [ "${previous}" = "${second}" ] || return 1
   entries="$(ls -A "${d}/out" | tr '\n' ' ')" || return 1
-  [ "${entries}" = "www www.previous " ] || {
+  [ "${entries}" = "follow-last www www.previous " ] || {
     printf 'kept in out: %s\n' "${entries}"
     return 1
   }
@@ -557,7 +557,7 @@ test_lan_follow_keeps_last_good_build_on_failure() {
   serves "${d}" "${commit_a}" || return 1
   # Nothing was swapped, and nothing half-built is left behind.
   entries="$(ls -A "${d}/out" | tr '\n' ' ')" || return 1
-  [ "${entries}" = "follow-failed www " ] || {
+  [ "${entries}" = "follow-last www " ] || {
     printf 'left in out: %s\n' "${entries}"
     return 1
   }
@@ -648,5 +648,140 @@ test_lan_follow_refuses_foreign_worktrees_and_fast_polling() {
   # The serve pane runs the follower, which fetches with git, never the GitHub API.
   grep -qF 'lan) exec "${dev_dir}/lan" follow ;;' scripts/dev/serve || return 1
   ! grep -q 'gh \|api\.github\.com' scripts/dev/lan || return 1
+  rm -rf "${d}"
+}
+
+test_lan_follow_worktree_stays_outside_the_checkout() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  (cd "${d}/dev" && scripts/site-no-overrides) || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  serves "${d}" "${commit_a}" || return 1
+  # The default worktree is a sibling of the checkout, never inside it, so the
+  # checkout's whole-tree checks never see a second copy of the repo.
+  top="$(git -C "${d}/dev.lan-follow" rev-parse --show-toplevel)" || return 1
+  sibling="$(cd "${d}/dev.lan-follow" && pwd -P)" || return 1
+  [ "${top}" = "${sibling}" ] || return 1
+  inside="$(find "${d}/dev" -name lychee.toml ! -path "${d}/dev/lychee.toml")"
+  [ -z "${inside}" ] || {
+    printf 'a second copy inside the checkout: %s\n' "${inside}"
+    return 1
+  }
+  (cd "${d}/dev" && scripts/site-no-overrides) || return 1
+  dev_untouched "${d}" || return 1
+  rm -rf "${d}"
+}
+
+test_lan_follow_accepts_a_build_without_commit_txt() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  follow_sync "${d}" >/dev/null 2>&1 || return 1
+  # A main from before #172: its build succeeds and swaps in a tree that does
+  # not name its commit. That is served, not reported as a failure.
+  push_main "${d}" "printf '%s\n' '#!/bin/sh' 'set -eu' 'o=\"\${MECHAFIGHTER_LAN_OUT}\"' 'mkdir -p \"\${o}/.new\"' 'printf old >\"\${o}/.new/index.html\"' 'rm -rf \"\${o}/www\"' 'mv \"\${o}/.new\" \"\${o}/www\"' >scripts/dev/lan" 'old build' || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  grep -qx "lan: serving ${pushed} (its build does not write commit.txt)" "${d}/log" || {
+    cat "${d}/log"
+    return 1
+  }
+  ! grep -q 'failed' "${d}/log" || return 1
+  body="$(cat "${d}/out/www/index.html")" || return 1
+  [ "${body}" = old ] || return 1
+  last="$(cat "${d}/out/follow-last")" || return 1
+  [ "${last}" = "${pushed}" ] || return 1
+  # And it is not rebuilt on every poll.
+  follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  [ ! -s "${d}/log" ] || {
+    cat "${d}/log"
+    return 1
+  }
+  rm -rf "${d}"
+}
+
+# A stub docker in $1: usable, and `compose up` records COMPOSE_FILE in
+# $1/compose-files, then runs for STUB_NGINX_SECONDS.
+stub_docker_bin() {
+  mkdir -p "$1"
+  {
+    printf '#!/bin/sh\n'
+    printf 'case "$1" in info) exit 0 ;; compose) shift ;; *) exit 1 ;; esac\n'
+    printf 'case "$1" in up) printf "%%s\\n" "${COMPOSE_FILE}" >>"%s/compose-files"; exec sleep "${STUB_NGINX_SECONDS}" ;; *) exit 0 ;; esac\n' "$1"
+  } >"$1/docker"
+  chmod +x "$1/docker"
+}
+
+# Starts `lan follow` of fixture $1 with the stub docker; sets follow_pid.
+start_follow() {
+  PATH="$1/bin:${PATH}" MECHAFIGHTER_LAN_IP=192.0.2.10 MECHAFIGHTER_LAN_OUT="$1/out" MECHAFIGHTER_LAN_TLS="$1/tls" \
+    MECHAFIGHTER_LAN_GAME=placeholder STUB_NGINX_SECONDS="$2" "$1/dev/scripts/dev/lan" follow >"$1/follow.log" 2>&1 &
+  follow_pid=$!
+}
+
+# Succeeds when process $1 exits within $2 seconds; else kills it and fails.
+exits_within() {
+  n=0
+  while kill -0 "$1" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "${n}" -gt "$2" ]; then
+      kill -KILL "$1" 2>/dev/null || true
+      echo "still running after $2 s"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+test_lan_follow_stops_promptly_and_runs_mains_nginx_config() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  stub_docker_bin "${d}/bin"
+  start_follow "${d}" 60
+  n=0
+  until grep -q '^LAN preview' "${d}/follow.log" 2>/dev/null && [ -s "${d}/bin/compose-files" ]; do
+    n=$((n + 1))
+    if [ "${n}" -gt 60 ]; then
+      cat "${d}/follow.log"
+      kill -KILL "${follow_pid}" 2>/dev/null || true
+      return 1
+    fi
+    sleep 1
+  done
+  # nginx runs main's compose.yaml (and so its docker/lan/nginx.conf) from the
+  # follow worktree, not the developer's checkout.
+  wt="$(cd "${d}/dev.lan-follow" && pwd -P)" || return 1
+  used="$(cat "${d}/bin/compose-files")" || return 1
+  [ "${used}" = "${wt}/compose.yaml" ] || {
+    echo "nginx ran ${used}"
+    return 1
+  }
+  # The served commit is announced once at start-up.
+  said="$(grep -c "^lan: serving ${commit_a}" "${d}/follow.log")" || return 1
+  [ "${said}" -eq 1 ] || {
+    cat "${d}/follow.log"
+    return 1
+  }
+  # SIGTERM stops it at once, not after the 120 s wait between fetches.
+  kill -TERM "${follow_pid}" || return 1
+  exits_within "${follow_pid}" 10 || return 1
+  rc=0
+  wait "${follow_pid}" || rc=$?
+  [ "${rc}" -eq 130 ] || return 1
+
+  # nginx exiting is noticed within seconds, not at the next fetch.
+  start_follow "${d}" 1
+  exits_within "${follow_pid}" 30 || {
+    cat "${d}/follow.log"
+    return 1
+  }
+  grep -q '^lan: nginx exited' "${d}/follow.log" || {
+    cat "${d}/follow.log"
+    return 1
+  }
   rm -rf "${d}"
 }
