@@ -3,6 +3,8 @@ extends GdUnitTestSuite
 ## opens (and that nothing opens it while Developer mode is off), what it
 ## shows, and that it never takes gameplay touches outside its own buttons.
 
+var _requested: Array[DevCommand.Command] = []
+
 
 func _turn_developer_mode(h: UiHarness, on: bool) -> void:
 	var wanted: GameSettings = h.settings.current()
@@ -297,3 +299,142 @@ func _source(file: FileAccess) -> String:
 
 func _is_empty(source: String) -> bool:
 	return source.is_empty()
+
+
+## The UI size (640 UI pixels on the shorter side, see project.godot) of a
+## `window` sized screen.
+func _ui_size(window: Vector2) -> Vector2:
+	return window * (640.0 / minf(window.x, window.y))
+
+
+## #150: at 1280x720, a 390x844 phone portrait and 1920x1080, with both logs
+## full, every console button is inside the screen and inside the panel, the
+## pointer at its centre lands on it (nothing covers it), and the newest event
+## still shows.
+func test_dev_console_fits_every_viewport() -> void:
+	InputBindings.install()
+	var problems: Array[String] = []
+	var checked: int = 0
+	for window: Vector2 in [Vector2(1280.0, 720.0), Vector2(390.0, 844.0), Vector2(1920.0, 1080.0)]:
+		var screen_size: Vector2 = _ui_size(window)
+		var h: UiHarness = UiHarness.new(screen_size)
+		var viewport: SubViewport = _in_viewport(h)
+		h.reach_title()
+		_turn_developer_mode(h, true)
+		h.run.reach_skirmish()
+		var console: DevConsole = h.ui.dev_console()
+		console.toggle()
+		# Fill the input and event logs past their size.
+		for i: int in DevTelemetry.EVENT_LOG_SIZE * 2:
+			console._input(_key(KEY_SPACE))
+			var _points: int = h.run.kill(EnemyKind.Kind.FIGHTER)
+		console.refresh()
+		await await_idle_frame()
+		await await_idle_frame()
+		var screen_rect: Rect2 = Rect2(Vector2.ZERO, screen_size)
+		var panel: Rect2 = console.panel().get_global_rect()
+		if not screen_rect.encloses(panel):
+			problems.append("%s: the panel %s leaves the screen" % [window, panel])
+		# The newest event (the log's bottom line) still shows inside the panel.
+		var log_rect: Rect2 = console.event_log_label().get_global_rect()
+		var newest: Rect2 = Rect2(
+			log_rect.position.x,
+			log_rect.end.y - DevConsole.TEXT_SIZE,
+			log_rect.size.x,
+			DevConsole.TEXT_SIZE
+		)
+		if not panel.encloses(newest):
+			problems.append("%s: the newest event %s is hidden" % [window, newest])
+		var buttons: Array[Button] = [console.dev_button()]
+		for entry: Array in DevConsole.COMMANDS:
+			var id: StringName = entry[0]
+			buttons.append(console.command_button(id))
+		for button: Button in buttons:
+			checked += 1
+			var rect: Rect2 = button.get_global_rect()
+			var inside: Rect2 = panel if button != console.dev_button() else screen_rect
+			if not button.is_visible_in_tree() or not screen_rect.encloses(rect):
+				problems.append("%s: %s %s is off screen" % [window, button.text, rect])
+			elif not inside.encloses(rect):
+				problems.append("%s: %s %s leaves the panel" % [window, button.text, rect])
+			var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+			motion.position = rect.get_center()
+			motion.global_position = rect.get_center()
+			viewport.push_input(motion)
+			if viewport.gui_get_hovered_control() != button:
+				problems.append("%s: %s cannot be reached" % [window, button.text])
+		h.dispose()
+		viewport.free()
+	var _checked: GdUnitAssert = assert_int(checked).is_equal(3 * (DevConsole.COMMANDS.size() + 1))
+	var _fits: GdUnitAssert = assert_array(problems).is_empty()
+
+
+func _on_dev_command(command: DevCommand.Command) -> void:
+	_requested.append(command)
+
+
+## Pushes a fresh press of `code` through `viewport` and refreshes `console`.
+func _press_through(viewport: SubViewport, console: DevConsole, code: Key) -> void:
+	viewport.push_input(_key(code))
+	var release: InputEventKey = _key(code)
+	release.pressed = false
+	viewport.push_input(release)
+	console.refresh()
+
+
+## #150: while the console is open, the keys 1 to 9 run the commands in
+## COMMANDS order (the layout never matters), and the panel shows the key map.
+## Closed, or with Developer mode off, the keys do nothing.
+func test_dev_console_commands_fire_from_keys() -> void:
+	var h: UiHarness = UiHarness.new()
+	var viewport: SubViewport = _in_viewport(h)
+	_requested.clear()
+	var _ok: GdUnitAssert = (
+		assert_int(h.bus.dev.dev_command_requested.connect(_on_dev_command)).is_equal(OK)
+	)
+	h.reach_title()
+	h.run.reach_skirmish()
+	var console: DevConsole = h.ui.dev_console()
+	for code: Key in DevConsole.COMMAND_KEYS:
+		_press_through(viewport, console, code)
+	var while_off: int = _requested.size()
+	_turn_developer_mode(h, true)
+	for code: Key in DevConsole.COMMAND_KEYS:
+		_press_through(viewport, console, code)
+	var while_closed: int = _requested.size()
+	var closed_debug_draw: bool = console.command_button(&"debug_draw").button_pressed
+	console.toggle()
+	var key_map: String = console.shown_text()
+	# Skip Level last: it ends the Skirmish, and the play commands with it.
+	var order: Array[int] = [0, 1, 2, 4, 5, 6, 7, 8, 3]
+	for index: int in order:
+		_press_through(viewport, console, DevConsole.COMMAND_KEYS[index])
+	var debug_draw_on: bool = console.command_button(&"debug_draw").button_pressed
+	var copied: String = console.command_button(&"copy").text
+	var keypad_before: int = _requested.size()
+	console.toggle()
+	h.run.reach_skirmish()
+	console.toggle()
+	_press_through(viewport, console, KEY_KP_2)
+	var keypad_ran: bool = _requested.size() == keypad_before + 1
+	_close(console)
+	h.dispose()
+	viewport.free()
+	var expected: Array[DevCommand.Command] = []
+	for index: int in order:
+		var command: int = DevConsole.COMMANDS[index][2]
+		if command >= 0:
+			expected.append(command as DevCommand.Command)
+	var missing: Array[String] = []
+	for i: int in DevConsole.COMMANDS.size():
+		var shown: String = "%d %s" % [i + 1, DevConsole.COMMANDS[i][1]]
+		if not key_map.contains(shown):
+			missing.append(shown)
+	var _off: GdUnitAssert = assert_int(while_off).is_equal(0)
+	var _closed: GdUnitAssert = assert_int(while_closed).is_equal(0)
+	var _closed_local: GdUnitAssert = assert_bool(closed_debug_draw).is_false()
+	var _fired: GdUnitAssert = assert_array(_requested.slice(0, expected.size())).is_equal(expected)
+	var _debug: GdUnitAssert = assert_bool(debug_draw_on).is_true()
+	var _copy: GdUnitAssert = assert_str(copied).is_equal("COPIED")
+	var _keypad: GdUnitAssert = assert_bool(keypad_ran).is_true()
+	var _map: GdUnitAssert = assert_array(missing).is_empty()

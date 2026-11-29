@@ -3,7 +3,8 @@ extends UiScreen
 ## The Scoreboard (#73): the local top 10 (rank, initials, score, Level
 ## reached, time as mm:ss), from profile.scoreboard_changed. A newly saved
 ## entry is highlighted and pops once, the first time it is shown. Play starts
-## a new Run; Back returns to the Title.
+## a new Run; Back returns to the Title. Input held from the initials or
+## from flight never presses Play or Back (#149, the held-input guard).
 
 const CAPACITY: int = 10
 const COLUMN_WIDTHS: Array[float] = [44.0, 80.0, 180.0, 50.0, 90.0]
@@ -23,6 +24,7 @@ var _pops: int = 0
 
 
 func _ready() -> void:
+	guards_held_input = true
 	var content: VBoxContainer = UiBuild.centered_panel(self)
 	content.add_theme_constant_override(&"separation", COMPACT_GAP)
 	content.add_child(UiBuild.label("SCOREBOARD", &"HeaderLabel"))
