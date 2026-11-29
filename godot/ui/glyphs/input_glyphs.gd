@@ -122,6 +122,8 @@ static func tutorial(prompt: TutorialPrompt.Id, device: InputDevice.Kind) -> Arr
 			return [Segment.new(TIP, "Fill the Boss Gauge to summon the boss")]
 		TutorialPrompt.Id.REPAIR_KITS:
 			return [Segment.new(TIP, "Grab repair kits: fly through them for +30 Armor")]
+		TutorialPrompt.Id.POWER_UPS:
+			return [Segment.new(TIP, "Grab the power-up: leaders and cleared squadrons drop them")]
 		_:
 			return [Segment.new(TIP, "Boss incoming: watch for glowing attacks")]
 

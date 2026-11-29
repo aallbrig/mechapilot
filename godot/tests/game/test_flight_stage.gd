@@ -57,6 +57,22 @@ func test_stage_spawns_dropped_repair_kits_for_its_mech() -> void:
 	var _for_the_mech: GdUnitAssert = assert_bool(collector).is_true()
 
 
+func test_stage_spawns_dropped_power_ups_for_its_mech() -> void:
+	var stage: FlightStage = FlightStage.new()
+	add_child(stage)
+	Events.player.announce_power_up_dropped(PowerUp.Kind.PIERCE, Vector3(-3.0, 1.0, 2.0))
+	var pickups: Array[PowerUpPickup] = stage.power_up_pickups()
+	var count: int = pickups.size()
+	var at: Vector3 = pickups[0].position if count > 0 else Vector3.INF
+	var kind: int = pickups[0].power_up_kind() if count > 0 else -1
+	var collector: bool = count > 0 and pickups[0].collector == stage.player()
+	stage.free()
+	var _spawned: GdUnitAssert = assert_int(count).is_equal(1)
+	var _on_plane: GdUnitAssert = assert_vector(at).is_equal(Vector3(-3.0, 1.0, 0.0))
+	var _kind: GdUnitAssert = assert_int(kind).is_equal(PowerUp.Kind.PIERCE)
+	var _for_the_mech: GdUnitAssert = assert_bool(collector).is_true()
+
+
 func test_firing_fills_the_stage_shot_pool() -> void:
 	var stage: FlightStage = FlightStage.new()
 	add_child(stage)

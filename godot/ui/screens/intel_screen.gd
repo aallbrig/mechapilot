@@ -1,7 +1,8 @@
 class_name IntelScreen
 extends UiScreen
-## Intel, the enemy and boss codex (#73, #75): a turntable preview, the name,
-## a one-line description, hit points and points for each entry. An entry
+## Intel, the enemy, boss and power-up codex (#73, #75, #145): a turntable
+## preview, the name, a one-line description, and hit points and points for
+## each enemy or boss (a power-up shows how long it lasts). An entry
 ## stays "???" until it is first encountered in play (core/intel_codex.gd
 ## decides and persists that; this screen only hears profile.intel_*).
 ## Opened from the Title; Left and Right (or Prev and Next) choose the entry.
@@ -138,13 +139,16 @@ func _show_entry() -> void:
 	var known: bool = _unlocked.has(entry.id)
 	_name.text = entry.display_name.to_upper() if known else LOCKED
 	_description.text = entry.description if known else LOCKED_DESCRIPTION
-	_stats.text = (
-		"%s HP   %s PTS" % [UiFormat.score(entry.hit_points), UiFormat.score(entry.points)]
-		if known
-		else "%s HP   %s PTS" % [LOCKED, LOCKED]
-	)
+	_stats.text = stats_text(entry) if known else "%s HP   %s PTS" % [LOCKED, LOCKED]
 	_preview.show_entry(entry, known)
 	_counter.text = "INTEL   %d / %d" % [_index + 1, _entries.size()]
+
+
+## The stats line of an unlocked `entry`.
+static func stats_text(entry: IntelEntry) -> String:
+	if entry.is_power_up():
+		return "POWER-UP   %d S" % roundi(entry.seconds)
+	return "%s HP   %s PTS" % [UiFormat.score(entry.hit_points), UiFormat.score(entry.points)]
 
 
 func _nav_button(parent: Control, text: String, action: Callable) -> Button:

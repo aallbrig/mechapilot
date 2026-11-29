@@ -43,7 +43,10 @@ func _init() -> void:
 
 ## Shows a stand-in shape for `entry`, lit when unlocked, dark when locked.
 func show_entry(entry: IntelEntry, unlocked: bool) -> void:
-	show_mesh(_shape_for(entry), BOSS_COLOR if entry.boss else ENEMY_COLOR, unlocked)
+	var color: Color = BOSS_COLOR if entry.boss else ENEMY_COLOR
+	if entry.is_power_up():
+		color = PowerUp.color_of(entry.power_up as PowerUp.Kind)
+	show_mesh(_shape_for(entry), color, unlocked)
 
 
 ## Shows `mesh` in `color`, or as a silhouette when not `unlocked`.
@@ -73,6 +76,14 @@ func _process(delta: float) -> void:
 
 
 static func _shape_for(entry: IntelEntry) -> Mesh:
+	if entry.is_power_up():
+		# The pickup's gem.
+		var gem: SphereMesh = SphereMesh.new()
+		gem.radius = 0.7
+		gem.height = 1.4
+		gem.radial_segments = 4
+		gem.rings = 1
+		return gem
 	if entry.boss:
 		var hull: CapsuleMesh = CapsuleMesh.new()
 		hull.radius = 0.6

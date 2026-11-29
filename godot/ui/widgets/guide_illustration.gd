@@ -2,7 +2,8 @@ class_name GuideIllustration
 extends Control
 ## The small drawing on each How to Play page: two sticks, a mech with a flight
 ## path, a dropping shot arc, an Armor bar and a Repair Kit, life icons with a
-## 1UP, a combo counter, a Squadron's V behind its ringed leader, a filling
+## 1UP, a combo counter, a Squadron's V behind its ringed leader, the four
+## power-up gems around a countdown ring, a filling
 ## Boss Gauge, or the six Levels climbing to orbit. Drawn in code, so it
 ## scales cleanly.
 
@@ -124,6 +125,32 @@ func _draw() -> void:
 				32,
 				LEADER_COLOR
 			)
+		GuidePages.Topic.POWER_UPS:
+			# The four power-up gems, each with its letter, and a countdown ring.
+			var font: Font = get_theme_default_font()
+			for kind: int in PowerUp.Kind.size():
+				var gem: Vector2 = middle + Vector2(-120.0 + kind * 62.0, 0.0)
+				var color: Color = PowerUp.color_of(kind as PowerUp.Kind)
+				var corners: PackedVector2Array = PackedVector2Array(
+					[
+						gem + Vector2(0.0, -24.0),
+						gem + Vector2(24.0, 0.0),
+						gem + Vector2(0.0, 24.0),
+						gem + Vector2(-24.0, 0.0),
+					]
+				)
+				draw_colored_polygon(corners, color)
+				draw_string(
+					font,
+					gem + Vector2(-8.0, 9.0),
+					PowerUp.name_of(kind as PowerUp.Kind).left(1),
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1,
+					24,
+					Color.WHITE
+				)
+			var ring: Vector2 = middle + Vector2(130.0, 0.0)
+			draw_arc(ring, 22.0, -PI * 0.5, PI, 32, ACCENT, LINE_WIDTH)
 		GuidePages.Topic.LEVELS:
 			# Six skies climbing from dawn to orbit, the boss waiting at the top.
 			var step: Vector2 = Vector2(LEVEL_STEP.x, -LEVEL_STEP.y)

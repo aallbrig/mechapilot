@@ -5,7 +5,7 @@ extends Node
 ##
 ##   Events.flow     intents from the screens, the Game State and the input device
 ##   Events.run      the Run, its Levels, the Boss Gauge and scoring
-##   Events.player   the player mech: shots, hits, Armor, lives, Repair Kits
+##   Events.player   the player mech: shots, hits, Armor, lives, Repair Kits, power-ups
 ##   Events.enemy    spawn decisions and enemy facts
 ##   Events.boss     the boss: warning, summon, hits, phases, defeat
 ##   Events.profile  persisted player data: Scoreboard, Settings, Intel
@@ -199,6 +199,17 @@ class PlayerChannel:
 	signal player_moved
 	## Reported by game/: a player shot expired without hitting anything.
 	signal shot_missed(position: Vector3)
+	## A power-up of `kind` drops at `position` (game/ spawns its pickup, #145).
+	signal power_up_dropped(kind: PowerUp.Kind, position: Vector3)
+	## Reported by game/: the player flew through a power-up pickup of `kind`.
+	signal power_up_collected(kind: PowerUp.Kind, position: Vector3)
+	## Power-up `kind` is active for `duration` seconds from now (collected,
+	## refreshed by the same kind, or replacing another).
+	signal power_up_started(kind: PowerUp.Kind, duration: float)
+	## Power-up `kind` is no longer active (expired, replaced, popped or lost).
+	signal power_up_ended(kind: PowerUp.Kind)
+	## Reported by game/: the Shield bubble absorbed a hit at `position` and popped.
+	signal shield_absorbed(position: Vector3)
 
 	func announce_player_fired(origin: Vector3, direction: Vector3) -> void:
 		player_fired.emit(origin, direction)
@@ -243,6 +254,21 @@ class PlayerChannel:
 
 	func announce_shot_missed(position: Vector3) -> void:
 		shot_missed.emit(position)
+
+	func announce_power_up_dropped(kind: PowerUp.Kind, position: Vector3) -> void:
+		power_up_dropped.emit(kind, position)
+
+	func announce_power_up_collected(kind: PowerUp.Kind, position: Vector3) -> void:
+		power_up_collected.emit(kind, position)
+
+	func announce_power_up_started(kind: PowerUp.Kind, duration: float) -> void:
+		power_up_started.emit(kind, duration)
+
+	func announce_power_up_ended(kind: PowerUp.Kind) -> void:
+		power_up_ended.emit(kind)
+
+	func announce_shield_absorbed(position: Vector3) -> void:
+		shield_absorbed.emit(position)
 
 
 ## Spawn decisions and enemy facts.

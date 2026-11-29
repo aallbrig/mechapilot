@@ -7,7 +7,8 @@ extends Node3D
 ## is given). The camera's juice is decided by feedback/ (CameraJuice, which
 ## honours the shake and reduced-motion settings) and main.gd connects it to
 ## camera_rig(). It links the mech to the
-## Events bus (PlayerBusLink) and spawns the Repair Kits the rules drop. It runs
+## Events bus (PlayerBusLink) and spawns the Repair Kits and power-up pickups
+## (#145) the rules drop. It runs
 ## in play, Level Clear, Game Over and Victory; it holds still while Paused and
 ## behind the Title and Scoreboard.
 
@@ -57,6 +58,7 @@ func _ready() -> void:
 	_link.link(Events, _player, _input)
 	_connect(Events.flow.game_state_changed.connect(_on_game_state_changed) as Error)
 	_connect(Events.player.repair_kit_dropped.connect(spawn_repair_kit) as Error)
+	_connect(Events.player.power_up_dropped.connect(spawn_power_up) as Error)
 	_connect(Events.run.level_intro_started.connect(_on_level_intro_started) as Error)
 	_set_running(false)
 
@@ -124,6 +126,24 @@ func spawn_repair_kit(at: Vector3) -> void:
 	kit.position = Vector3(at.x, at.y, 0.0)
 	kit.collector = _player
 	_pickups.add_child(kit)
+
+
+## The power-up pickups in the sky (#145).
+func power_up_pickups() -> Array[PowerUpPickup]:
+	var found: Array[PowerUpPickup] = []
+	for node: Node in _pickups.get_children():
+		var pickup: PowerUpPickup = node as PowerUpPickup
+		if pickup != null and not pickup.is_spent():
+			found.append(pickup)
+	return found
+
+
+## Drop a power-up pickup of `kind` at `at` that only this stage's mech can collect.
+func spawn_power_up(kind: PowerUp.Kind, at: Vector3) -> void:
+	var pickup: PowerUpPickup = PowerUpPickup.new(kind)
+	pickup.position = Vector3(at.x, at.y, 0.0)
+	pickup.collector = _player
+	_pickups.add_child(pickup)
 
 
 ## Whether the stage runs in `phase`.

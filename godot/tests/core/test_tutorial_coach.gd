@@ -73,8 +73,12 @@ func test_tutorial_prompt_dismisses_on_condition() -> void:
 	var queued: int = _coach.current()
 	_bus.player.announce_repair_collected(Vector3.ZERO)
 	var incoming: int = _coach.current()
+	_bus.player.announce_power_up_dropped(PowerUp.Kind.SHIELD, Vector3.ZERO)
 	_bus.flow.announce_game_state_changed(GameState.Phase.BOSS_WARNING, GameState.Phase.BOSS_FIGHT)
 	_coach.tick(TutorialCoach.HOLD_TIME + 0.1)
+	var power_up: int = _coach.current()
+	_bus.player.announce_power_up_collected(PowerUp.Kind.SHIELD, Vector3.ZERO)
+	var _power_up: GdUnitAssert = assert_int(power_up).is_equal(TutorialPrompt.Id.POWER_UPS)
 	var _move: GdUnitAssert = assert_int(first).is_equal(TutorialPrompt.Id.MOVE)
 	var _aim: GdUnitAssert = assert_int(after_move).is_equal(TutorialPrompt.Id.AIM_AND_FIRE)
 	var _three: GdUnitAssert = assert_int(after_two).is_equal(TutorialPrompt.Id.AIM_AND_FIRE)
@@ -93,6 +97,7 @@ func test_tutorial_prompt_dismisses_on_condition() -> void:
 				TutorialPrompt.Id.BOSS_GAUGE,
 				TutorialPrompt.Id.REPAIR_KITS,
 				TutorialPrompt.Id.BOSS_INCOMING,
+				TutorialPrompt.Id.POWER_UPS,
 			]
 		)
 	)
@@ -147,3 +152,22 @@ func test_tutorial_runs_only_in_level_one() -> void:
 	_fly(2)
 	var _none: GdUnitAssert = assert_int(_coach.current()).is_equal(TutorialCoach.NONE)
 	var _quiet: GdUnitAssert = assert_array(_shown).is_empty()
+
+
+## The first power-up drop (#145) teaches the pickup until one is collected.
+func test_tutorial_teaches_the_first_power_up() -> void:
+	_fly()
+	_bus.player.announce_player_moved()
+	_fire(3)
+	_bus.player.announce_power_up_dropped(PowerUp.Kind.SPREAD, Vector3.ZERO)
+	var on_drop: int = _coach.current()
+	_bus.player.announce_power_up_collected(PowerUp.Kind.SPREAD, Vector3.ZERO)
+	var after_pickup: int = _coach.current()
+	_bus.player.announce_power_up_dropped(PowerUp.Kind.RAPID, Vector3.ZERO)
+	var second_drop: int = _coach.current()
+	var _taught: GdUnitAssert = assert_int(on_drop).is_equal(TutorialPrompt.Id.POWER_UPS)
+	var _done: GdUnitAssert = assert_int(after_pickup).is_equal(TutorialCoach.NONE)
+	var _once: GdUnitAssert = assert_int(second_drop).is_equal(TutorialCoach.NONE)
+	var _persisted: GdUnitAssert = (
+		assert_bool(_progress.is_done(TutorialPrompt.Id.POWER_UPS)).is_true()
+	)

@@ -4,6 +4,7 @@ extends Node3D
 ## where the enemy died, with the Combo multiplier when there is one, bigger and
 ## hotter as the Combo grows. Repair Kits pop "+ARMOR". A Squadron clear
 ## (#143) slams a big "SQUADRON +N" in at the last kill, then lets it drift up.
+## A power-up pickup (#145) slams its call-out ("SPREAD!") in its colour.
 ## Labels are pooled; the oldest is reused when all are showing.
 
 const POOL_SIZE: int = 12
@@ -34,6 +35,11 @@ const SQUADRON_FONT_SIZE: int = 112
 const SQUADRON_PUNCH: float = 2.2
 const SQUADRON_RISE: float = 3.5
 const SQUADRON_SECONDS: float = 1.6
+## A power-up call-out: size, slam and hold.
+const POWER_UP_FONT_SIZE: int = 96
+const POWER_UP_PUNCH: float = 2.4
+const POWER_UP_RISE: float = 2.5
+const POWER_UP_SECONDS: float = 1.2
 
 var _labels: Array[Label3D] = []
 var _tweens: Array[Tween] = []
@@ -63,6 +69,7 @@ func bind(bus: EventBus) -> void:
 				bus.run.kill_scored.connect(_on_kill_scored),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.player.power_up_collected.connect(_on_power_up_collected),
 			]
 		)
 	)
@@ -125,4 +132,14 @@ func _on_squadron_cleared(_squadron_id: int, bonus: int, at: Vector3) -> void:
 	_labels[index].render_priority = 1
 	_tweens[index] = JuiceTween.slam_and_rise(
 		_labels[index], _tweens[index], SQUADRON_PUNCH, SQUADRON_RISE, SQUADRON_SECONDS
+	)
+
+
+func _on_power_up_collected(kind: PowerUp.Kind, at: Vector3) -> void:
+	var index: int = _show(
+		PowerUp.callout(kind), at, PowerUp.color_of(kind).lightened(0.2), POWER_UP_FONT_SIZE
+	)
+	_labels[index].render_priority = 1
+	_tweens[index] = JuiceTween.slam_and_rise(
+		_labels[index], _tweens[index], POWER_UP_PUNCH, POWER_UP_RISE, POWER_UP_SECONDS
 	)

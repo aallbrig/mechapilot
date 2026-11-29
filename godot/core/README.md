@@ -20,19 +20,20 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 | `Scoreboard` | Top 10 Runs, best first (ties keep the earlier entry). A dev-assisted Run never places. | `restore()`, `entries()`, `rank_for(score)`, `submit(entry) -> rank`, `static normalize_initials(raw)` |
 | `DevCommands` | The Developer console's commands (#116), only while Developer mode is on, through the rule APIs below: `RunLedger.award_points/award_life/restore_armor/toggle_dev_invulnerability`, `LevelProgression.fill_boss_gauge/skip_level`, and `dev.enemies_purge_ordered` for game/. A command that changes a Run marks it dev-assisted. | `run_command(command) -> bool`, `is_enabled()` |
 | `Settings` | The player's `GameSettings`, clamped, with per-field fallback to defaults. | `restore()`, `current()`, `apply(settings)`, `reset()` |
-| `IntelCodex` | Intel unlocks on first encounter in play (not in the Title's attract mode), and what the codex lists. | `static catalog(levels)`, `static entries_for(levels)`, `restore()`, `is_unlocked(id)`, `unlocked()`, `unlock(id) -> bool` |
+| `IntelCodex` | Intel unlocks on first encounter in play (a power-up: when first collected) (not in the Title's attract mode), and what the codex lists. | `static catalog(levels)`, `static entries_for(levels)`, `restore()`, `is_unlocked(id)`, `unlocked()`, `unlock(id) -> bool` |
 | `TutorialProgress` | Which first-flight prompts are done, and whether the first Run was flown. No events: `TutorialCoach` decides when prompts show. | `restore()`, `is_done(prompt)`, `mark_done(prompt) -> bool`, `is_complete()`, `is_first_run_done()`, `mark_first_run_done()`, `reset()` |
 | `TutorialCoach` | The first-flight tutorial (#75): in Level 1 of the first Run, each prompt shows once and leaves when its condition is met (move; 3 shots; a miss, then a hit; 25% Boss Gauge; a Repair Kit drop, then a pickup; the Boss Warning), one at a time; the read-only ones leave after `HOLD_TIME` of play. Hints off hides them all. | `tick(delta)`, `current()`, `is_running()` |
+| `PowerUps` | Power-ups (#145): drops from a seeded table (always from a Squadron leader's shot kill and a Squadron clear, `KILL_DROP_CHANCE` from any other shot kill, only in the timed phases while the player is in play; a leader that is its Squadron's last kill drops once), and the active power-up: one at a time for `PowerUp.DURATION` seconds of timed play; the same kind refreshes it, another replaces it, Shield also ends when it absorbs a hit, and a lost life, a new Run or the Title ends it. | `tick(delta)`, `active()`, `time_left()`, `roll_kind()` |
 | `EnemyRoster` | Each enemy kind's name, Intel description and hit points (#73 fixes Heavy 4 and Drone 1; the enemy nodes take theirs from here). | `static hit_points(kind)`, `static intel_entry(kind)` |
 | `DocumentStore` | The storage interface behind every store: one JSON-shaped `Dictionary`. `MemoryDocumentStore` (here) is for tests; `LocalDocumentStore` (`game/`) keeps one fixed `user://` file per slot. | `read_document() -> Dictionary`, `write_document(doc) -> bool` |
 | `RunRules` | The fixed tuning constants of #73. | `static kill_points(kind)`, `static damage_for(source, attack_damage)`, `static boss_points(level)`, `static squadron_bonus(member_points)` |
 | `DataReader`, `Subscriptions` | Helpers: validating reads of JSON data; one check of a class's bus connections. | |
 
-Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder` (with its Squadron fields), `SquadronFormation` (shapes, slot offsets), `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
+Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder` (with its Squadron fields), `SquadronFormation` (shapes, slot offsets), `PowerUp.Kind` (names, colours, duration and tuning), `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
 
 ### Wiring and ticking
 
-`main.gd` constructs the rules on `Events`, restores the stores (`Settings`, `Scoreboard`, `IntelCodex`, `TutorialProgress`), calls `GameStateMachine.boot()`, and on every physics step (60 Hz) ticks `RunLedger`, then `LevelProgression`, then `SpawnDirector`, then `TutorialCoach`. Nothing ticks while Paused.
+`main.gd` constructs the rules on `Events`, restores the stores (`Settings`, `Scoreboard`, `IntelCodex`, `TutorialProgress`), calls `GameStateMachine.boot()`, and on every physics step (60 Hz) ticks `RunLedger`, then `LevelProgression`, then `SpawnDirector`, then `PowerUps` (on its own seeded generator, so it never shifts the spawn sequence), then `TutorialCoach`. Nothing ticks while Paused.
 
 The fight is `game/run/RunDirector` (in `main.tscn`): `main.gd` hands it the stage's mech, shot pool and camera. Each physics step it advances the `EnemyField`, then the `BossArena`, then runs every live player shot past the boss and the enemies (`ShotReferee`); it also owns the off-screen indicators. Enemies and bosses hit the mech through `PlayerTarget`, so `CombatTarget.strike()` is the one place `player_hit` is announced.
 
@@ -69,7 +70,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `kill_scored` | `points, multiplier: int, position: Vector3` | `RunLedger` | score pop-ups, juice; `LevelProgression` (gauge) |
 | `score_changed` | `total, delta: int` | `RunLedger` | HUD |
 | `combo_changed` | `multiplier: int` (1 when none) | `RunLedger` | HUD, juice |
-| `squadron_cleared` | `squadron_id, bonus: int, position: Vector3` (the last kill; bonus already scored) | `RunLedger` | "SQUADRON +N" pop-up, fanfare, shake, rumble; power-ups (#145) |
+| `squadron_cleared` | `squadron_id, bonus: int, position: Vector3` (the last kill; bonus already scored) | `RunLedger` | "SQUADRON +N" pop-up, fanfare, shake, rumble; `PowerUps` (#145) |
 | `tutorial_prompt_shown` | `prompt: TutorialPrompt.Id` | `TutorialCoach` | HUD tutorial banner |
 | `tutorial_prompt_dismissed` | `prompt: TutorialPrompt.Id, completed: bool` | `TutorialCoach` | HUD tutorial banner |
 
@@ -91,6 +92,11 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `repair_collected` | `position: Vector3` | Repair Kit (*reported*, `PlayerBusLink`) | `RunLedger` (+30 Armor), juice; `TutorialCoach` |
 | `player_moved` | | player mech (*reported*: the pilot steered; once per Skirmish is enough) | `TutorialCoach` |
 | `shot_missed` | `position: Vector3` | player shot (*reported*: it expired without a hit) | `TutorialCoach` |
+| `power_up_dropped` | `kind: PowerUp.Kind, position: Vector3` | `PowerUps` | power-up pickup spawner (`FlightStage`); `TutorialCoach` |
+| `power_up_collected` | `kind: PowerUp.Kind, position: Vector3` | power-up pickup (*reported*, `PlayerBusLink`) | `PowerUps`; "SPREAD!" pop-up, flash, sound, rumble; `TutorialCoach` |
+| `power_up_started` | `kind: PowerUp.Kind, duration: float` (collected, refreshed or replacing) | `PowerUps` | player mech (`equip`); HUD ring; `IntelCodex` |
+| `power_up_ended` | `kind: PowerUp.Kind` (expired, replaced, popped or lost) | `PowerUps` | player mech (`unequip`); HUD ring |
+| `shield_absorbed` | `position: Vector3` | player mech (*reported*, `PlayerBusLink`: the Shield refused a hit and popped) | `PowerUps`; burst, crack, shake, rumble |
 
 ### `Events.enemy`
 
@@ -101,7 +107,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `enemy_hit` | `enemy_id: int, position: Vector3` | enemy (*reported*, player shots only) | hit juice; `RunLedger` (accuracy) |
 | `enemy_destroyed` | `enemy_id, kind, position, cause: DestroyCause.Cause` | enemy (*reported*) | explosions, hit-stop; `RunLedger`, `SpawnDirector` |
 | `enemy_left_play_sphere` | `enemy_id: int` | Play Sphere (*reported*) | indicators; `SpawnDirector`, `RunLedger` (spoils its Squadron) |
-| `squadron_member_spawned` | `enemy_id, squadron_id, size: int, leader: bool` | enemy field (*reported*, right after the member's `enemy_spawned`) | `RunLedger`; power-ups (#145) |
+| `squadron_member_spawned` | `enemy_id, squadron_id, size: int, leader: bool` | enemy field (*reported*, right after the member's `enemy_spawned`) | `RunLedger`; `PowerUps` (#145) |
 
 Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squadron member's (`order.squadron_id` not 0) is followed by its `squadron_member_spawned`; `SpawnDirector` counts unanswered requests as live. At Level Clear `game/` clears the remaining enemies; the next `level_intro_started` resets the director's count.
 
@@ -143,6 +149,8 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 
 - **Squadrons (#143).** A Squadron is 3 to 6 craft of a Level's `squadrons.patterns`, in a V, line or echelon (`SquadronFormation`). They fly one shared path, holding fire, until the formation breaks: the player within `SquadronFlight.BREAK_RANGE`, a member shot or lost, or `BREAK_TIME`. Wiping out every member with scoring shots pays `RunRules.squadron_bonus()` (the members' base points again, no combo, not into the Boss Gauge) once, announced as `run.squadron_cleared` at the last kill. A member that escapes, crashes, or dies while the player is down spoils the bonus.
 - **Squadron leaders, for power-ups (#145).** Each squadron's slot 0 is its leader: `SpawnOrder.leader` is true, `enemy.squadron_member_spawned` reports `leader: true` for its enemy id, and the leader wears a ring (`LeaderMarks`). To react to a leader's kill, remember the ids reported with `leader: true` and match them in `enemy.enemy_destroyed`; to drop a pickup for a cleared squadron, listen to `run.squadron_cleared` (its position is the last kill).
+
+- **Power-ups (#145).** One is active at a time. Collecting the same kind refreshes its clock to the full `PowerUp.DURATION`; a different kind replaces the active one (`power_up_ended` for the old, then `power_up_started` for the new), so a pickup is never wasted on a stack the player cannot see. Its clock runs only in the timed phases, like Run time. The rules decide which power-up is active; the mech wears it (`PlayerMech.equip()`): Spread fires `PowerUp.SPREAD_ARCS` arcs `SPREAD_ANGLE` apart per trigger pull (one `player_fired` per pull), Rapid scales the fire interval by `RAPID_INTERVAL_SCALE`, Pierce shots go through each enemy once (the boss still stops them), and the Shield refuses the next hit before it reaches `player_hit`, reports `shield_absorbed`, then refuses hits for `PlayerMech.SHIELD_GRACE`. A lost life loses the power-up. Pickups (and Repair Kits) drift toward a mech within `PickupMagnet.RANGE`, blink over their last seconds and despawn after `PowerUpPickup.LIFETIME`.
 
 - Only shot kills score, and only in the timed phases (Skirmish, Boss Warning, Boss Fight) while the player is not down. Hits are ignored while invulnerable, down, or outside those phases.
 - The Boss Gauge fills only from `kill_scored` points during the Skirmish (combo included), never from boss or Level Clear bonuses, and is capped at the threshold.
