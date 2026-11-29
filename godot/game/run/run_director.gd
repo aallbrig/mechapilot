@@ -23,12 +23,16 @@ extends Node3D
 
 ## The off-screen arrows draw above the world and below the screens (UI layer 10).
 const INDICATOR_LAYER: int = 5
+## The hit marker's arrow draws above the HUD, so a tip never covers it (#152).
+## It shows in play only, so it never covers the Pause or end-of-Run screens.
+const HIT_MARKER_LAYER: int = 11
 
 var _field: EnemyField = EnemyField.new()
 var _arena: BossArena = BossArena.new()
 var _indicator_layer: CanvasLayer = CanvasLayer.new()
 var _indicators: OffscreenIndicators = OffscreenIndicators.new()
 var _hit_marker: HitMarker = HitMarker.new()
+var _hit_marker_layer: CanvasLayer = CanvasLayer.new()
 var _markers: PlayMarkers = PlayMarkers.new()
 var _shots: ShotPool
 var _target: PlayerTarget
@@ -49,7 +53,10 @@ func _init() -> void:
 	_indicator_layer.add_child(_indicators)
 	_hit_marker.name = "HitMarker"
 	_hit_marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_indicator_layer.add_child(_hit_marker)
+	_hit_marker_layer.name = "HitMarkerLayer"
+	_hit_marker_layer.layer = HIT_MARKER_LAYER
+	_hit_marker_layer.add_child(_hit_marker)
+	add_child(_hit_marker_layer)
 	add_child(_indicator_layer)
 	_markers.name = "PlayMarkers"
 	add_child(_markers)
@@ -118,6 +125,7 @@ func _show_indicators(on: bool) -> void:
 	_indicator_layer.visible = on
 	_indicators.visible = on
 	_indicators.set_process(on)
+	_hit_marker_layer.visible = on
 	_hit_marker.visible = on
 	_hit_marker.set_process(on)
 

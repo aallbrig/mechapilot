@@ -94,7 +94,9 @@ func test_squadron_clear_pays_bonus_once() -> void:
 	var spoiled: Array[int] = _squadron(11, [fighter, fighter, fighter])
 	_shoot(spoiled[0], fighter)
 	for _i: int in 4:
-		_bus.player.announce_player_hit(DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0)
+		_bus.player.announce_player_hit(
+			DamageSource.Source.ENEMY_COLLISION, Vector3.ZERO, 0, Attacker.new()
+		)
 		_ledger.tick(RunRules.HIT_INVULNERABILITY + 0.01)
 	var down: bool = _ledger.is_down()
 	_shoot(spoiled[1], fighter)

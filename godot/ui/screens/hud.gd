@@ -39,6 +39,15 @@ const CAUSE_HOLD: float = 1.2
 const CAUSE_FADE: float = 0.3
 const CAUSE_POP: float = 0.4
 const DEATH_PUNCH: float = 0.5
+## The cause label always fits the safe width with this much room to grow, so
+## the pop's overshoot (at most POP_OVERSHOOT) and the death punch stay on
+## screen. It shrinks its font from CAUSE_FONT to CAUSE_MIN_FONT to fit, then
+## wraps.
+const CAUSE_HEADROOM: float = 0.15
+const POP_OVERSHOOT: float = 0.1
+const CAUSE_FONT: int = 36
+const CAUSE_MIN_FONT: int = 26
+const CAUSE_FONT_STEP: int = 2
 ## The gap between the tips and the Boss Gauge at the bottom edge.
 const TIP_GAP: int = 4
 
@@ -56,6 +65,7 @@ var _one_up: Label
 var _tutorial: TutorialBanner
 var _cause: Label
 var _cause_tween: Tween
+var _cause_peak: float = 1.0
 var _death_hint: TutorialBanner
 var _last_source: DamageSource.Source = DamageSource.Source.ENEMY_COLLISION
 var _last_attacker: Attacker = null
@@ -81,6 +91,7 @@ func _ready() -> void:
 	_top_row.add_child(clearance)
 	_cause = UiBuild.label("", &"CauseLabel")
 	_cause.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cause.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# Keeps its room while hidden (transparent), so the boss bar never jumps.
 	_cause.modulate.a = 0.0
 	layout.add_child(_cause)
@@ -111,8 +122,8 @@ func _ready() -> void:
 	(_gauge_row.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gauge_bar = _gauge_row.get_child(1) as ProgressBar
 	bottom_box.add_child(_gauge_row)
-	var _fit: int = resized.connect(_fit_tips)
-	_fit_tips()
+	var _fit: int = resized.connect(_fit_to_screen)
+	_fit_to_screen()
 	_reset()
 
 
@@ -186,6 +197,15 @@ func tutorial_rect() -> Rect2:
 ## The cause label shown ("" when none).
 func cause_text() -> String:
 	return _cause.text if _cause.modulate.a > 0.0 else ""
+
+
+## Where the cause label reaches at its largest (its pop's overshoot, or the
+## death punch), in canvas coordinates.
+func cause_peak_rect() -> Rect2:
+	var parent: Control = _cause.get_parent_control()
+	var box: Rect2 = Rect2(parent.global_position + _cause.position, _cause.size)
+	var grow: Vector2 = _cause.size * (_cause_peak - 1.0) * 0.5
+	return box.grow_individual(grow.x, grow.y, grow.x, grow.y)
 
 
 ## The first-death hint shown, glyphs in brackets ("" when none).
@@ -381,9 +401,13 @@ func _show_cause(text: String) -> void:
 		_cause_tween.kill()
 	_cause.text = text
 	_cause.modulate.a = 1.0
+	var width: float = _fit_cause()
 	if _down:
-		TweenFx.punch(_cause, DEATH_PUNCH)
+		var punch: float = clampf(_safe_width() / maxf(width, 1.0) - 1.0, 0.0, DEATH_PUNCH)
+		_cause_peak = 1.0 + punch
+		TweenFx.punch(_cause, punch)
 		return
+	_cause_peak = 1.0 + POP_OVERSHOOT
 	TweenFx.pop(_cause, CAUSE_POP)
 	_cause_tween = TweenFx.make(_cause)
 	var _hold: IntervalTweener = _cause_tween.tween_interval(CAUSE_HOLD)
@@ -397,12 +421,45 @@ func _hide_cause() -> void:
 	_cause.modulate.a = 0.0
 
 
+## Sizes the cause label to fit the safe width with CAUSE_HEADROOM to spare:
+## a smaller font first, then two lines. Returns its width.
+func _fit_cause() -> float:
+	var room: float = _safe_width() / (1.0 + CAUSE_HEADROOM)
+	var font: Font = _cause.get_theme_font(&"font")
+	var outline: float = 2.0 * _cause.get_theme_constant(&"outline_size")
+	var font_size: int = CAUSE_FONT
+	var width: float = _line_width(font, font_size) + outline
+	while width > room and font_size > CAUSE_MIN_FONT:
+		font_size -= CAUSE_FONT_STEP
+		width = _line_width(font, font_size) + outline
+	_cause.add_theme_font_size_override(&"font_size", font_size)
+	if width > room:
+		_cause.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_cause.custom_minimum_size = Vector2(room, 0.0)
+		width = room
+	else:
+		_cause.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_cause.custom_minimum_size = Vector2.ZERO
+	_cause.reset_size()
+	return width
+
+
+func _line_width(font: Font, font_size: int) -> float:
+	return font.get_string_size(_cause.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+
+
+func _safe_width() -> float:
+	return size.x - 2.0 * UiBuild.SCREEN_MARGIN
+
+
 ## Keeps the tips within the screen's safe width, on one line where it fits,
-## so they stay in the strip at the bottom edge.
-func _fit_tips() -> void:
-	var room: float = size.x - 2.0 * UiBuild.SCREEN_MARGIN
+## so they stay in the strip at the bottom edge, and refits the cause label.
+func _fit_to_screen() -> void:
+	var room: float = _safe_width()
 	_tutorial.fit_width(room)
 	_death_hint.fit_width(room)
+	if _cause.text != "":
+		var _width: float = _fit_cause()
 
 
 ## Sets the bar's value at once (tests and logic read it) and tweens what it

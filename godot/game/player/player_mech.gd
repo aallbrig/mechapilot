@@ -207,6 +207,8 @@ func destroy() -> void:
 	_alive = false
 	if debris != null:
 		debris.burst(_model.meshes(), _model.global_position, velocity, rng)
+	# The wreck stays put: the camera's lookahead must not drift with it (#152).
+	velocity = Vector3.ZERO
 	_model.visible = false
 	_model.set_flash(false)
 	destroyed.emit(global_position)

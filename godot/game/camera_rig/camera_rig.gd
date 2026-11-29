@@ -34,7 +34,8 @@ const MAX_STEP: float = 0.1
 const MIN_TIME_SCALE: float = 0.01
 ## Killer framing (#152): the share of the way from the wreck to the killer the
 ## camera looks at, how far that may pull it (a share of the visible half
-## extents, so the wreck stays on screen) and how fast it eases there (1/s).
+## extents, and never so far the wreck leaves the safe frame) and how fast it
+## eases there (1/s).
 const KILLER_SHARE: float = 0.5
 const KILLER_REACH: float = 0.5
 const KILLER_EASE: float = 4.0
@@ -182,7 +183,19 @@ func _killer_goal() -> Vector3:
 	var pull: Vector3 = (_killer.position - _wreck) * KILLER_SHARE
 	pull.z = 0.0
 	var reach: Vector2 = visible_half_extents(_distance, _aspect, FOV) * KILLER_REACH
-	return Vector3(clampf(pull.x, -reach.x, reach.x), clampf(pull.y, -reach.y, reach.y), 0.0)
+	# The wreck sits at (wreck - focus - offset) from the view's centre; keep it
+	# inside the safe frame.
+	var safe: Vector2 = safe_frame_for(_distance, _aspect, FOV)
+	var from_focus: Vector3 = _wreck - _follow.focus()
+	var low: Vector2 = Vector2(
+		maxf(-reach.x, from_focus.x - safe.x), maxf(-reach.y, from_focus.y - safe.y)
+	)
+	var high: Vector2 = Vector2(
+		minf(reach.x, from_focus.x + safe.x), minf(reach.y, from_focus.y + safe.y)
+	)
+	return Vector3(
+		clampf(pull.x, low.x, maxf(low.x, high.x)), clampf(pull.y, low.y, maxf(low.y, high.y)), 0.0
+	)
 
 
 func _place() -> void:

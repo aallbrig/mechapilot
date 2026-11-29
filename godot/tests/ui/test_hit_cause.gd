@@ -229,3 +229,72 @@ func test_death_frames_the_killer() -> void:
 	)
 	rig.snap_to(Vector3.ZERO)
 	var _released: GdUnitAssert = assert_vector(rig.killer_offset()).is_equal(Vector3.ZERO)
+	# A wreck off the camera's centre, its killer far the other way: the pull
+	# stops where the wreck would leave the safe frame.
+	var wreck: Vector3 = Vector3(9.0, -6.0, 0.0)
+	rig.frame_killer(Attacker.enemy(EnemyKind.Kind.FIGHTER, 4, Vector3(-60.0, 40.0, 0.0)))
+	var safe: Vector2 = CameraRig.safe_frame_for(CameraRig.DISTANCE, 16.0 / 9.0, CameraRig.FOV)
+	var worst: Vector2 = Vector2.ZERO
+	for _i: int in 240:
+		rig.advance(1.0 / 60.0, wreck, Vector3.ZERO)
+		var seen: Vector3 = wreck - rig.camera().position
+		worst = Vector2(maxf(worst.x, absf(seen.x)), maxf(worst.y, absf(seen.y)))
+	var _in_safe_frame: GdUnitAssert = (
+		assert_bool(worst.x <= safe.x + 1e-3 and worst.y <= safe.y + 1e-3)
+		. override_failure_message("wreck left the safe frame: %s vs %s" % [worst, safe])
+		. is_true()
+	)
+
+
+## The hit flash wins over the attacker blink: the player's shots on a marked
+## enemy still flash on every tick the blink would hide it.
+func test_hit_flash_wins_over_attacker_blink() -> void:
+	var h: FightHarness = _fight_with_hud()
+	var heavy: Enemy = h.order(EnemyKind.Kind.HEAVY, PI * 0.5, 20.0)
+	heavy.mark_attacker()
+	var missed: int = 0
+	for _i: int in 30:
+		var _killed: bool = heavy.take_hits(0, Vector3.LEFT)
+		heavy.step(STEP * 0.5, h.director.target(), h.director.field().shots(), 1.0)
+		if not heavy.look().is_flashing():
+			missed += 1
+	var _always_flashes: GdUnitAssert = assert_int(missed).is_equal(0)
+	var _still_marked: GdUnitAssert = assert_bool(heavy.is_marked()).is_true()
+	h.dispose()
+
+
+## The cause label fits every screen, even at the peak of its pop and of the
+## death punch: every boss name with every verb, on a 16:9 desktop and on
+## phones in portrait (window sizes, mapped to UI units as project.godot does).
+func test_cause_label_fits_every_screen() -> void:
+	var windows: Array[Vector2] = [
+		Vector2(640.0, 1138.0), Vector2(390.0, 844.0), Vector2(1280.0, 720.0)
+	]
+	var problems: Array[String] = []
+	for window: Vector2 in windows:
+		var screen_size: Vector2 = window * (640.0 / minf(window.x, window.y))
+		var h: UiHarness = UiHarness.new(screen_size, false)
+		add_child(h.host)
+		h.reach_title()
+		h.bus.flow.announce_play_requested()
+		h.run.advance(h.run.levels[0].intro_duration + RunHarness.STEP)
+		var hud: Hud = h.screen(&"Hud") as Hud
+		var bounds: Rect2 = Rect2(Vector2.ZERO, screen_size)
+		for level: LevelDefinition in h.run.levels:
+			var boss: Attacker = Attacker.boss(level.boss.display_name, Vector3.ZERO)
+			for source: int in DamageSource.Source.size():
+				var cause: DamageSource.Source = source as DamageSource.Source
+				h.bus.player.announce_player_hit(cause, Vector3.ZERO, 0, boss)
+				await await_idle_frame()
+				var popped: Rect2 = hud.cause_peak_rect()
+				if not bounds.encloses(popped):
+					problems.append("%s hit %s: %s" % [window, hud.cause_text(), popped])
+				h.bus.player.announce_player_destroyed(Vector3.ZERO, DestroyCause.Cause.SHOT)
+				await await_idle_frame()
+				await await_idle_frame()
+				var punched: Rect2 = hud.cause_peak_rect()
+				if not bounds.encloses(punched):
+					problems.append("%s death %s: %s" % [window, hud.cause_text(), punched])
+				h.bus.player.announce_player_respawned()
+		h.dispose()
+	var _fits: GdUnitAssert = assert_array(problems).is_empty()
