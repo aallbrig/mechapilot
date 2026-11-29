@@ -21,11 +21,13 @@ extends RefCounted
 ## from the boss's roster, up to its limit. Spawning stops while the player is
 ## destroyed and resumes when it respawns. Nothing ever exceeds the pool size.
 ## Each shot kill drops a Repair Kit with RunRules.REPAIR_DROP_CHANCE; a boss
-## always drops one.
+## always drops one. A quiet mid-Level event (#146, the Ace duel) holds the
+## Skirmish trickle and waves while it runs.
 ##
 ## Listens: flow.game_state_changed, run.level_intro_started, enemy.enemy_spawned,
 ## enemy.enemy_destroyed, enemy.enemy_left_play_sphere, player.player_destroyed,
-## player.player_respawned and boss.boss_defeated.
+## player.player_respawned, boss.boss_defeated, mid_event.mid_event_started and
+## mid_event.mid_event_ended.
 ## Announces: enemy.spawn_requested and player.repair_kit_dropped.
 
 var _events: EventBus
@@ -34,6 +36,7 @@ var _levels: Array[LevelDefinition] = []
 var _level: LevelDefinition = null
 var _phase: GameState.Phase = GameState.Phase.BOOT
 var _player_down: bool = false
+var _held: bool = false
 var _alive: Dictionary[int, bool] = {}
 var _pending: int = 0
 var _kills: int = 0
@@ -60,6 +63,8 @@ func _init(events: EventBus, rng: RandomNumberGenerator, levels: Array[LevelDefi
 		_events.player.player_destroyed.connect(_on_player_destroyed),
 		_events.player.player_respawned.connect(_on_player_respawned),
 		_events.boss.boss_defeated.connect(_on_boss_defeated),
+		_events.mid_event.mid_event_started.connect(_on_mid_event_started),
+		_events.mid_event.mid_event_ended.connect(_on_mid_event_ended),
 	]
 	Subscriptions.require_ok("SpawnDirector", subscribed)
 
@@ -68,7 +73,7 @@ func _init(events: EventBus, rng: RandomNumberGenerator, levels: Array[LevelDefi
 func tick(delta: float) -> void:
 	if _level == null or _player_down or delta <= 0.0:
 		return
-	if _phase == GameState.Phase.SKIRMISH:
+	if _phase == GameState.Phase.SKIRMISH and not _held:
 		_tick_skirmish(delta)
 	elif _phase == GameState.Phase.BOSS_FIGHT:
 		_tick_escorts(delta)
@@ -244,6 +249,7 @@ func _on_level_intro_started(
 	_wave_left = tuning.wave_interval
 	_squadron_left = _level.squadron_first_delay
 	_player_down = false
+	_held = false
 
 
 func _on_enemy_spawned(enemy_id: int, _kind: EnemyKind.Kind, _position: Vector3) -> void:
@@ -281,3 +287,13 @@ func _on_player_respawned() -> void:
 
 func _on_boss_defeated(_boss_id: StringName, position: Vector3) -> void:
 	_events.player.announce_repair_kit_dropped(position)
+
+
+func _on_mid_event_started(
+	_kind: MidEvent.Kind, _event_name: String, _objective: String, _duration: float
+) -> void:
+	_held = _level != null and _level.mid_event.quiet
+
+
+func _on_mid_event_ended(_kind: MidEvent.Kind, _succeeded: bool, _bonus: int) -> void:
+	_held = false

@@ -112,6 +112,23 @@
     "enemy_fire_rate_scale": 1.1,
     "enemy_bullet_speed_scale": 1.05
   },
+  "mid_event": {
+    "kind": "lightning",
+    "name": "Lightning Storm",
+    "objective": "Bolts strike where the sky flashes. Come through untouched.",
+    "description": "Bolts strike each flashing column, hitting friend and foe alike. Lure enemies under them: a bolt kill still scores.",
+    "duration": 22,
+    "bonus": 5000,
+    "quiet": false,
+    "hazards": {
+      "count": 10,
+      "interval": 1.8,
+      "telegraph": 0.9,
+      "half_width": 1.6,
+      "reach": 8,
+      "sweep_time": 0
+    }
+  },
   "boss": {
     "id": "thunderhead",
     "name": "Thunderhead",

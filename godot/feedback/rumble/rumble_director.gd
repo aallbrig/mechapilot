@@ -1,7 +1,8 @@
 class_name RumbleDirector
 extends Node
 ## Gamepad rumble (#73: on hits and on boss kills, and it can be turned off;
-## #143: on a Squadron clear).
+## #143: on a Squadron clear; #146: a lightning bolt's thunder and the Ace's
+## shoot-down).
 ## A hit rumbles more the more Armor it costs; the player's death and a boss
 ## kill rumble hard. A graze ticks the light motor and a point-blank kill
 ## thumps (#144); a Perfect Evade (#107) taps. The rumble setting silences it.
@@ -37,6 +38,13 @@ const POINT_BLANK_SECONDS: float = 0.12
 const PERFECT_EVADE_WEAK: float = 0.6
 const PERFECT_EVADE_STRONG: float = 0.15
 const PERFECT_EVADE_SECONDS: float = 0.12
+## A mid-Level event (#146): a lightning bolt's thunder, and the Ace downed.
+const THUNDER_WEAK: float = 0.3
+const THUNDER_STRONG: float = 0.15
+const THUNDER_SECONDS: float = 0.25
+const ACE_WEAK: float = 0.7
+const ACE_STRONG: float = 0.8
+const ACE_SECONDS: float = 0.5
 
 var _settings: GameSettings = GameSettings.new()
 var _drives_input: bool = false
@@ -56,6 +64,8 @@ func bind(bus: EventBus) -> void:
 				bus.run.graze_scored.connect(_on_graze_scored),
 				bus.run.point_blank_scored.connect(_on_point_blank_scored),
 				bus.player.perfect_evade.connect(_on_perfect_evade),
+				bus.mid_event.hazard_struck.connect(_on_hazard_struck),
+				bus.mid_event.ace_downed.connect(_on_ace_downed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -106,6 +116,15 @@ func _on_point_blank_scored(_bonus: int, _position: Vector3) -> void:
 
 func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
 	_rumble(PERFECT_EVADE_WEAK, PERFECT_EVADE_STRONG, PERFECT_EVADE_SECONDS)
+
+
+func _on_hazard_struck(_hazard_id: int, kind: MidEvent.Kind) -> void:
+	if kind == MidEvent.Kind.LIGHTNING:
+		_rumble(THUNDER_WEAK, THUNDER_STRONG, THUNDER_SECONDS)
+
+
+func _on_ace_downed(_position: Vector3) -> void:
+	_rumble(ACE_WEAK, ACE_STRONG, ACE_SECONDS)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

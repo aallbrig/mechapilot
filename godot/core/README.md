@@ -16,11 +16,13 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 | `BossHealth` | The current boss's health and phases; announces each phase crossed and one defeat. | `arm(boss)`, `disarm()`, `is_armed()`, `health()`, `phase()` |
 | `SpawnDirector` | Seeded spawn decisions: the Skirmish trickle and waves (limit, buffer and aggression ramp with kills; roster kinds unlock by kill count), Squadrons on the Level's schedule (#143: one order per member at a shared angle and distance, the leader first; patterns unlock by kill count), nothing during the Boss Warning, escorts in the Boss Fight, a pause while the player is destroyed, and Repair Kit drops (6% per shot kill, always from a boss). | `tick(delta)`, `live_count()`, `limit()`, `buffer()`, `aggression()`, `kills()`, `last_squadron_id()` |
 | `LevelDefinition` | One parsed Level file, including `sky_theme` (one of `SKY_THEMES`: dawn, storm, sunset, night, stratosphere, orbit), which game/ uses to pick the environment; inner `RosterEntry`, `SquadronPattern` (#143: kind, leader kind, size 3 to 6, formation, weight, min_kills; each kind must be in the roster and open by min_kills, and the formation must spawn inside the Play Sphere), `PlayerTuning`, `CameraTuning`, `SpawnTuning`. | `static parse(data, errors) -> LevelDefinition` (null on any error), `static parse_roster(...)` |
+| `MidLevelEvent` | The mid-Level event (#146): staged once per Level when the Boss Gauge first reaches `RunRules.MID_EVENT_GAUGE_SHARE` of the threshold in the Skirmish; after `MID_EVENT_LEAD` it orders its wing members, warns and strikes its hazards (each strike at least `MIN_TELEGRAPH` after its warning), or summons the Ace and keeps its health. It ends when the objective is met (`RunLedger` scores the bonus it announces), failed (a wing member escapes), or after its duration; its clock stops while paused or while the player is down. | `tick(delta)`, `is_running()`, `current()`, `elapsed()`, `ace_health()` |
+| `MidEventDefinition` | A Level's `mid_event` block: kind (`MidEvent.Kind`), banner name and objective, Intel description, duration, bonus, `quiet` (the Skirmish spawner holds), and the kind's block (inner `Wing`, `Hazards` or `Ace`); checks that every wave and strike fits in the duration and every telegraph is at least `MIN_TELEGRAPH`. | `static parse(...)` |
 | `BossDefinition` | A Level's boss: id, name, description, threshold, health, phases (inner `Phase`, `Attack`) and escorts. | `static parse(...)`, `phase_for(health) -> int` |
 | `Scoreboard` | Top 10 Runs, best first (ties keep the earlier entry). A dev-assisted Run never places. | `restore()`, `entries()`, `rank_for(score)`, `submit(entry) -> rank`, `static normalize_initials(raw)` |
 | `DevCommands` | The Developer console's commands (#116), only while Developer mode is on, through the rule APIs below: `RunLedger.award_points/award_life/restore_armor/toggle_dev_invulnerability`, `LevelProgression.fill_boss_gauge/skip_level`, and `dev.enemies_purge_ordered` for game/. A command that changes a Run marks it dev-assisted. | `run_command(command) -> bool`, `is_enabled()` |
 | `Settings` | The player's `GameSettings`, clamped, with per-field fallback to defaults. | `restore()`, `current()`, `apply(settings)`, `reset()` |
-| `IntelCodex` | Intel unlocks on first encounter in play (not in the Title's attract mode), and what the codex lists. | `static catalog(levels)`, `static entries_for(levels)`, `restore()`, `is_unlocked(id)`, `unlocked()`, `unlock(id) -> bool` |
+| `IntelCodex` | Intel unlocks on first encounter in play (not in the Title's attract mode), and what the codex lists: every enemy kind, boss and mid-Level event. | `static catalog(levels)`, `static entries_for(levels)`, `restore()`, `is_unlocked(id)`, `unlocked()`, `unlock(id) -> bool` |
 | `TutorialProgress` | Which first-flight prompts are done, and whether the first Run was flown. No events: `TutorialCoach` decides when prompts show. | `restore()`, `is_done(prompt)`, `mark_done(prompt) -> bool`, `is_complete()`, `is_first_run_done()`, `mark_first_run_done()`, `reset()` |
 | `TutorialCoach` | The first-flight tutorial (#75): in Level 1 of the first Run, each prompt shows once and leaves when its condition is met (move; 3 shots; a miss, then a hit; 25% Boss Gauge; a Repair Kit drop, then a pickup; the Boss Warning; the first hit taken, then an Evade), one at a time; the read-only ones leave after `HOLD_TIME` of play. Hints off hides them all. | `tick(delta)`, `current()`, `is_running()` |
 | `EnemyRoster` | Each enemy kind's name, Intel description and hit points (#73 fixes Heavy 4 and Drone 1; the enemy nodes take theirs from here). | `static hit_points(kind)`, `static intel_entry(kind)` |
@@ -28,13 +30,13 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 | `RunRules` | The fixed tuning constants of #73 (and #144's graze and point-blank rules). | `static kill_points(kind)`, `static ranged_kill_points(kind, distance)`, `static is_point_blank(distance)`, `static damage_for(source, attack_damage)`, `static boss_points(level)`, `static squadron_bonus(member_points)` |
 | `DataReader`, `Subscriptions` | Helpers: validating reads of JSON data; one check of a class's bus connections. | |
 
-Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder` (with its Squadron fields), `SquadronFormation` (shapes, slot offsets), `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
+Payload value types live in `types/`: `GameState.Phase`, `DestroyCause.Cause`, `DamageSource.Source`, `EnemyKind.Kind`, `TutorialPrompt.Id`, `MidEvent.Kind`, `HazardOrder`, `IntelEntry`, `InputDevice.Kind`, `UiCue.Cue`, `SpawnOrder` (with its Squadron fields), `SquadronFormation` (shapes, slot offsets), `LevelTally`, `RunSummary`, `ScoreEntry`, `GameSettings` and `DevCommand.Command`.
 
 ### Wiring and ticking
 
-`main.gd` constructs the rules on `Events`, restores the stores (`Settings`, `Scoreboard`, `IntelCodex`, `TutorialProgress`), calls `GameStateMachine.boot()`, and on every physics step (60 Hz) ticks `RunLedger`, then `LevelProgression`, then `SpawnDirector`, then `TutorialCoach`. Nothing ticks while Paused.
+`main.gd` constructs the rules on `Events`, restores the stores (`Settings`, `Scoreboard`, `IntelCodex`, `TutorialProgress`), calls `GameStateMachine.boot()`, and on every physics step (60 Hz) ticks `RunLedger`, then `LevelProgression`, then `SpawnDirector`, then `MidLevelEvent`, then `TutorialCoach`. Nothing ticks while Paused.
 
-The fight is `game/run/RunDirector` (in `main.tscn`): `main.gd` hands it the stage's mech, shot pool and camera. Each physics step it advances the `EnemyField`, then the `BossArena`, then runs every live player shot past the boss and the enemies (`ShotReferee`); it also owns the off-screen indicators. Enemies and bosses hit the mech through `PlayerTarget`, so `CombatTarget.strike()` is the one place `player_hit` is announced.
+The fight is `game/run/RunDirector` (in `main.tscn`): `main.gd` hands it the stage's mech, shot pool and camera. Each physics step it advances the `EnemyField`, then the `BossArena`, then (in play) the `AceDuel` and the `HazardField` of the mid-Level event, then runs every live player shot past the boss, the Ace and the enemies (`ShotReferee`); it also owns the off-screen indicators. Enemies and bosses hit the mech through `PlayerTarget`, so `CombatTarget.strike()` is the one place `player_hit` is announced.
 
 ## Events
 
@@ -63,7 +65,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `run_started` | `level_number: int` | `LevelProgression` | HUD, music |
 | `level_intro_started` | `level_number, level_name, objective, duration` | `LevelProgression` | Level Intro card; `SpawnDirector` (loads the Level) |
 | `level_intro_completed` | `level_number` | `LevelProgression` | HUD, tutorial |
-| `boss_gauge_changed` | `points, threshold: int` | `LevelProgression` | HUD Boss Gauge, tutorial (25%) |
+| `boss_gauge_changed` | `points, threshold: int` | `LevelProgression` | HUD Boss Gauge, tutorial (25%); `MidLevelEvent` (stages the event at half) |
 | `level_cleared` | `tally: LevelTally` (bonus already scored) | `LevelProgression` | Level Clear and Victory tally; the Level Clear sting |
 | `run_ended` | `summary: RunSummary` | `LevelProgression` (Game Over or Victory) | Game Over and Victory screens; `Scoreboard` |
 | `kill_scored` | `points, multiplier: int, position: Vector3` | `RunLedger` | score pop-ups, juice; `LevelProgression` (gauge) |
@@ -81,7 +83,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
 | `player_fired` | `origin, direction: Vector3` | player mech (*reported*, `PlayerBusLink`) | muzzle juice, SFX; `RunLedger` (accuracy) |
-| `player_hit` | `source: DamageSource.Source, position: Vector3, attack_damage: int` (boss attacks only) | `CombatTarget.strike()` only (*reported*, through `PlayerTarget`: once per hit, refused while the mech's window is open) | `RunLedger` |
+| `player_hit` | `source: DamageSource.Source, position: Vector3, attack_damage: int` (boss attacks only) | `CombatTarget.strike()` only (*reported*, through `PlayerTarget`: once per hit, refused while the mech's window is open) | `RunLedger`; `MidLevelEvent` (a `HAZARD` hit spoils a hazard event) |
 | `armor_changed` | `armor, max_armor, delta: int` | `RunLedger` | HUD armor bar, hit flash, vignette, shake, rumble; `TutorialCoach` (a first hit offers the Evade prompt) |
 | `invulnerability_started` | `duration: float` | `RunLedger` | player mech (blink) |
 | `invulnerability_ended` | | `RunLedger` | player mech |
@@ -117,12 +119,30 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
-| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner, music crossfade, tutorial |
+| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner (the HUD drops an event result banner), music crossfade, tutorial |
 | `boss_summoned` | `boss_id: StringName, boss_name: String, max_health, phases: int` | `LevelProgression` | boss spawner, health bar; `IntelCodex` |
 | `boss_hit` | `damage: int, position: Vector3` | boss (*reported*) | `BossHealth`; `RunLedger` (accuracy) |
 | `boss_damaged` | `health, max_health: int` | `BossHealth` | boss health bar |
 | `boss_phase_changed` | `phase, phases: int` (0-based) | `BossHealth` | boss (switches patterns), juice |
 | `boss_defeated` | `boss_id: StringName, position: Vector3` (once) | `BossHealth` | slow-mo, explosions, rumble; `LevelProgression`, `SpawnDirector` (Repair Kit) |
+
+### `Events.mid_event`
+
+The mid-Level event (#146). The wing's members are ordinary enemies once placed, so `enemy_spawned`, `enemy_destroyed` and `enemy_left_play_sphere` report them too; `MidLevelEvent` hears those for its objective.
+
+| Event | Payload | Announced by | Heard by |
+|---|---|---|---|
+| `mid_event_started` | `kind: MidEvent.Kind, event_name, objective: String, duration: float` | `MidLevelEvent` | HUD banner and event row, the sting; `LevelProgression` (the boss waits), `SpawnDirector` (holds for a quiet event), `IntelCodex` |
+| `mid_event_clock_changed` | `seconds_left: int, duration: float` (once per second) | `MidLevelEvent` | HUD event row |
+| `mid_event_ended` | `kind: MidEvent.Kind, succeeded: bool, bonus: int` | `MidLevelEvent` | HUD result banner, the clear or fail sound; `RunLedger` (scores the bonus), `LevelProgression` (a waiting Boss Warning starts after `MID_EVENT_RESULT_BEAT`), `SpawnDirector`; the Ace leaves, hazards clear |
+| `wing_member_ordered` | `order: SpawnOrder` | `MidLevelEvent` | enemy field (places it, reports `enemy_spawned`, then `wing_member_spawned`) |
+| `wing_member_spawned` | `enemy_id: int` | enemy field (*reported*) | `MidLevelEvent` |
+| `hazard_warned` | `order: HazardOrder` | `MidLevelEvent` | hazard field (fixes and flashes the strip), the warning whine |
+| `hazard_struck` | `hazard_id: int, kind: MidEvent.Kind` (at least `MIN_TELEGRAPH` after its warning) | `MidLevelEvent` | hazard field (the bolt or the debris strikes, as `player_hit` with `HAZARD` and `enemy_destroyed` with `HAZARD`), thunder, shake, rumble |
+| `ace_summoned` | `ace_name: String, health: int, duration: float` | `MidLevelEvent` | Ace duel (flies it in), HUD Ace bar |
+| `ace_hit` | `damage: int, position: Vector3` | Ace (*reported*, player shots only) | `MidLevelEvent`; `RunLedger` (accuracy), SFX |
+| `ace_damaged` | `health, max_health: int` | `MidLevelEvent` | HUD Ace bar |
+| `ace_downed` | `position: Vector3` (once) | `MidLevelEvent` | Ace duel (it falls), explosions, shake, rumble |
 
 ### `Events.profile`
 
@@ -151,6 +171,8 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 
 - **Squadrons (#143).** A Squadron is 3 to 6 craft of a Level's `squadrons.patterns`, in a V, line or echelon (`SquadronFormation`). They fly one shared path, holding fire, until the formation breaks: the player within `SquadronFlight.BREAK_RANGE`, a member shot or lost, or `BREAK_TIME`. Wiping out every member with scoring shots pays `RunRules.squadron_bonus()` (the members' base points again, no combo, not into the Boss Gauge) once, announced as `run.squadron_cleared` at the last kill. A member that escapes, crashes, or dies while the player is down spoils the bonus.
 - **Squadron leaders, for power-ups (#145).** Each squadron's slot 0 is its leader: `SpawnOrder.leader` is true, `enemy.squadron_member_spawned` reports `leader: true` for its enemy id, and the leader wears a ring (`LeaderMarks`). To react to a leader's kill, remember the ids reported with `leader: true` and match them in `enemy.enemy_destroyed`; to drop a pickup for a cleared squadron, listen to `run.squadron_cleared` (its position is the last kill).
+- The mid-Level event (#146) is staged once per Level, the first time the Boss Gauge reaches half in the Skirmish. The boss never cuts it short: a gauge filled during it (the developer's Fill Boss Gauge included) waits, and the Boss Warning starts when the event ends. Leaving play (Game Over, quit to Title, a developer Skip) ends it with no bonus. Its bonus is not a kill: it adds to the score but not to the Boss Gauge.
+- A wing objective is met when every member is downed (a crash into the player downs it, at the cost of Armor); one that escapes the Play Sphere fails it at once. A hazard event pays when the player came through without a `HAZARD` hit. The Ace pays when it is shot down, and leaves when the duration runs out.
 
 - Only shot kills score, and only in the timed phases (Skirmish, Boss Warning, Boss Fight) while the player is not down. Hits are ignored while invulnerable, down, or outside those phases.
 - The Boss Gauge fills only from `kill_scored` points during the Skirmish (combo included), never from boss or Level Clear bonuses, and is capped at the threshold.

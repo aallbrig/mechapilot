@@ -4,7 +4,7 @@ extends RefCounted
 ## per topic, each with the controls of the current device.
 
 enum Topic {
-	CONTROLS, MOVING, AIMING, EVADING, ARMOR, LIVES, COMBOS, SQUADRONS, RISK, BOSSES, LEVELS
+	CONTROLS, MOVING, AIMING, EVADING, ARMOR, LIVES, COMBOS, SQUADRONS, RISK, BOSSES, LEVELS, EVENTS
 }
 
 const TITLES: Dictionary[Topic, String] = {
@@ -19,6 +19,7 @@ const TITLES: Dictionary[Topic, String] = {
 	Topic.RISK: "GRAZES AND POINT BLANK",
 	Topic.BOSSES: "THE BOSS GAUGE AND BOSSES",
 	Topic.LEVELS: "LEVELS",
+	Topic.EVENTS: "MID-LEVEL EVENTS",
 }
 ## The numbers are RunRules' (test_how_to_play_states_the_rules keeps them in
 ## step); ui/ may not read core/, so the guide states them as text.
@@ -76,6 +77,12 @@ const BODIES: Dictionary[Topic, String] = {
 	(
 		"6 Levels, each with its own sky and boss. Beat the boss to clear the Level:"
 		+ " 50 points per Armor left, plus 10,000 if you lost no life."
+	),
+	Topic.EVENTS:
+	(
+		"Halfway to the boss, each Level stages an event: a convoy, a storm, an Ace"
+		+ " and more. Meet its objective in time for a bonus. A flashing strip is about"
+		+ " to be struck: get out of it."
 	),
 }
 

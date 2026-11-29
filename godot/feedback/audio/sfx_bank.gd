@@ -46,6 +46,16 @@ enum Cue {
 	## A Perfect Evade: a bright, glassy chime over a low thump, unlike any
 	## hit or pickup.
 	PERFECT_EVADE,
+	## A mid-Level event begins (#146): a brassy rising fanfare over a drum hit.
+	EVENT_STING,
+	## A lightning bolt strikes: a bright crack, then a rolling rumble.
+	THUNDER,
+	## A chunk of debris starts to drift: a low grinding whoosh.
+	DEBRIS,
+	## A mid-Level event's objective met: a bright four-note run.
+	EVENT_CLEAR,
+	## A mid-Level event failed: a falling two-note tone.
+	EVENT_FAIL,
 }
 
 ## The cue of each screen sound, indexed by UiCue.Cue. These cues play on the UI
@@ -175,6 +185,27 @@ static func voices_for(cue: Cue) -> Array[SynthVoice]:
 				SynthVoice.tone(0.18, 110.0, 55.0, 0.35).with_noise(0.5, 0.2, 0.3),
 				SynthVoice.tone(0.45, 1568.0, 2093.0, 0.12).with_noise(0.25, 0.0, 1.0),
 				SynthVoice.tone(0.4, 2349.0, 3136.0, 0.08).with_noise(0.25, 0.0, 1.0).after(0.06),
+			]
+		Cue.EVENT_STING:
+			voices = [
+				SynthVoice.tone(0.3, 70.0, 40.0, 0.4).with_noise(0.5, 0.8, 0.35),
+				SynthVoice.tone(0.18, 392.0, 392.0, 0.14).with_noise(0.35, 0.0, 1.0).after(0.05),
+				SynthVoice.tone(0.18, 523.0, 523.0, 0.14).with_noise(0.35, 0.0, 1.0).after(0.2),
+				SynthVoice.tone(0.45, 784.0, 830.0, 0.15).with_noise(0.35, 0.0, 1.0).after(0.35),
+			]
+		Cue.THUNDER:
+			voices = [
+				SynthVoice.tone(0.12, 2400.0, 600.0, 0.2).with_noise(0.5, 1.0, 0.9),
+				SynthVoice.tone(1.1, 90.0, 30.0, 0.5).with_noise(0.5, 1.0, 0.08).after(0.05),
+			]
+		Cue.DEBRIS:
+			voices = [SynthVoice.tone(0.7, 120.0, 60.0, 0.3).with_noise(0.5, 0.9, 0.12)]
+		Cue.EVENT_CLEAR:
+			voices = _arpeggio(587.0, MAJOR_THIRD, 4, 0.07, 0.15)
+		Cue.EVENT_FAIL:
+			voices = [
+				SynthVoice.tone(0.2, 440.0, 420.0, 0.14).with_noise(0.4, 0.0, 1.0),
+				SynthVoice.tone(0.4, 330.0, 280.0, 0.14).with_noise(0.4, 0.0, 1.0).after(0.18),
 			]
 		Cue.LEVEL_START:
 			voices = [

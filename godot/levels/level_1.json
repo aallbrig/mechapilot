@@ -98,6 +98,23 @@
     "enemy_fire_rate_scale": 1.0,
     "enemy_bullet_speed_scale": 1.0
   },
+  "mid_event": {
+    "kind": "convoy",
+    "name": "Supply Convoy",
+    "objective": "Shoot down all five transports before they cross the sky.",
+    "description": "A slow line of armoured transports hauls supplies across the sky. Down every one; mind their bombs.",
+    "duration": 28,
+    "bonus": 2500,
+    "quiet": false,
+    "wing": {
+      "kind": "bomber",
+      "count": 5,
+      "waves": 1,
+      "wave_gap": 0,
+      "stagger": 1.2,
+      "speed_scale": 0.7
+    }
+  },
   "boss": {
     "id": "albatross",
     "name": "Albatross",

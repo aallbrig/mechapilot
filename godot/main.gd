@@ -30,6 +30,7 @@ var _machine: GameStateMachine
 var _ledger: RunLedger
 var _progression: LevelProgression
 var _director: SpawnDirector
+var _mid_event: MidLevelEvent
 var _scoreboard: Scoreboard
 var _settings: Settings
 var _intel: IntelCodex
@@ -59,6 +60,7 @@ func _ready() -> void:
 	_ledger = RunLedger.new(Events)
 	_progression = LevelProgression.new(Events, _machine, _ledger, BossHealth.new(Events), levels)
 	_director = SpawnDirector.new(Events, rng, levels)
+	_mid_event = MidLevelEvent.new(Events, rng, levels)
 	_scoreboard = Scoreboard.new(Events, _store(LocalDocumentStore.Slot.SCOREBOARD))
 	_settings = Settings.new(Events, _store(LocalDocumentStore.Slot.SETTINGS))
 	_intel = IntelCodex.new(
@@ -95,6 +97,7 @@ func _physics_process(delta: float) -> void:
 	_ledger.tick(delta)
 	_progression.tick(delta)
 	_director.tick(delta)
+	_mid_event.tick(delta)
 	_coach.tick(delta)
 
 
@@ -105,6 +108,7 @@ func _wire_feedback() -> void:
 	_feedback.drive_engine()
 	_check(_run.field().enemy_telegraphed.connect(_feedback.sfx.play_charge) as Error)
 	_check(_run.field().squadron_broke.connect(_feedback.sfx.play_squadron_break) as Error)
+	_check(_run.duel().ace_telegraphed.connect(_feedback.sfx.play_charge) as Error)
 	var rig: CameraRig = _stage.camera_rig()
 	_check(_feedback.camera.trauma_requested.connect(rig.add_trauma) as Error)
 	_check(_feedback.camera.kick_requested.connect(rig.kick) as Error)

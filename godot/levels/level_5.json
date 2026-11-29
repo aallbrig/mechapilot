@@ -124,6 +124,23 @@
     "enemy_fire_rate_scale": 1.4,
     "enemy_bullet_speed_scale": 1.2
   },
+  "mid_event": {
+    "kind": "squadron_rush",
+    "name": "Squadron Rush",
+    "objective": "Three squadrons, back to back. Let none of them get away.",
+    "description": "Three fighter squadrons dive in one after another. Down every fighter before any slips away.",
+    "duration": 26,
+    "bonus": 12500,
+    "quiet": false,
+    "wing": {
+      "kind": "fighter",
+      "count": 5,
+      "waves": 3,
+      "wave_gap": 5,
+      "stagger": 0.35,
+      "speed_scale": 1.0
+    }
+  },
   "boss": {
     "id": "crimson_lancer",
     "name": "Crimson Lancer",

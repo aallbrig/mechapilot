@@ -20,6 +20,7 @@
     "spawner",
     "squadrons",
     "difficulty",
+    "mid_event",
     "boss",
     "game_over"
   ],
@@ -494,6 +495,259 @@
           "$ref": "#/$defs/scale"
         }
       }
+    },
+    "mid_event": {
+      "description": "The mid-Level event (#146), staged once when the Boss Gauge first reaches half its threshold in the Skirmish. Its kind decides its one block: wing (convoy, searchlights, squadron_rush), hazards (lightning, debris) or ace. core/mid_event_definition.gd also checks that every wave and strike fits inside the duration.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "objective",
+        "description",
+        "duration",
+        "bonus",
+        "quiet"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "convoy",
+            "lightning",
+            "ace",
+            "searchlights",
+            "squadron_rush",
+            "debris"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "objective": {
+          "$ref": "#/$defs/text"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        },
+        "duration": {
+          "description": "Seconds the event lasts at most; meeting or failing its objective ends it sooner.",
+          "type": "number",
+          "minimum": 5,
+          "maximum": 60
+        },
+        "bonus": {
+          "description": "Points for meeting the objective.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "quiet": {
+          "description": "True: the Skirmish spawner holds while the event runs.",
+          "type": "boolean"
+        },
+        "wing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "count",
+            "waves",
+            "wave_gap",
+            "stagger",
+            "speed_scale"
+          ],
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/enemy_kind"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "waves": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "wave_gap": {
+              "$ref": "#/$defs/non_negative"
+            },
+            "stagger": {
+              "description": "Seconds between the members of a wave, which enter from one point and so fly in a line.",
+              "$ref": "#/$defs/non_negative"
+            },
+            "speed_scale": {
+              "$ref": "#/$defs/scale"
+            }
+          }
+        },
+        "hazards": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "interval",
+            "telegraph",
+            "half_width",
+            "reach",
+            "sweep_time"
+          ],
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "interval": {
+              "$ref": "#/$defs/positive"
+            },
+            "telegraph": {
+              "description": "Seconds the strip flashes before it strikes: at least RunRules.MIN_TELEGRAPH.",
+              "type": "number",
+              "minimum": 0.4,
+              "maximum": 3
+            },
+            "half_width": {
+              "$ref": "#/$defs/positive"
+            },
+            "reach": {
+              "description": "Strips fall within this many units of the player.",
+              "$ref": "#/$defs/non_negative"
+            },
+            "sweep_time": {
+              "description": "Seconds each strike lasts: 0 for a bolt, the drift time for debris.",
+              "$ref": "#/$defs/non_negative"
+            }
+          }
+        },
+        "ace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "health",
+            "telegraph",
+            "interval",
+            "burst"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/text"
+            },
+            "health": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "telegraph": {
+              "description": "Seconds its guns flash before each burst: at least RunRules.MIN_TELEGRAPH.",
+              "type": "number",
+              "minimum": 0.4,
+              "maximum": 2
+            },
+            "interval": {
+              "$ref": "#/$defs/positive"
+            },
+            "burst": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "convoy",
+                  "searchlights",
+                  "squadron_rush"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "wing"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "hazards"
+                  ]
+                },
+                {
+                  "required": [
+                    "ace"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lightning",
+                  "debris"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "hazards"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "wing"
+                  ]
+                },
+                {
+                  "required": [
+                    "ace"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ace"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ace"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "wing"
+                  ]
+                },
+                {
+                  "required": [
+                    "hazards"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "boss": {
       "type": "object",

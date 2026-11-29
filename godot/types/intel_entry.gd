@@ -1,6 +1,7 @@
 class_name IntelEntry
 extends RefCounted
-## One entry of the Intel codex (#73): an enemy kind or a boss, with what the
+## One entry of the Intel codex (#73): an enemy kind, a boss or a mid-Level
+## event (#146), with what the
 ## codex shows once it is unlocked. Announced by core/intel_codex.gd with
 ## profile.intel_catalog_changed.
 
@@ -16,6 +17,9 @@ var hit_points: int = 0
 var points: int = 0
 ## True for a boss.
 var boss: bool = false
+## True for a mid-Level event: `points` is its bonus, and `hit_points` the
+## Ace's health (0 for the other events).
+var mid_event: bool = false
 
 
 func _init(

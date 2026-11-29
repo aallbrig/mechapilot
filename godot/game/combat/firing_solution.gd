@@ -6,6 +6,8 @@ extends RefCounted
 
 ## Below this distance (units) a direction is meaningless; aim along +X.
 const MIN_DISTANCE: float = 1e-3
+## Rounds of refinement when leading a moving target.
+const LEAD_STEPS: int = 4
 
 
 ## The unit direction from `from` to `to` on the play plane.
@@ -14,6 +16,20 @@ static func aimed(from: Vector3, to: Vector3) -> Vector3:
 	if gap.length() < MIN_DISTANCE:
 		return Vector3.RIGHT
 	return gap.normalized()
+
+
+## Where a target at `to` moving at `velocity` will be when a shot of `speed`
+## (units/s) from `from` reaches it: the lead point, by fixed-point iteration
+## on the flight time (LEAD_STEPS rounds; plenty while the shot is faster).
+static func lead(from: Vector3, to: Vector3, velocity: Vector3, speed: float) -> Vector3:
+	var flat: Vector3 = Vector3(velocity.x, velocity.y, 0.0)
+	if speed <= 0.0:
+		return to
+	var point: Vector3 = to
+	for _i: int in LEAD_STEPS:
+		var gap: Vector2 = Vector2(point.x - from.x, point.y - from.y)
+		point = to + flat * (gap.length() / speed)
+	return point
 
 
 ## The launch direction that lands a shot of `speed` (units/s), falling under

@@ -4,8 +4,9 @@ extends Control
 ## path, a dropping shot arc, an Evade dash with its afterimage, an Armor bar
 ## and a Repair Kit, life icons with a
 ## 1UP, a combo counter, a Squadron's V behind its ringed leader, a shot
-## grazing the mech, a filling Boss Gauge, or the six Levels climbing to
-## orbit. Drawn in code, so it scales cleanly.
+## grazing the mech, a filling Boss Gauge, the six Levels climbing to orbit,
+## or a mid-Level event's flashing strip with the mech clear of it. Drawn in
+## code, so it scales cleanly.
 
 const SIZE: Vector2 = Vector2(320.0, 120.0)
 const MECH_COLOR: Color = Color(0.75, 0.9, 1.0)
@@ -198,6 +199,22 @@ func _draw() -> void:
 				DANGER,
 				LINE_WIDTH
 			)
+		GuidePages.Topic.EVENTS:
+			_draw_events(middle)
+
+
+func _draw_events(middle: Vector2) -> void:
+	# A flashing strip about to be struck, and the mech dodging clear of it.
+	var strip: Rect2 = Rect2(middle + Vector2(-20.0, -55.0), Vector2(40.0, 110.0))
+	draw_rect(strip, Color(ACCENT, 0.35))
+	draw_rect(strip, ACCENT, false, 2.0)
+	draw_line(middle + Vector2(0.0, -50.0), middle + Vector2(-8.0, 0.0), Color.WHITE, LINE_WIDTH)
+	draw_line(middle + Vector2(-8.0, 0.0), middle + Vector2(6.0, 50.0), Color.WHITE, LINE_WIDTH)
+	_mech(middle + Vector2(-100.0, 20.0))
+	draw_dashed_line(
+		middle + Vector2(-80.0, 10.0), middle + Vector2(-140.0, 0.0), MECH_COLOR, 2.0, DASH
+	)
+	_enemy(middle + Vector2(110.0, 10.0))
 
 
 func _mech(at: Vector2) -> void:

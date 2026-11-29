@@ -10,6 +10,8 @@ const CHANNELS: Array[Script] = [
 	EventBus.EnemyChannel,
 	EventBus.BossChannel,
 	EventBus.ProfileChannel,
+	EventBus.DevChannel,
+	EventBus.MidEventChannel,
 ]
 
 var _received: Array[Array] = []

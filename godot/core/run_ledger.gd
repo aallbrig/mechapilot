@@ -10,7 +10,9 @@ extends RefCounted
 ## player.repair_collected, player.graze_reported, player.evade_started,
 ## player.hit_evaded, enemy.enemy_hit,
 ## enemy.kill_range_reported, enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
-## enemy.squadron_member_spawned, boss.boss_hit.
+## enemy.squadron_member_spawned, boss.boss_hit, mid_event.ace_hit (a hit on
+## the Ace counts toward accuracy, #146) and mid_event.mid_event_ended (its
+## bonus scores, without combo or Boss Gauge).
 ## Announces: run.kill_scored, run.point_blank_scored, run.graze_scored,
 ## run.score_changed, run.combo_changed, run.combo_timer_changed,
 ## run.squadron_cleared, player.perfect_evade,
@@ -108,6 +110,8 @@ func _init(events: EventBus) -> void:
 		_events.enemy.enemy_left_play_sphere.connect(_on_enemy_left_play_sphere),
 		_events.enemy.squadron_member_spawned.connect(_on_squadron_member_spawned),
 		_events.boss.boss_hit.connect(_on_boss_hit),
+		_events.mid_event.ace_hit.connect(_on_ace_hit),
+		_events.mid_event.mid_event_ended.connect(_on_mid_event_ended),
 	]
 	Subscriptions.require_ok("RunLedger", subscribed)
 
@@ -302,6 +306,18 @@ func _on_boss_hit(_damage: int, _position: Vector3) -> void:
 		_level_hits += 1
 
 
+func _on_ace_hit(_damage: int, _position: Vector3) -> void:
+	if GameState.is_timed(_phase):
+		_level_hits += 1
+
+
+## A mid-Level event's bonus (#146) scores as any award does (the bonus life
+## included), without touching the combo or the Boss Gauge.
+func _on_mid_event_ended(_kind: MidEvent.Kind, _succeeded: bool, bonus: int) -> void:
+	if GameState.is_timed(_phase):
+		_add_points(bonus)
+
+
 func _on_enemy_destroyed(
 	enemy_id: int, kind: EnemyKind.Kind, position: Vector3, cause: DestroyCause.Cause
 ) -> void:
@@ -309,6 +325,10 @@ func _on_enemy_destroyed(
 	_range_enemy_id = -1
 	if cause != DestroyCause.Cause.SHOT or not GameState.is_timed(_phase) or _down:
 		_spoil_squadron(enemy_id)
+		# A hazard kill (#146) pays the enemy's base points, with no combo and
+		# no Boss Gauge (it announces no kill_scored), so luring is worth it.
+		if cause == DestroyCause.Cause.HAZARD and GameState.is_timed(_phase) and not _down:
+			_add_points(RunRules.kill_points(kind))
 		return
 	_run_kills += 1
 	_level_kills += 1

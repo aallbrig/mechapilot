@@ -25,12 +25,18 @@ extends Node3D
 ## at Level Clear and whenever the Run ends, and holds fire while the player is
 ## destroyed (the director stops spawning meanwhile).
 ##
+## A mid-Level event's wing members (#146) arrive the same way, and each is
+## also reported as `wing_member_spawned`; its hazards destroy the enemies they
+## strike through destroy_in() (cause HAZARD).
+##
 ## Listens: flow.game_state_changed, run.level_intro_started,
-## enemy.spawn_requested and dev.enemies_purge_ordered (#116: every enemy in
-## play is destroyed as by a shot, through the same path).
+## enemy.spawn_requested, mid_event.wing_member_ordered and
+## dev.enemies_purge_ordered (#116: every enemy in play is destroyed as by a
+## shot, through the same path).
 ## Announces: enemy.enemy_spawned, enemy.enemy_hit, enemy.kill_range_reported,
 ## enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
-## enemy.squadron_member_spawned and player.graze_reported.
+## enemy.squadron_member_spawned, player.graze_reported and
+## mid_event.wing_member_spawned.
 
 ## An enemy was destroyed at `position` (explosion juice and SFX hook).
 signal enemy_burst(position: Vector3, kind: EnemyKind.Kind, cause: DestroyCause.Cause)
@@ -85,6 +91,7 @@ func setup(
 		_events.flow.game_state_changed.connect(_on_game_state_changed),
 		_events.run.level_intro_started.connect(_on_level_intro_started),
 		_events.enemy.spawn_requested.connect(_on_spawn_requested),
+		_events.mid_event.wing_member_ordered.connect(_on_wing_member_ordered),
 		_events.dev.enemies_purge_ordered.connect(_on_enemies_purge_ordered),
 	]
 	if subscribed.count(OK) != subscribed.size():
@@ -165,6 +172,18 @@ func resolve_shot(at: Vector3, shot_radius: float, direction: Vector3) -> bool:
 			_destroy(enemy, DestroyCause.Cause.SHOT)
 		return true
 	return false
+
+
+## Destroy every enemy in play whose contact circle touches `area` (in the
+## play plane), with cause HAZARD: a mid-Level event's bolt or debris (#146).
+## Returns how many.
+func destroy_in(area: Rect2) -> int:
+	var struck: int = 0
+	for enemy: Enemy in active_enemies():
+		if area.grow(enemy.radius()).has_point(Vector2(enemy.position.x, enemy.position.y)):
+			_destroy(enemy, DestroyCause.Cause.HAZARD)
+			struck += 1
+	return struck
 
 
 ## Put an enemy of `kind` in play at `at`, heading along `heading`, and report
@@ -280,6 +299,18 @@ func _parked_enemy() -> Enemy:
 
 
 func _on_spawn_requested(order: SpawnOrder) -> void:
+	var _enemy: Enemy = _place_order(order)
+
+
+func _on_wing_member_ordered(order: SpawnOrder) -> void:
+	if _level == null or _target == null:
+		return
+	var member: Enemy = _place_order(order)
+	_events.mid_event.announce_wing_member_spawned(member.enemy_id)
+
+
+## Place the enemy `order` describes, at its angle and distance from the player.
+func _place_order(order: SpawnOrder) -> Enemy:
 	var origin: Vector3 = _target.position() if _target != null else Vector3.ZERO
 	var offset: Vector3 = Vector3(cos(order.angle), sin(order.angle), 0.0) * order.distance
 	var at: Vector3 = origin + offset
@@ -296,6 +327,7 @@ func _on_spawn_requested(order: SpawnOrder) -> void:
 	enemy.escort = order.escort
 	if order.is_squadron():
 		_join(enemy, order, -offset)
+	return enemy
 
 
 ## Puts `enemy` in its squadron's flight and reports it as a member.

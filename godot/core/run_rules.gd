@@ -10,6 +10,8 @@ const COLLISION_DAMAGE: int = 25
 const BULLET_DAMAGE: int = 10
 const BOMB_DAMAGE: int = 20
 const MISSILE_DAMAGE: int = 20
+## A mid-Level event's lightning bolt or debris (#146).
+const HAZARD_DAMAGE: int = 15
 ## The legal range of a boss attack's damage (the Level Schema enforces it too).
 const BOSS_ATTACK_DAMAGE_MIN: int = 15
 const BOSS_ATTACK_DAMAGE_MAX: int = 35
@@ -79,6 +81,16 @@ const NO_DEATH_BONUS: int = 10000
 const REPAIR_ARMOR: int = 30
 const REPAIR_DROP_CHANCE: float = 0.06
 
+## The mid-Level event (#146) is staged once per Level, when the Boss Gauge
+## first reaches this share of the threshold in the Skirmish.
+const MID_EVENT_GAUGE_SHARE: float = 0.5
+## Seconds between the event's banner and its first wave or hazard warning, so
+## the banner is read before anything arrives.
+const MID_EVENT_LEAD: float = 1.5
+## Seconds a waiting Boss Warning holds after a mid-Level event ends, so its
+## result banner is read before the warning takes the screen.
+const MID_EVENT_RESULT_BEAT: float = 1.5
+
 ## Seconds the Boss Warning lasts before the boss enters.
 const BOSS_WARNING_DURATION: float = 3.0
 ## The number of Levels in a Run; defeating the last Level's boss is Victory.
@@ -116,6 +128,8 @@ static func damage_for(source: DamageSource.Source, attack_damage: int) -> int:
 			return BOMB_DAMAGE
 		DamageSource.Source.MISSILE:
 			return MISSILE_DAMAGE
+		DamageSource.Source.HAZARD:
+			return HAZARD_DAMAGE
 		DamageSource.Source.BOSS_ATTACK:
 			return clampi(attack_damage, BOSS_ATTACK_DAMAGE_MIN, BOSS_ATTACK_DAMAGE_MAX)
 	return 0

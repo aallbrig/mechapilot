@@ -111,6 +111,22 @@
     "enemy_fire_rate_scale": 1.2,
     "enemy_bullet_speed_scale": 1.1
   },
+  "mid_event": {
+    "kind": "ace",
+    "name": "Ace Duel",
+    "objective": "Shoot down the Ace Vesper before it breaks off.",
+    "description": "Vesper, the Sunset Ace: it circles, its guns flash, then it fires a burst. Down it before it breaks off.",
+    "duration": 30,
+    "bonus": 9000,
+    "quiet": true,
+    "ace": {
+      "name": "Vesper",
+      "health": 45,
+      "telegraph": 0.6,
+      "interval": 2.2,
+      "burst": 3
+    }
+  },
   "boss": {
     "id": "hornet",
     "name": "Hornet",

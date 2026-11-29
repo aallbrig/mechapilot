@@ -1,11 +1,13 @@
 class_name IntelCodex
 extends RefCounted
-## Intel unlocks (#73): an enemy kind or a boss stays "???" in the Intel codex
-## until it is first encountered in play, and the unlock persists through a
-## DocumentStore. Only ids in the known catalog can unlock.
+## Intel unlocks (#73): an enemy kind, a boss or a mid-Level event (#146)
+## stays "???" in the Intel codex until it is first encountered in play, and
+## the unlock persists through a DocumentStore. Only ids in the known catalog
+## can unlock.
 ##
 ## Listens: flow.game_state_changed (encounters count only during play, not
-## the Title's attract mode), enemy.enemy_spawned and boss.boss_summoned.
+## the Title's attract mode), enemy.enemy_spawned, boss.boss_summoned and
+## mid_event.mid_event_started.
 ## Announces: profile.intel_unlocked (first encounter), and on restore()
 ## profile.intel_catalog_changed (what the codex lists) and profile.intel_changed.
 
@@ -35,21 +37,27 @@ func _init(
 		_events.flow.game_state_changed.connect(_on_game_state_changed),
 		_events.enemy.enemy_spawned.connect(_on_enemy_spawned),
 		_events.boss.boss_summoned.connect(_on_boss_summoned),
+		_events.mid_event.mid_event_started.connect(_on_mid_event_started),
 	]
 	Subscriptions.require_ok("IntelCodex", subscribed)
 
 
-## The catalog for a Run: every enemy kind, then every Level's boss.
+## The catalog for a Run: every enemy kind, then every Level's boss, then
+## every Level's mid-Level event.
 static func catalog(levels: Array[LevelDefinition]) -> Array[StringName]:
 	var ids: Array[StringName] = EnemyKind.IDS.duplicate()
 	for level: LevelDefinition in levels:
 		if not ids.has(level.boss.id):
 			ids.append(level.boss.id)
+	for level: LevelDefinition in levels:
+		if not ids.has(level.mid_event.id):
+			ids.append(level.mid_event.id)
 	return ids
 
 
 ## The codex's entries for a Run, in catalog() order: every enemy kind (from
-## EnemyRoster), then every Level's boss (its health, and 5,000 x its Level).
+## EnemyRoster), then every Level's boss (its health, and 5,000 x its Level),
+## then every Level's mid-Level event (the Ace's health, and its bonus).
 static func entries_for(levels: Array[LevelDefinition]) -> Array[IntelEntry]:
 	var entries: Array[IntelEntry] = []
 	for kind: int in EnemyKind.Kind.size():
@@ -66,6 +74,18 @@ static func entries_for(levels: Array[LevelDefinition]) -> Array[IntelEntry]:
 				true
 			)
 		)
+	for level: LevelDefinition in levels:
+		var event: MidEventDefinition = level.mid_event
+		var entry: IntelEntry = IntelEntry.new(
+			event.id,
+			event.display_name,
+			event.description,
+			event.ace.health if event.ace != null else 0,
+			event.bonus,
+			false
+		)
+		entry.mid_event = true
+		entries.append(entry)
 	return entries
 
 
@@ -123,3 +143,10 @@ func _on_boss_summoned(
 ) -> void:
 	if GameState.is_play(_phase):
 		var _new: bool = unlock(boss_id)
+
+
+func _on_mid_event_started(
+	kind: MidEvent.Kind, _event_name: String, _objective: String, _duration: float
+) -> void:
+	if GameState.is_play(_phase):
+		var _new: bool = unlock(MidEvent.id_of(kind))
