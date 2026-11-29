@@ -90,7 +90,7 @@ tasks:
   lint:js:
     desc: Syntax-check the Node scripts (strict ES modules)
     cmds:
-      - for f in scripts/*.mjs scripts/*/*.mjs tests/e2e/*.mjs; do node --check "$f" || exit 1; done
+      - for f in scripts/*.mjs scripts/*/*.mjs tests/e2e/*.mjs tests/e2e/*/*.mjs; do node --check "$f" || exit 1; done
 
   lint:yaml:
     desc: yamllint (strict)
@@ -272,6 +272,11 @@ tasks:
     cmds:
       - task: godot:export:web
       - scripts/e2e-web build/web
+
+  game:playtest:
+    desc: "Local only: play a scenario of build/web and keep what a player sees in build/playtest/<scenario>/ (usage: task game:playtest -- <scenario>)"
+    cmds:
+      - scripts/game-playtest {{.CLI_ARGS}}
 
   secrets:
     desc: gitleaks over the full git history
