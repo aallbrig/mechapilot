@@ -1,7 +1,7 @@
 class_name SfxDirector
 extends Node
-## Plays a sound for every action (#26, #73; Squadrons #143; Evade #107), from the
-## synthesized SfxBank, on
+## Plays a sound for every action (#26, #73; Squadrons #143; Evade #107;
+## mid-Level events #146), from the synthesized SfxBank, on
 ## the SFX bus (UI cues on the UI bus), through a fixed set of voices that
 ## steal the oldest when all are busy. It also runs two timed sounds:
 ##
@@ -16,6 +16,8 @@ extends Node
 
 const SFX_VOICES: int = 12
 const UI_VOICES: int = 3
+## A hazard's warning whine plays this much lower than an enemy's charge.
+const HAZARD_WARN_PITCH: float = 0.6
 ## Shots vary their pitch a little, so rapid fire never drones.
 const SHOT_PITCH_SPREAD: float = 0.1
 ## The Combo blip climbs this many semitones per Combo step.
@@ -91,6 +93,11 @@ func bind(bus: EventBus) -> void:
 				bus.run.level_intro_started.connect(_on_level_intro_started),
 				bus.flow.game_state_changed.connect(_on_game_state_changed),
 				bus.flow.ui_cue_requested.connect(_on_ui_cue_requested),
+				bus.mid_event.mid_event_started.connect(_on_mid_event_started),
+				bus.mid_event.mid_event_ended.connect(_on_mid_event_ended),
+				bus.mid_event.hazard_warned.connect(_on_hazard_warned),
+				bus.mid_event.hazard_struck.connect(_on_hazard_struck),
+				bus.mid_event.ace_hit.connect(_on_ace_hit),
 			]
 		)
 	)
@@ -268,6 +275,29 @@ func _on_level_intro_started(
 	_level_number: int, _level_name: String, _objective: String, _duration: float
 ) -> void:
 	play(SfxBank.Cue.LEVEL_START, 1.0)
+
+
+func _on_mid_event_started(
+	_kind: MidEvent.Kind, _event_name: String, _objective: String, _duration: float
+) -> void:
+	play(SfxBank.Cue.EVENT_STING, 1.0)
+
+
+func _on_mid_event_ended(_kind: MidEvent.Kind, succeeded: bool, _bonus: int) -> void:
+	if GameState.is_play(_phase):
+		play(SfxBank.Cue.EVENT_CLEAR if succeeded else SfxBank.Cue.EVENT_FAIL, 1.0)
+
+
+func _on_hazard_warned(_order: HazardOrder) -> void:
+	play(SfxBank.Cue.CHARGE, HAZARD_WARN_PITCH)
+
+
+func _on_hazard_struck(_hazard_id: int, kind: MidEvent.Kind) -> void:
+	play(SfxBank.Cue.THUNDER if kind == MidEvent.Kind.LIGHTNING else SfxBank.Cue.DEBRIS, 1.0)
+
+
+func _on_ace_hit(_damage: int, _position: Vector3) -> void:
+	play(SfxBank.Cue.BOSS_HIT, 1.0)
 
 
 func _on_ui_cue_requested(cue: UiCue.Cue) -> void:

@@ -73,6 +73,8 @@ func _process(delta: float) -> void:
 
 
 static func _shape_for(entry: IntelEntry) -> Mesh:
+	if entry.mid_event:
+		return _event_shape(entry.id)
 	if entry.boss:
 		var hull: CapsuleMesh = CapsuleMesh.new()
 		hull.radius = 0.6
@@ -94,6 +96,32 @@ static func _shape_for(entry: IntelEntry) -> Mesh:
 			body.height = 1.8
 			return body
 		_:
-			var dart: PrismMesh = PrismMesh.new()
-			dart.size = Vector3(1.2, 1.6, 0.5)
-			return dart
+			return _dart()
+
+
+## A mid-Level event's stand-in (#146): a bolt, a rock, a transport, or a dart.
+static func _event_shape(id: StringName) -> Mesh:
+	match id:
+		&"lightning":
+			var bolt: BoxMesh = BoxMesh.new()
+			bolt.size = Vector3(0.35, 2.4, 0.35)
+			return bolt
+		&"debris":
+			var rock: SphereMesh = SphereMesh.new()
+			rock.radius = 0.8
+			rock.height = 1.2
+			rock.radial_segments = 6
+			rock.rings = 3
+			return rock
+		&"convoy":
+			var transport: BoxMesh = BoxMesh.new()
+			transport.size = Vector3(2.2, 0.7, 0.9)
+			return transport
+		_:
+			return _dart()
+
+
+static func _dart() -> PrismMesh:
+	var dart: PrismMesh = PrismMesh.new()
+	dart.size = Vector3(1.2, 1.6, 0.5)
+	return dart

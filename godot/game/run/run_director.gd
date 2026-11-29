@@ -1,14 +1,16 @@
 class_name RunDirector
 extends Node3D
 ## The fight of a Run, assembled around the player mech (#84): the enemy field,
-## the boss arena, the shot referee, the off-screen indicators and the Evade
-## cooldown ring on the mech (EvadeGauge, #107). main.gd
+## the boss arena, the mid-Level event's Ace duel and hazard field (#146), the
+## shot referee, the off-screen indicators and the Evade cooldown ring on the
+## mech (EvadeGauge, #107). main.gd
 ## hands it the bus, the Levels and the stage's mech, shot pool and camera;
 ## nothing here knows the screens or the feedback.
 ##
 ## Each physics tick it advances, in this order, the enemy field, the boss
-## arena and then the referee, which runs every live player shot past the boss
-## and the enemies. The field and the arena gate themselves on the Game State
+## arena, the Ace duel and the hazards (in play only), and then the referee,
+## which runs every live player shot past the boss, the Ace and the enemies.
+## The field and the arena gate themselves on the Game State
 ## (EnemyField.advance(), BossArena.advance()); the referee runs in play only.
 ## The mech is seen through a PlayerTarget, so CombatTarget.strike() is the one
 ## place a hit becomes `player_hit`.
@@ -27,6 +29,8 @@ const INDICATOR_LAYER: int = 5
 
 var _field: EnemyField = EnemyField.new()
 var _arena: BossArena = BossArena.new()
+var _duel: AceDuel = AceDuel.new()
+var _hazards: HazardField = HazardField.new()
 var _indicator_layer: CanvasLayer = CanvasLayer.new()
 var _indicators: OffscreenIndicators = OffscreenIndicators.new()
 var _evade_gauge: EvadeGauge = EvadeGauge.new()
@@ -39,6 +43,8 @@ var _phase: GameState.Phase = GameState.Phase.BOOT
 func _init() -> void:
 	_field.name = "EnemyField"
 	_arena.name = "BossArena"
+	_duel.name = "AceDuel"
+	_hazards.name = "HazardField"
 	_indicator_layer.name = "Indicators"
 	_indicator_layer.layer = INDICATOR_LAYER
 	_indicators.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -47,6 +53,8 @@ func _init() -> void:
 	_arena.set_physics_process(false)
 	add_child(_field)
 	add_child(_arena)
+	add_child(_duel)
+	add_child(_hazards)
 	_indicator_layer.add_child(_indicators)
 	_evade_gauge.name = "EvadeGauge"
 	_evade_gauge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -71,6 +79,8 @@ func setup(
 	_target = PlayerTarget.new(events, mech)
 	_field.setup(events, rng, levels, _target)
 	_arena.setup(events, levels, _field)
+	_duel.setup(events, levels, _field)
+	_hazards.setup(events, _field, _target)
 	_indicators.field = _field
 	_indicators.projector = CameraProjector.new(camera)
 	_evade_gauge.mech = mech
@@ -91,7 +101,9 @@ func step(delta: float) -> void:
 	_field.advance(delta)
 	_arena.advance(delta)
 	if GameState.is_play(_phase):
-		var _struck: int = ShotReferee.resolve(_shots, _arena, _field)
+		_duel.step(delta)
+		_hazards.step(delta)
+		var _struck: int = ShotReferee.resolve(_shots, _arena, _duel, _field)
 
 
 func field() -> EnemyField:
@@ -100,6 +112,14 @@ func field() -> EnemyField:
 
 func arena() -> BossArena:
 	return _arena
+
+
+func duel() -> AceDuel:
+	return _duel
+
+
+func hazards() -> HazardField:
+	return _hazards
 
 
 func indicators() -> OffscreenIndicators:

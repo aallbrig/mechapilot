@@ -37,6 +37,12 @@ const SQUADRON_TRAUMA: float = 0.4
 const SQUADRON_FOV_PUNCH: float = 3.0
 ## A Perfect Evade (#107): a small FOV punch, no shake, so the dodge stays readable.
 const PERFECT_EVADE_FOV_PUNCH: float = 5.0
+## A mid-Level event (#146): a lightning bolt cracks harder than debris sets
+## off, and the Ace's shoot-down lands like a small boss.
+const LIGHTNING_TRAUMA: float = 0.4
+const DEBRIS_TRAUMA: float = 0.12
+const ACE_DOWN_TRAUMA: float = 0.8
+const ACE_DOWN_FOV_PUNCH: float = 7.0
 
 var _settings: GameSettings = GameSettings.new()
 
@@ -56,6 +62,8 @@ func bind(bus: EventBus) -> void:
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
 				bus.player.perfect_evade.connect(_on_perfect_evade),
+				bus.mid_event.hazard_struck.connect(_on_hazard_struck),
+				bus.mid_event.ace_downed.connect(_on_ace_downed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -112,6 +120,14 @@ func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) ->
 func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
 	if JuiceSettings.camera_motion(_settings):
 		fov_punch_requested.emit(PERFECT_EVADE_FOV_PUNCH)
+
+
+func _on_hazard_struck(_hazard_id: int, kind: MidEvent.Kind) -> void:
+	_shake(LIGHTNING_TRAUMA if kind == MidEvent.Kind.LIGHTNING else DEBRIS_TRAUMA, 0.0)
+
+
+func _on_ace_downed(_position: Vector3) -> void:
+	_shake(ACE_DOWN_TRAUMA, ACE_DOWN_FOV_PUNCH)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

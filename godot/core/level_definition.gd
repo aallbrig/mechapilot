@@ -119,6 +119,8 @@ var enemy_speed_scale: float = 1.0
 var enemy_fire_rate_scale: float = 1.0
 var enemy_bullet_speed_scale: float = 1.0
 var boss: BossDefinition = BossDefinition.new()
+## The event staged when the Boss Gauge crosses half (#146).
+var mid_event: MidEventDefinition = MidEventDefinition.new()
 ## Seconds between losing the last life and Game Over.
 var game_over_delay: float = 0.0
 
@@ -155,6 +157,9 @@ static func parse(data: Dictionary, errors: Array[String] = []) -> LevelDefiniti
 		difficulty, "enemy_bullet_speed_scale", "difficulty", MIN_SCALE, MAX_SCALE
 	)
 	level.boss = BossDefinition.parse(reader.object(data, "boss", ""), reader, "boss")
+	level.mid_event = MidEventDefinition.parse(
+		reader.object(data, "mid_event", ""), reader, "mid_event"
+	)
 	var game_over: Dictionary = reader.object(data, "game_over", "")
 	level.game_over_delay = reader.number(
 		game_over, "delay_after_player_death", "game_over", 0.0, MAX_SECONDS

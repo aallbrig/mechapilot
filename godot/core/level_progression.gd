@@ -11,10 +11,15 @@ extends RefCounted
 ##
 ## Listens: flow.play_requested (new Run), flow.continue_requested (next Level),
 ## flow.game_state_changed (a quit to Title abandons the Run), run.kill_scored
-## (the gauge), player.life_lost (respawn or Game Over) and boss.boss_defeated.
+## (the gauge), player.life_lost (respawn or Game Over), boss.boss_defeated,
+## mid_event.mid_event_started and mid_event.mid_event_ended.
 ## Announces: run.run_started, run.level_intro_started, run.level_intro_completed,
 ## run.boss_gauge_changed, run.level_cleared, run.run_ended,
 ## boss.boss_warning_started, boss.boss_summoned and player.player_respawned.
+##
+## A mid-Level event (#146) is never cut short by the boss: a gauge filled
+## while one runs (mid_event.mid_event_started to mid_event_ended) waits, and
+## the Boss Warning starts when the event ends.
 ##
 ## Developer commands (#116, through DevCommands): fill_boss_gauge() and
 ## skip_level(), which take only the Game State's legal transitions.
@@ -39,6 +44,7 @@ var _phase_left: float = 0.0
 var _respawn_left: float = 0.0
 var _game_over_left: float = 0.0
 var _game_over_pending: bool = false
+var _event_running: bool = false
 
 
 func _init(
@@ -60,6 +66,8 @@ func _init(
 		_events.run.kill_scored.connect(_on_kill_scored),
 		_events.player.life_lost.connect(_on_life_lost),
 		_events.boss.boss_defeated.connect(_on_boss_defeated),
+		_events.mid_event.mid_event_started.connect(_on_mid_event_started),
+		_events.mid_event.mid_event_ended.connect(_on_mid_event_ended),
 	]
 	Subscriptions.require_ok("LevelProgression", subscribed)
 
@@ -176,11 +184,30 @@ func _raise_gauge(points: int) -> void:
 	var threshold: int = _level.boss.threshold
 	_gauge = mini(_gauge + points, threshold)
 	_events.run.announce_boss_gauge_changed(_gauge, threshold)
-	if _gauge >= threshold and _machine.request(GameState.Phase.BOSS_WARNING):
+	_warn_if_full()
+
+
+## Starts the Boss Warning once the gauge is full, unless a mid-Level event runs.
+func _warn_if_full() -> void:
+	if _event_running or _gauge < _level.boss.threshold:
+		return
+	if _machine.request(GameState.Phase.BOSS_WARNING):
 		_phase_left = RunRules.BOSS_WARNING_DURATION
 		_events.boss.announce_boss_warning_started(
 			_level.boss.display_name, RunRules.BOSS_WARNING_DURATION
 		)
+
+
+func _on_mid_event_started(
+	_kind: MidEvent.Kind, _event_name: String, _objective: String, _duration: float
+) -> void:
+	_event_running = true
+
+
+func _on_mid_event_ended(_kind: MidEvent.Kind, _succeeded: bool, _bonus: int) -> void:
+	_event_running = false
+	if _run_active and not _game_over_pending and _machine.state() == GameState.Phase.SKIRMISH:
+		_warn_if_full()
 
 
 func _on_life_lost(lives_left: int) -> void:
@@ -218,6 +245,7 @@ func _clear_level(award_boss: bool) -> void:
 func _enter_level(index: int) -> void:
 	_level = _levels[index]
 	_gauge = 0
+	_event_running = false
 	_phase_left = _level.intro_duration
 	_boss_health.disarm()
 	if _ledger.is_down():
@@ -257,6 +285,7 @@ func _end_run(victory: bool) -> void:
 
 func _abandon() -> void:
 	_run_active = false
+	_event_running = false
 	_game_over_pending = false
 	_respawn_left = 0.0
 	_boss_health.disarm()

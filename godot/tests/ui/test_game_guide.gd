@@ -77,6 +77,7 @@ func test_how_to_play_has_a_page_per_topic() -> void:
 				"GRAZES AND POINT BLANK",
 				"THE BOSS GAUGE AND BOSSES",
 				"LEVELS",
+				"MID-LEVEL EVENTS",
 			]
 		)
 	)
@@ -216,15 +217,21 @@ func test_intel_entry_unlocks_on_first_encounter() -> void:
 func test_intel_lists_every_enemy_and_boss() -> void:
 	var catalog: Array[IntelEntry] = IntelCodex.entries_for(_h.run.levels)
 	var bosses: int = 0
+	var events: int = 0
 	var missing: Array[String] = []
 	for entry: IntelEntry in catalog:
 		bosses += 1 if entry.boss else 0
-		if entry.description.is_empty() or entry.hit_points <= 0 or entry.points <= 0:
+		events += 1 if entry.mid_event else 0
+		# A mid-Level event has no hit points, except the Ace (#146).
+		var needs_health: bool = not entry.mid_event or entry.id == &"ace"
+		var no_health: bool = needs_health and entry.hit_points <= 0
+		if entry.description.is_empty() or no_health or entry.points <= 0:
 			missing.append(str(entry.id))
 	var _all: GdUnitAssert = assert_int(catalog.size()).is_equal(
-		EnemyKind.IDS.size() + RunRules.LEVEL_COUNT
+		EnemyKind.IDS.size() + RunRules.LEVEL_COUNT * 2
 	)
 	var _six_bosses: GdUnitAssert = assert_int(bosses).is_equal(RunRules.LEVEL_COUNT)
+	var _six_events: GdUnitAssert = assert_int(events).is_equal(RunRules.LEVEL_COUNT)
 	var _complete: GdUnitAssert = assert_array(missing).is_empty()
 
 

@@ -36,6 +36,18 @@ _Avoid_: mothership, end enemy
 The meter of points earned from kills in the current Level's Skirmish. When it reaches the Level's threshold, the Boss Warning starts and then the Boss enters. Losing a life does not empty it.
 _Avoid_: boss bar (that is the Boss's health bar), progress
 
+**Mid-Level Event**:
+The one set-piece each Level stages when its Boss Gauge first crosses half, announced with a banner and a sting and defined in the Level file: a supply convoy (Dawn), lightning (Storm), the Ace duel (Sunset), searchlights and stealth drones (Night), a squadron rush (Stratosphere) or a debris field (Orbit). Meeting its objective in time scores its bonus. A Boss Gauge filled during it waits for it to end.
+_Avoid_: mini-boss, random event, wave (a wave is a group of enemies spawned together)
+
+**Hazard**:
+A mid-Level event's telegraphed strip (a lightning bolt or a debris lane) that hits the player and enemies alike. It flashes for at least the minimum telegraph time before it strikes.
+_Avoid_: trap, environmental damage
+
+**Ace**:
+The named elite fighter of the Sunset Level's mid-Level event: it circles, flashes its guns, then fires a burst or dives, has a health bar, and leaves when its time is up. Shooting it down scores the event's bonus.
+_Avoid_: mini-boss, elite (on its own)
+
 **Armor**:
 The player mech's health, 0 to 100. Hits take Armor by source; at 0 the player loses a life and respawns at full Armor.
 _Avoid_: health, HP, shield
@@ -69,7 +81,7 @@ A shot kill made with the enemy within 6 units of the mech. It scores x1.5 point
 _Avoid_: close kill
 
 **Intel**:
-The codex of enemies and Bosses. An entry shows "???" until that enemy or Boss is first encountered in play, and stays unlocked.
+The codex of enemies, Bosses and mid-Level events. An entry shows "???" until it is first encountered in play, and stays unlocked.
 _Avoid_: bestiary, encyclopedia
 
 **Play Sphere**:

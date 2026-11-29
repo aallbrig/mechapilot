@@ -10,6 +10,7 @@ extends Node
 ##   Events.boss     the boss: warning, summon, hits, phases, defeat
 ##   Events.profile  persisted player data: Scoreboard, Settings, Intel
 ##   Events.dev      the Developer console's commands and status (#116)
+##   Events.mid_event the mid-Level event: banner, wing, hazards, the Ace (#146)
 ##
 ## Emit only through each channel's typed `announce_*` methods: they type-check
 ## every payload at compile time, which `Signal.emit()` does not.
@@ -31,6 +32,8 @@ var boss: BossChannel = BossChannel.new()
 var profile: ProfileChannel = ProfileChannel.new()
 ## The Developer console (#116).
 var dev: DevChannel = DevChannel.new()
+## The mid-Level event (#146).
+var mid_event: MidEventChannel = MidEventChannel.new()
 
 
 ## Intents from the screens, and the Game State itself.
@@ -451,3 +454,72 @@ class DevChannel:
 
 	func announce_enemies_purge_ordered() -> void:
 		enemies_purge_ordered.emit()
+
+
+## The mid-Level event (#146): staged once per Level when the Boss Gauge
+## crosses half, by core/mid_level_event.gd.
+class MidEventChannel:
+	extends RefCounted
+
+	## The Level's event began: its banner title, objective and seconds at most.
+	signal mid_event_started(
+		kind: MidEvent.Kind, event_name: String, objective: String, duration: float
+	)
+	## The event's clock: whole seconds left of `duration` (once per second).
+	signal mid_event_clock_changed(seconds_left: int, duration: float)
+	## The event ended: `succeeded` when its objective was met, and its bonus
+	## (0 when it failed or was cut short), which RunLedger scores.
+	signal mid_event_ended(kind: MidEvent.Kind, succeeded: bool, bonus: int)
+	## A wing member is to be placed (game/ answers with enemy.enemy_spawned
+	## and then wing_member_spawned, both with the id it gave it).
+	signal wing_member_ordered(order: SpawnOrder)
+	## Reported by game/: the enemy `enemy_id` belongs to the event's wing.
+	signal wing_member_spawned(enemy_id: int)
+	## A hazard's strip is telegraphed: it strikes `order.telegraph` seconds on.
+	signal hazard_warned(order: HazardOrder)
+	## The hazard `hazard_id` (a LIGHTNING bolt or DEBRIS) strikes now; game/
+	## resolves what it hits.
+	signal hazard_struck(hazard_id: int, kind: MidEvent.Kind)
+	## The Ace flies in: its name, health and how long it stays.
+	signal ace_summoned(ace_name: String, health: int, duration: float)
+	## Reported by game/: a player shot hit the Ace for `damage`.
+	signal ace_hit(damage: int, position: Vector3)
+	## The Ace's health changed.
+	signal ace_damaged(health: int, max_health: int)
+	## The Ace was shot down at `position` (once).
+	signal ace_downed(position: Vector3)
+
+	func announce_mid_event_started(
+		kind: MidEvent.Kind, event_name: String, objective: String, duration: float
+	) -> void:
+		mid_event_started.emit(kind, event_name, objective, duration)
+
+	func announce_mid_event_clock_changed(seconds_left: int, duration: float) -> void:
+		mid_event_clock_changed.emit(seconds_left, duration)
+
+	func announce_mid_event_ended(kind: MidEvent.Kind, succeeded: bool, bonus: int) -> void:
+		mid_event_ended.emit(kind, succeeded, bonus)
+
+	func announce_wing_member_ordered(order: SpawnOrder) -> void:
+		wing_member_ordered.emit(order)
+
+	func announce_wing_member_spawned(enemy_id: int) -> void:
+		wing_member_spawned.emit(enemy_id)
+
+	func announce_hazard_warned(order: HazardOrder) -> void:
+		hazard_warned.emit(order)
+
+	func announce_hazard_struck(hazard_id: int, kind: MidEvent.Kind) -> void:
+		hazard_struck.emit(hazard_id, kind)
+
+	func announce_ace_summoned(ace_name: String, health: int, duration: float) -> void:
+		ace_summoned.emit(ace_name, health, duration)
+
+	func announce_ace_hit(damage: int, position: Vector3) -> void:
+		ace_hit.emit(damage, position)
+
+	func announce_ace_damaged(health: int, max_health: int) -> void:
+		ace_damaged.emit(health, max_health)
+
+	func announce_ace_downed(position: Vector3) -> void:
+		ace_downed.emit(position)

@@ -32,6 +32,10 @@ const CHAIN_SPREAD: float = 4.0
 const CHAIN_SIZE: float = 1.3
 const FINAL_SIZE: float = 3.2
 const BOSS_COLOR: Color = Color(1.0, 0.6, 0.2)
+## The Ace's shoot-down (#146): a short chain ending in a big blast.
+const ACE_CHAIN_COUNT: int = 4
+const ACE_CHAIN_SECONDS: float = 0.6
+const ACE_FINAL_SIZE: float = 2.4
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -72,6 +76,7 @@ func bind(bus: EventBus) -> void:
 				bus.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
+				bus.mid_event.ace_downed.connect(_on_ace_downed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -166,6 +171,10 @@ func _on_player_destroyed(at: Vector3, _cause: DestroyCause.Cause) -> void:
 
 func _on_boss_defeated(_boss_id: StringName, at: Vector3) -> void:
 	chain(at, CHAIN_COUNT, CHAIN_SECONDS, FINAL_SIZE)
+
+
+func _on_ace_downed(at: Vector3) -> void:
+	chain(at, ACE_CHAIN_COUNT, ACE_CHAIN_SECONDS, ACE_FINAL_SIZE)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

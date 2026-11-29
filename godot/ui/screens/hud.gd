@@ -3,10 +3,12 @@ extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
 ## combo with its draining timer bar under the score (#144), the Boss Gauge
 ## and, in the Boss Fight, the boss's health bar, plus the first-flight
-## tutorial prompts (run.tutorial_prompt_*) with glyphs. The pause keys (Esc,
-## P, Start) are routed by UiRoot. The one on-screen pause button is the touch
-## controls' (game/input/touch_controls.gd, #25 and #84). Everything lets the
-## pointer through to the game, so touches reach the sticks.
+## tutorial prompts (run.tutorial_prompt_*) with glyphs, and the mid-Level
+## event (#146): its banner (title and objective, then how it went), its row
+## with the time left and, in the Ace duel, the Ace's health bar. The pause
+## keys (Esc, P, Start) are routed by UiRoot. The one on-screen pause button is
+## the touch controls' (game/input/touch_controls.gd, #25 and #84). Everything
+## lets the pointer through to the game, so touches reach the sticks.
 
 const BAR_SIZE: Vector2 = Vector2(220.0, 24.0)
 const WIDE_BAR_SIZE: Vector2 = Vector2(360.0, 22.0)
@@ -35,6 +37,30 @@ const COMBO_BAR_SIZE: Vector2 = Vector2(140.0, 6.0)
 ## Below this share of its window the combo timer turns hot, to say "kill now".
 const COMBO_LOW_SHARE: float = 0.3
 const COMBO_LOW_COLOR: Color = Color(1.0, 0.35, 0.3)
+## The mid-Level event's banner pops in, holds, then fades.
+const EVENT_POP: float = 0.25
+const EVENT_HOLD: float = 2.6
+const EVENT_FADE: float = 0.5
+const EVENT_RESULT_HOLD: float = 1.8
+const EVENT_CLEARED_COLOR: Color = Color(0.45, 1.0, 0.6)
+const EVENT_FAILED_COLOR: Color = Color(1.0, 0.55, 0.45)
+## What the banner says when each event's objective is met, and when it fails.
+const EVENT_CLEARED: Dictionary[MidEvent.Kind, String] = {
+	MidEvent.Kind.CONVOY: "CONVOY DOWN!",
+	MidEvent.Kind.LIGHTNING: "STORM WEATHERED!",
+	MidEvent.Kind.ACE: "ACE SHOT DOWN!",
+	MidEvent.Kind.SEARCHLIGHTS: "DRONE PACK DOWN!",
+	MidEvent.Kind.SQUADRON_RUSH: "RUSH BROKEN!",
+	MidEvent.Kind.DEBRIS: "DEBRIS FIELD CLEARED!",
+}
+const EVENT_FAILED: Dictionary[MidEvent.Kind, String] = {
+	MidEvent.Kind.CONVOY: "THE CONVOY GOT AWAY",
+	MidEvent.Kind.LIGHTNING: "THE STORM LEFT ITS MARK",
+	MidEvent.Kind.ACE: "THE ACE BROKE OFF",
+	MidEvent.Kind.SEARCHLIGHTS: "THE DRONES SLIPPED AWAY",
+	MidEvent.Kind.SQUADRON_RUSH: "A SQUADRON GOT AWAY",
+	MidEvent.Kind.DEBRIS: "THE DEBRIS LEFT ITS MARK",
+}
 
 var _top_row: HBoxContainer
 var _armor_bar: ProgressBar
@@ -49,6 +75,13 @@ var _boss_row: Control
 var _boss_name: Label
 var _boss_bar: ProgressBar
 var _one_up: Label
+var _event_banner: VBoxContainer
+var _event_title: Label
+var _event_line: Label
+var _event_row: VBoxContainer
+var _event_clock: Label
+var _ace_bar: ProgressBar
+var _event_name: String = ""
 var _tutorial: TutorialBanner
 
 
@@ -71,12 +104,14 @@ func _ready() -> void:
 	_boss_name = _boss_row.get_child(0) as Label
 	_boss_bar = _boss_row.get_child(1) as ProgressBar
 	layout.add_child(_boss_row)
+	layout.add_child(_build_event_row())
 	_one_up = UiBuild.label("1UP!", &"TitleLabel")
 	_one_up.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_one_up.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_one_up.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_one_up.visible = false
 	add_child(_one_up)
+	add_child(_build_event_banner())
 	var bottom: MarginContainer = UiBuild.full_margin()
 	add_child(bottom)
 	var bottom_box: VBoxContainer = UiBuild.column()
@@ -155,6 +190,33 @@ func boss_ratio() -> float:
 	return _boss_bar.ratio
 
 
+## The mid-Level event banner's lines ("" when it is not on show).
+func event_banner_text() -> String:
+	if not _event_banner.visible:
+		return ""
+	return "%s\n%s" % [_event_title.text, _event_line.text]
+
+
+## True while the mid-Level event's row (name and time left) shows.
+func event_row_shown() -> bool:
+	return _event_row.visible
+
+
+## The mid-Level event's row: its name and the time left ("SUPPLY CONVOY  0:12").
+func event_row_text() -> String:
+	return _event_clock.text
+
+
+## True while the Ace's health bar shows.
+func ace_bar_shown() -> bool:
+	return _event_row.visible and _ace_bar.visible
+
+
+## The Ace's health, 0 to 1.
+func ace_ratio() -> float:
+	return _ace_bar.ratio
+
+
 ## Asks to pause (the pause keys reach this through UiRoot, which makes one
 ## decision per key press).
 func request_pause() -> void:
@@ -184,6 +246,11 @@ func _subscribe() -> void:
 			_bus.boss.boss_defeated.connect(_on_boss_defeated),
 			_bus.run.tutorial_prompt_shown.connect(_on_tutorial_prompt_shown),
 			_bus.run.tutorial_prompt_dismissed.connect(_tutorial.dismiss),
+			_bus.mid_event.mid_event_started.connect(_on_mid_event_started),
+			_bus.mid_event.mid_event_clock_changed.connect(_on_mid_event_clock_changed),
+			_bus.mid_event.mid_event_ended.connect(_on_mid_event_ended),
+			_bus.mid_event.ace_summoned.connect(_on_ace_summoned),
+			_bus.mid_event.ace_damaged.connect(_on_ace_damaged),
 		]
 	)
 
@@ -210,6 +277,8 @@ func _reset() -> void:
 	_gauge_bar.value = 0.0
 	_gauge_row.visible = true
 	_boss_row.visible = false
+	_event_row.visible = false
+	_event_banner.visible = false
 	_armor_bar.value = _armor_bar.max_value
 
 
@@ -223,6 +292,8 @@ func _on_level_intro_started(
 	# The Level Intro card owns the middle of the screen: the gauge waits.
 	_boss_row.visible = false
 	_gauge_row.visible = false
+	_event_row.visible = false
+	_event_banner.visible = false
 
 
 func _on_level_intro_completed(_level_number: int) -> void:
@@ -315,6 +386,55 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 	_boss_row.visible = false
 
 
+func _on_mid_event_started(
+	_kind: MidEvent.Kind, event_name: String, objective: String, _duration: float
+) -> void:
+	_event_name = event_name.to_upper()
+	_show_event_banner(_event_name, objective, Color.WHITE, EVENT_HOLD)
+	_event_row.visible = true
+	_ace_bar.visible = false
+	TweenFx.pop(_event_row)
+
+
+func _on_mid_event_clock_changed(seconds_left: int, _duration: float) -> void:
+	var minutes: int = floori(seconds_left / 60.0)
+	_event_clock.text = "%s  %d:%02d" % [_event_name, minutes, seconds_left - minutes * 60]
+
+
+func _on_mid_event_ended(kind: MidEvent.Kind, succeeded: bool, bonus: int) -> void:
+	_event_row.visible = false
+	if not _gauge_row.visible and not _boss_row.visible:
+		return
+	var line: String = "+%s BONUS" % UiFormat.score(bonus) if bonus > 0 else ""
+	var said: String = EVENT_CLEARED[kind] if succeeded else EVENT_FAILED[kind]
+	var color: Color = EVENT_CLEARED_COLOR if succeeded else EVENT_FAILED_COLOR
+	_show_event_banner(said, line, color, EVENT_RESULT_HOLD)
+
+
+func _on_ace_summoned(ace_name: String, health: int, _duration: float) -> void:
+	_ace_bar.visible = true
+	_ace_bar.max_value = maxi(health, 1)
+	_ace_bar.value = _ace_bar.max_value
+	_event_name = "%s  %s" % [_event_name, ace_name.to_upper()]
+
+
+func _on_ace_damaged(health: int, max_health: int) -> void:
+	_ace_bar.max_value = maxi(max_health, 1)
+	_tween_bar(_ace_bar, health)
+	TweenFx.punch(_ace_bar, COMBO_PUNCH)
+
+
+func _show_event_banner(title: String, line: String, color: Color, hold: float) -> void:
+	_event_title.text = title
+	_event_title.modulate = color
+	_event_line.text = line
+	_event_line.visible = not line.is_empty()
+	_event_banner.visible = true
+	_event_banner.modulate.a = 1.0
+	TweenFx.pop(_event_banner, EVENT_POP)
+	TweenFx.fade(_event_banner, 0.0, EVENT_FADE, hold)
+
+
 ## Sets the bar's value at once (tests and logic read it) and tweens what it
 ## shows through a short overshoot-free ease.
 func _tween_bar(bar: ProgressBar, to: float) -> void:
@@ -328,6 +448,40 @@ func _tween_bar(bar: ProgressBar, to: float) -> void:
 	var _ease: PropertyTweener = tween.tween_property(
 		bar, "self_modulate", Color.WHITE, BAR_TWEEN_TIME
 	)
+
+
+func _build_event_row() -> Control:
+	_event_row = UiBuild.column(2)
+	_event_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_event_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_clock = UiBuild.label("", &"HintLabel")
+	_event_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_row.add_child(_event_clock)
+	_ace_bar = _bar(&"BossBar")
+	_ace_bar.custom_minimum_size = GAUGE_BAR_SIZE
+	_ace_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_event_row.add_child(_ace_bar)
+	_event_row.visible = false
+	return _event_row
+
+
+## The mid-Level event's banner: a title and one line, in the upper middle,
+## clear of the top row and of the Boss Gauge.
+func _build_event_banner() -> Control:
+	_event_banner = UiBuild.column(4)
+	_event_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_event_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_event_banner.anchor_top = 0.24
+	_event_banner.anchor_bottom = 0.24
+	_event_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_title = UiBuild.label("", &"HeaderLabel")
+	_event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_line = UiBuild.label("", &"HintLabel")
+	_event_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_banner.add_child(_event_title)
+	_event_banner.add_child(_event_line)
+	_event_banner.visible = false
+	return _event_banner
 
 
 func _build_status() -> Control:

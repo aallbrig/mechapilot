@@ -112,6 +112,23 @@
     "enemy_fire_rate_scale": 1.3,
     "enemy_bullet_speed_scale": 1.15
   },
+  "mid_event": {
+    "kind": "searchlights",
+    "name": "Searchlights",
+    "objective": "The searchlights expose a stealth drone pack. Shoot down all eight.",
+    "description": "Stealth drones slip through the night in two packs; the searchlights catch them. Down every one.",
+    "duration": 24,
+    "bonus": 6000,
+    "quiet": false,
+    "wing": {
+      "kind": "drone",
+      "count": 4,
+      "waves": 2,
+      "wave_gap": 6,
+      "stagger": 0.6,
+      "speed_scale": 0.9
+    }
+  },
   "boss": {
     "id": "leviathan",
     "name": "Leviathan",
