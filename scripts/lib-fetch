@@ -10,7 +10,8 @@
 # a timeout included, is retried up to 5 times, 5 s apart, but no retry
 # starts once 300 s have passed since the first attempt (--retry-max-time), so
 # one file takes at most about 600 s even on a mirror that stays just above
-# the stall threshold, not 6 x 300 s.
+# the stall threshold, not 6 x 300 s. A first attempt that uses its full
+# 300 s is therefore never retried.
 #
 # The tests shorten these through MECHAPILOT_FETCH_CONNECT_TIMEOUT,
 # MECHAPILOT_FETCH_SPEED_TIME, MECHAPILOT_FETCH_MAX_TIME and
