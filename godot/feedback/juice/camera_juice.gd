@@ -3,7 +3,8 @@ extends Node
 ## Decides the camera's share of the juice from Game Events (#26): a kick
 ## against the aim per shot, shake per kill that grows with the Combo, and
 ## bigger shakes and FOV punches for hits, the player's death, boss phase
-## changes and boss kills. It only decides: main.gd connects its signals to the
+## changes and boss kills, and a small FOV punch for a Perfect Evade (#107).
+## It only decides: main.gd connects its signals to the
 ## camera rig (game/), which feedback/ may not name. The shake toggle and
 ## reduced motion silence all of it (JuiceSettings.camera_motion).
 
@@ -34,6 +35,8 @@ const BOSS_DEFEAT_FOV_PUNCH: float = 10.0
 ## A Squadron clear (#143): a solid thump and a small FOV punch.
 const SQUADRON_TRAUMA: float = 0.4
 const SQUADRON_FOV_PUNCH: float = 3.0
+## A Perfect Evade (#107): a small FOV punch, no shake, so the dodge stays readable.
+const PERFECT_EVADE_FOV_PUNCH: float = 5.0
 
 var _settings: GameSettings = GameSettings.new()
 
@@ -52,6 +55,7 @@ func bind(bus: EventBus) -> void:
 				bus.boss.boss_phase_changed.connect(_on_boss_phase_changed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.player.perfect_evade.connect(_on_perfect_evade),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -103,6 +107,11 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 
 func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
 	_shake(SQUADRON_TRAUMA, SQUADRON_FOV_PUNCH)
+
+
+func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
+	if JuiceSettings.camera_motion(_settings):
+		fov_punch_requested.emit(PERFECT_EVADE_FOV_PUNCH)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

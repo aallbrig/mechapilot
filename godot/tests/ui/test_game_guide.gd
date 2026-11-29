@@ -38,10 +38,13 @@ func test_how_to_play_shows_current_device_glyphs() -> void:
 	_h.bus.flow.announce_input_device_changed(InputDevice.Kind.KEYBOARD_MOUSE)
 	var aiming_mouse: String = guide.controls_text()
 	var _overview: GdUnitAssert = assert_str(every_control).is_equal(
-		"[WASD] move [Arrows] aim and fire [Space] fire ahead [Esc] pause"
+		"[WASD] move [Arrows] aim and fire [Space] fire ahead [Shift] evade [Esc] pause"
 	)
-	var _touch_overview: GdUnitAssert = assert_str(every_touch_control).is_equal(
-		"[Left thumb] move [Tap right] fire there [Hold right] aim and fire [II] pause"
+	var _touch_overview: GdUnitAssert = (
+		assert_str(every_touch_control)
+		. is_equal(
+			"[Left thumb] move [Tap right] fire there [Hold right] aim and fire [EVADE] evade [II] pause"
+		)
 	)
 	var _glyphs: GdUnitAssert = assert_array(seen).is_equal(
 		["[WASD] move", "[Left stick] move", "[Left thumb] move"]
@@ -66,6 +69,7 @@ func test_how_to_play_has_a_page_per_topic() -> void:
 				"CONTROLS",
 				"MOVING",
 				"AIMING AND GRAVITY SHOTS",
+				"EVADE",
 				"ARMOR AND REPAIR KITS",
 				"LIVES AND THE BONUS LIFE",
 				"COMBOS",

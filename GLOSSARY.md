@@ -48,8 +48,16 @@ _Avoid_: health pack, powerup
 The single extra life awarded once per Run when the score first reaches 100,000.
 _Avoid_: extra life, 1UP
 
+**Evade**:
+The player's dodge: a short burst along the stick (or the mech's facing) that ignores every hit for 0.35 s, then needs 1 s to recharge, shown as a ring on the mech. Bound to Shift, the right mouse button, LB or RB, and the on-screen EVADE button.
+_Avoid_: dash, dodge roll, boost
+
+**Perfect Evade**:
+An Evade that refuses an attack (a bullet, bomb, missile or boss attack, never a ram) which would have landed. It doubles the mech's fire rate for 1 s and adds one step to a Combo that is still running, with a brief slow-motion beat and a flash. One per Evade.
+_Avoid_: counter, parry, graze (a near miss, scored separately)
+
 **Combo**:
-The score multiplier (x1 to x8) that rises with each kill made within 2.5 s of the last, and resets after 2.5 s without a kill or Graze, or when the player takes damage. The HUD shows its timer draining under the score.
+The score multiplier (x1 to x8) that rises with each kill made within 2.5 s of the last, and resets after 2.5 s without a kill, Graze or Perfect Evade, or when the player takes damage. A Perfect Evade adds a step to a running Combo. The HUD shows its timer draining under the score.
 _Avoid_: streak, chain
 
 **Graze**:

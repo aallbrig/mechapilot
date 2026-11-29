@@ -86,6 +86,19 @@ static func move(device: InputDevice.Kind) -> String:
 			return "WASD"
 
 
+## The Evade control (#107).
+static func evade(device: InputDevice.Kind) -> String:
+	match device:
+		InputDevice.Kind.GAMEPAD:
+			return "LB/RB"
+		InputDevice.Kind.TOUCH:
+			return "EVADE"
+		InputDevice.Kind.KEYBOARD_MOUSE:
+			return "Right click"
+		_:
+			return "Shift"
+
+
 ## How to aim and fire with this device (#73 Controls).
 static func aim_and_fire(device: InputDevice.Kind) -> Array[Segment]:
 	match device:
@@ -101,10 +114,11 @@ static func aim_and_fire(device: InputDevice.Kind) -> Array[Segment]:
 			return [Segment.new("Arrows", "aim and fire"), Segment.new("Space", "fire ahead")]
 
 
-## Every flight control of this device: move, aim and fire, pause.
+## Every flight control of this device: move, aim and fire, evade, pause.
 static func every_control(device: InputDevice.Kind) -> Array[Segment]:
 	var segments: Array[Segment] = [Segment.new(move(device), "move")]
 	segments.append_array(aim_and_fire(device))
+	segments.append(Segment.new(evade(device), "evade"))
 	segments.append(Segment.new(pause(device), "pause"))
 	return segments
 
@@ -122,6 +136,10 @@ static func tutorial(prompt: TutorialPrompt.Id, device: InputDevice.Kind) -> Arr
 			return [Segment.new(TIP, "Fill the Boss Gauge to summon the boss")]
 		TutorialPrompt.Id.REPAIR_KITS:
 			return [Segment.new(TIP, "Grab repair kits: fly through them for +30 Armor")]
+		TutorialPrompt.Id.EVADE:
+			return [
+				Segment.new(evade(device), "evade through attacks: a last-moment dodge is Perfect")
+			]
 		_:
 			return [Segment.new(TIP, "Boss incoming: watch for glowing attacks")]
 

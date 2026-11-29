@@ -1,9 +1,10 @@
 class_name MechFeedback
 extends Node3D
 ## The player mech's motion juice: a layered flame on every thruster nozzle, a
-## faint trail behind each red eye, and the vapor cone with wingtip ribbons on
-## hard turns. It only reacts: main.gd hands it the mech's mounts (plain Node3Ds)
-## and connects the mech's motion_sampled signal to on_motion().
+## faint trail behind each red eye, the vapor cone with wingtip ribbons on
+## hard turns, and the Evade's afterimage (#107). It only reacts: main.gd hands
+## it the mech's mounts (plain Node3Ds) and connects the mech's motion_sampled
+## signal to on_motion() and its evaded signal to on_evaded().
 ## It lives in world space, so the vapor stays where the turn happened.
 
 ## Speed above which the eye trails streak (units/s).
@@ -12,11 +13,13 @@ const EYE_TRAIL_SPEED: float = 3.0
 var _flames: Array[ThrusterFlame] = []
 var _eye_trails: Array[CPUParticles3D] = []
 var _vapor: VaporCone = VaporCone.new()
+var _afterimage: EvadeAfterimage = EvadeAfterimage.new()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	add_child(_vapor)
+	add_child(_afterimage)
 
 
 ## Mount a flame on each nozzle (exhaust along its +Y) and a trail on each eye.
@@ -44,6 +47,12 @@ func on_motion(sample: MechMotionSample) -> void:
 	for trail: CPUParticles3D in _eye_trails:
 		trail.emitting = streaking
 	_vapor.on_motion(sample)
+	_afterimage.on_motion(sample)
+
+
+## The mech evaded: leave its afterimage along the burst.
+func on_evaded() -> void:
+	_afterimage.start()
 
 
 ## The mech broke apart: no flames, trails or vapor until it respawns.
@@ -53,6 +62,7 @@ func on_destroyed() -> void:
 	for trail: CPUParticles3D in _eye_trails:
 		trail.emitting = false
 	_vapor.clear()
+	_afterimage.clear()
 
 
 func on_respawned() -> void:
@@ -70,6 +80,10 @@ func eye_trails() -> Array[CPUParticles3D]:
 
 func vapor() -> VaporCone:
 	return _vapor
+
+
+func afterimage() -> EvadeAfterimage:
+	return _afterimage
 
 
 func _add_flame(nozzle: Node3D, flame_size: float, main_engine: bool) -> void:

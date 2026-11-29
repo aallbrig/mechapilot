@@ -219,6 +219,15 @@ class PlayerChannel:
 	## Reported by game/: an enemy projectile or body passed within
 	## RunRules.GRAZE_RADIUS of the mech's edge without touching it.
 	signal graze_reported(position: Vector3)
+	## Reported by game/: the mech evaded from `position` along `direction` (#107).
+	signal evade_started(position: Vector3, direction: Vector3)
+	## Reported by game/: an Evade refused a hit from `source` that would have
+	## landed (once per source per Evade). The RunLedger decides whether it is a
+	## Perfect Evade (attacks only, one per Evade).
+	signal hit_evaded(source: DamageSource.Source, position: Vector3)
+	## A Perfect Evade at `position`: the mech fires faster for `overdrive`
+	## seconds, and a live Combo has already gained its step.
+	signal perfect_evade(position: Vector3, overdrive: float)
 
 	func announce_player_fired(origin: Vector3, direction: Vector3) -> void:
 		player_fired.emit(origin, direction)
@@ -266,6 +275,15 @@ class PlayerChannel:
 
 	func announce_graze_reported(position: Vector3) -> void:
 		graze_reported.emit(position)
+
+	func announce_evade_started(position: Vector3, direction: Vector3) -> void:
+		evade_started.emit(position, direction)
+
+	func announce_hit_evaded(source: DamageSource.Source, position: Vector3) -> void:
+		hit_evaded.emit(source, position)
+
+	func announce_perfect_evade(position: Vector3, overdrive: float) -> void:
+		perfect_evade.emit(position, overdrive)
 
 
 ## Spawn decisions and enemy facts.

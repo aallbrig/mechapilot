@@ -41,6 +41,11 @@ enum Cue {
 	GRAZE,
 	## A point-blank kill (#144): a hard, low punch under a bright crack.
 	POINT_BLANK,
+	## The Evade (#107): an airy whoosh that sweeps up and away.
+	EVADE,
+	## A Perfect Evade: a bright, glassy chime over a low thump, unlike any
+	## hit or pickup.
+	PERFECT_EVADE,
 }
 
 ## The cue of each screen sound, indexed by UiCue.Cue. These cues play on the UI
@@ -159,6 +164,17 @@ static func voices_for(cue: Cue) -> Array[SynthVoice]:
 			voices = [
 				SynthVoice.tone(0.14, 180.0, 60.0, 0.4).with_noise(0.4, 0.5, 0.5),
 				SynthVoice.tone(0.06, 1800.0, 900.0, 0.12).with_noise(0.35, 0.6, 0.7),
+			]
+		Cue.EVADE:
+			voices = [
+				SynthVoice.tone(0.22, 180.0, 520.0, 0.05).with_noise(0.5, 0.85, 0.18),
+				SynthVoice.tone(0.16, 900.0, 300.0, 0.02).with_noise(0.5, 0.6, 0.5).after(0.04),
+			]
+		Cue.PERFECT_EVADE:
+			voices = [
+				SynthVoice.tone(0.18, 110.0, 55.0, 0.35).with_noise(0.5, 0.2, 0.3),
+				SynthVoice.tone(0.45, 1568.0, 2093.0, 0.12).with_noise(0.25, 0.0, 1.0),
+				SynthVoice.tone(0.4, 2349.0, 3136.0, 0.08).with_noise(0.25, 0.0, 1.0).after(0.06),
 			]
 		Cue.LEVEL_START:
 			voices = [

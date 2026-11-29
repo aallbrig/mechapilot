@@ -1,7 +1,8 @@
 class_name GuideIllustration
 extends Control
 ## The small drawing on each How to Play page: two sticks, a mech with a flight
-## path, a dropping shot arc, an Armor bar and a Repair Kit, life icons with a
+## path, a dropping shot arc, an Evade dash with its afterimage, an Armor bar
+## and a Repair Kit, life icons with a
 ## 1UP, a combo counter, a Squadron's V behind its ringed leader, a shot
 ## grazing the mech, a filling Boss Gauge, or the six Levels climbing to
 ## orbit. Drawn in code, so it scales cleanly.
@@ -13,6 +14,7 @@ const ARMOR_COLOR: Color = Color(0.35, 1.0, 0.55)
 ## The Squadron leader's ring (the game's LeaderMarks colour).
 const LEADER_COLOR: Color = Color(0.3, 1.0, 0.95)
 const DANGER: Color = Color(1.0, 0.25, 0.3)
+const EVADE_COLOR: Color = Color(0.35, 0.9, 1.0)
 const LINE_WIDTH: float = 4.0
 const ARC_POINTS: int = 16
 const DASH: float = 10.0
@@ -79,6 +81,34 @@ func _draw() -> void:
 			_mech(middle + Vector2(-120.0, 30.0))
 			_arc(middle + Vector2(-95.0, 15.0), Vector2(230.0, -200.0))
 			_enemy(middle + Vector2(120.0, 10.0))
+		GuidePages.Topic.EVADING:
+			# The dash: fading ghosts behind the mech, a shot passing through
+			# where it was, and the cooldown ring around it.
+			for i: int in 3:
+				var ghost: Color = EVADE_COLOR
+				ghost.a = 0.2 + 0.2 * i
+				draw_circle(middle + Vector2(-110.0 + i * 40.0, 30.0 - i * 12.0), 16.0, ghost)
+			_mech(middle + Vector2(30.0, -10.0))
+			draw_arc(
+				middle + Vector2(30.0, -18.0), 34.0, -PI * 0.5, PI, 32, EVADE_COLOR, LINE_WIDTH
+			)
+			draw_circle(middle + Vector2(-70.0, 18.0), 7.0, DANGER)
+			draw_dashed_line(
+				middle + Vector2(-150.0, 18.0),
+				middle + Vector2(-80.0, 18.0),
+				DANGER,
+				LINE_WIDTH * 0.5,
+				DASH * 0.5
+			)
+			draw_string(
+				get_theme_default_font(),
+				middle + Vector2(80.0, -20.0),
+				"PERFECT!",
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				24,
+				EVADE_COLOR
+			)
 		GuidePages.Topic.ARMOR:
 			_bar(Rect2(middle + Vector2(-140.0, -40.0), Vector2(160.0, 22.0)), 0.6, ARMOR_COLOR)
 			_cross(middle + Vector2(90.0, 10.0))

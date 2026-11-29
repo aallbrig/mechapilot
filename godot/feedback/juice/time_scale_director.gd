@@ -1,7 +1,8 @@
 class_name TimeScaleDirector
 extends Node
 ## Hit-stop and slow-mo (#26, #9's juice spec). A kill freezes time for about
-## 40 ms; the player's death and a boss kill slow it, then ease it back. It
+## 40 ms; the player's death, a boss kill and a Perfect Evade (#107, a short
+## beat) slow it, then ease it back. It
 ## counts real time, so it always ends, and every effect ends at exactly 1.0.
 ## Reduced motion turns hit-stop off; slow-mo stays (it paces the moment, it is
 ## not motion). Leaving play (Pause, Title, Scoreboard) restores 1.0 at once.
@@ -27,6 +28,10 @@ const DEATH_SLOWMO_SCALE: float = 0.2
 ## The boss kill: a longer, deeper slow-mo for the defeat sequence.
 const BOSS_SLOWMO_SECONDS: float = 1.6
 const BOSS_SLOWMO_SCALE: float = 0.25
+## The Perfect Evade beat: short and shallow, so the dodge reads without
+## stealing the fight.
+const PERFECT_EVADE_SLOWMO_SECONDS: float = 0.45
+const PERFECT_EVADE_SLOWMO_SCALE: float = 0.3
 ## Real time per frame is never taken as longer than this (a stall).
 
 ## Count frames instead of the wall clock: true while rendering at a fixed FPS
@@ -78,6 +83,7 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.boss.boss_phase_changed.connect(_on_boss_phase_changed),
+				bus.player.perfect_evade.connect(_on_perfect_evade),
 				bus.flow.game_state_changed.connect(_on_game_state_changed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
@@ -159,6 +165,13 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 
 func _on_boss_phase_changed(_phase: int, _phases: int) -> void:
 	_freeze(PHASE_HITSTOP_SECONDS)
+
+
+## A deeper slow-mo already running (the death, a boss kill) is never cut short.
+func _on_perfect_evade(_position: Vector3, _overdrive: float) -> void:
+	if _slowmo_left > 0.0 and _slowmo_scale <= PERFECT_EVADE_SLOWMO_SCALE:
+		return
+	_slow(PERFECT_EVADE_SLOWMO_SECONDS, PERFECT_EVADE_SLOWMO_SCALE)
 
 
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:

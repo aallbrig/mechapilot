@@ -13,6 +13,13 @@ extends Control
 ##   stick or a shot; lifting it on the button announces pause_requested. A
 ##   real (not emulated) left click on it pauses at once, on the press, so the
 ##   click never also fires a shot; it lights up under the cursor.
+## - the Evade button (#107) at the right edge, just above the aim stick's thumb
+##   zone (clear of the pause button above it, the DEV button and the Boss
+##   Gauge below), shown with the sticks (touch, on a touch screen). A touch
+##   that starts on it (or within EVADE_GUARD) evades at once, on the press, and
+##   stays the button's until it lifts, so it is never a stick or a shot. It
+##   shows the Evade cooldown (watch_evade()) as a filling sweep and glows
+##   when the next Evade is ready.
 ##
 ## Everything shows only in play (Level Intro to Boss Fight). The sticks work
 ## only on a touch screen. The pause button shows while the last-used device is
@@ -47,6 +54,19 @@ const ARC_POINTS: int = 48
 ## Juice: a stick opens with a pop that settles at POP_SETTLE per second.
 const OPEN_POP: float = 0.35
 const POP_SETTLE: float = 10.0
+## The Evade button (#107): its radius (px), its distance from the right edge,
+## the gap above the aim stick's thumb zone, and the extra band that is still
+## the button's.
+const EVADE_RADIUS: float = 44.0
+const EVADE_MARGIN: float = 24.0
+const EVADE_GAP: float = 24.0
+const EVADE_GUARD: float = 12.0
+const EVADE_FILL: Color = Color(0.05, 0.08, 0.16, 0.55)
+const EVADE_READY: Color = Color(0.35, 0.9, 1.0, 0.95)
+const EVADE_COOLING: Color = Color(0.92, 0.97, 1.0, 0.35)
+const EVADE_PRESSED_FILL: Color = Color(0.25, 0.75, 1.0, 0.75)
+const EVADE_LABEL: String = "EVADE"
+const EVADE_FONT_SIZE: int = 16
 ## The thumb zones (#127): the square in each bottom corner where a resting
 ## thumb opens its stick, as wide as a stick drawn at its full open pop. The
 ## sticks still open anywhere in their half; these squares are the space other
@@ -67,6 +87,8 @@ var _move_pop: float = 0.0
 var _aim_pop: float = 0.0
 var _move_was_shown: bool = false
 var _aim_was_shown: bool = false
+var _evade_finger: int = TouchSticks.NO_TOUCH
+var _evade_mech: PlayerMech
 
 
 func _init() -> void:
@@ -136,7 +158,7 @@ func handle_event(event: InputEvent, now: float) -> void:
 		var to: Vector2 = _local(drag.position)
 		if drag.index == _pause_finger:
 			_pause_pressed = _pause_hit_rect().has_point(to)
-		else:
+		elif drag.index != _evade_finger:
 			_sticks.drag(drag.index, to, now)
 	_push()
 
@@ -147,6 +169,25 @@ func update(now: float) -> void:
 		return
 	_sticks.update(now)
 	_push()
+
+
+## Show `mech`'s Evade cooldown on the Evade button.
+func watch_evade(mech: PlayerMech) -> void:
+	_evade_mech = mech
+
+
+## The Evade button's bounding square, in this node's coordinates.
+func evade_button_rect() -> Rect2:
+	var centre: Vector2 = Vector2(
+		size.x - EVADE_MARGIN - EVADE_RADIUS, size.y - THUMB_ZONE - EVADE_GAP - EVADE_RADIUS
+	)
+	var half: Vector2 = Vector2(EVADE_RADIUS, EVADE_RADIUS)
+	return Rect2(centre - half, half * 2.0)
+
+
+## Shown with the sticks: in play, on a touch screen.
+func is_evade_button_shown() -> bool:
+	return _is_active()
 
 
 ## The pause button, in this node's coordinates.
@@ -197,10 +238,18 @@ func _draw() -> void:
 		_draw_stick(_sticks.aim_stick(), _aim_pop, firing)
 	if is_pause_button_shown():
 		_draw_pause_button()
+	if is_evade_button_shown():
+		_draw_evade_button()
 
 
 func _on_press(index: int, at: Vector2, now: float) -> void:
-	if _sticks.is_tracking(index) or index == _pause_finger:
+	if _sticks.is_tracking(index) or index == _pause_finger or index == _evade_finger:
+		return
+	# A touch on the Evade button dodges now: a dodge can't wait for the lift.
+	if is_evade_button_shown() and _evade_hit(at):
+		if _evade_finger == TouchSticks.NO_TOUCH:
+			_evade_finger = index
+			_input.request_evade()
 		return
 	# Any touch on the button is the button's, even while another finger holds it.
 	if is_pause_button_shown() and _pause_hit_rect().has_point(at):
@@ -213,6 +262,9 @@ func _on_press(index: int, at: Vector2, now: float) -> void:
 
 
 func _on_release(index: int, at: Vector2, now: float, cancelled: bool) -> void:
+	if index == _evade_finger:
+		_evade_finger = TouchSticks.NO_TOUCH
+		return
 	if index != _pause_finger:
 		_sticks.release(index, at, now, cancelled)
 		return
@@ -270,11 +322,16 @@ func _refresh_visibility() -> void:
 		_sticks.reset()
 		_pause_finger = TouchSticks.NO_TOUCH
 		_pause_pressed = false
+		_evade_finger = TouchSticks.NO_TOUCH
 		_move_was_shown = false
 		_aim_was_shown = false
 		if _input != null:
 			_input.clear_touch()
 	queue_redraw()
+
+
+func _evade_hit(at: Vector2) -> bool:
+	return at.distance_to(evade_button_rect().get_center()) <= EVADE_RADIUS + EVADE_GUARD
 
 
 func _pause_hit_rect() -> Rect2:
@@ -315,6 +372,48 @@ func _draw_pause_button() -> void:
 	var gap: float = PAUSE_BAR_GAP * scale_now * 0.5
 	draw_rect(Rect2(center + Vector2(-gap - bar.x, -bar.y * 0.5), bar), PAUSE_INK)
 	draw_rect(Rect2(center + Vector2(gap, -bar.y * 0.5), bar), PAUSE_INK)
+
+
+## A round button: a cooldown sweep that fills clockwise from the top, and a
+## bright ring when the next Evade is ready.
+func _draw_evade_button() -> void:
+	var centre: Vector2 = evade_button_rect().get_center()
+	var held: bool = _evade_finger != TouchSticks.NO_TOUCH
+	var cooling: float = _evade_mech.evade_cooldown_ratio() if _evade_mech != null else 0.0
+	var fill: Color = EVADE_PRESSED_FILL if held else EVADE_FILL
+	fill.a *= _opacity
+	draw_circle(centre, EVADE_RADIUS, fill)
+	if cooling > 0.0:
+		var ready_share: float = 1.0 - cooling
+		var start: float = -PI * 0.5
+		draw_arc(centre, EVADE_RADIUS, 0.0, TAU, ARC_POINTS, EVADE_COOLING, BASE_RING_WIDTH, true)
+		if ready_share > 0.0:
+			draw_arc(
+				centre,
+				EVADE_RADIUS,
+				start,
+				start + TAU * ready_share,
+				ARC_POINTS,
+				EVADE_READY,
+				BASE_RING_WIDTH * 2.0,
+				true
+			)
+	else:
+		draw_arc(
+			centre, EVADE_RADIUS, 0.0, TAU, ARC_POINTS, EVADE_READY, BASE_RING_WIDTH * 2.0, true
+		)
+	var font: Font = get_theme_default_font()
+	var ink: Color = EVADE_READY if cooling <= 0.0 else EVADE_COOLING
+	var width: float = EVADE_RADIUS * 2.0
+	draw_string(
+		font,
+		centre + Vector2(-EVADE_RADIUS, EVADE_FONT_SIZE * 0.35),
+		EVADE_LABEL,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		width,
+		EVADE_FONT_SIZE,
+		ink
+	)
 
 
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:

@@ -7,12 +7,13 @@ extends RefCounted
 ## so the order of Run-level steps never depends on signal order.
 ##
 ## Listens: flow.game_state_changed, player.player_fired, player.player_hit,
-## player.repair_collected, player.graze_reported, enemy.enemy_hit,
+## player.repair_collected, player.graze_reported, player.evade_started,
+## player.hit_evaded, enemy.enemy_hit,
 ## enemy.kill_range_reported, enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
 ## enemy.squadron_member_spawned, boss.boss_hit.
 ## Announces: run.kill_scored, run.point_blank_scored, run.graze_scored,
 ## run.score_changed, run.combo_changed, run.combo_timer_changed,
-## run.squadron_cleared,
+## run.squadron_cleared, player.perfect_evade,
 ## player.armor_changed, player.invulnerability_started,
 ## player.invulnerability_ended, player.player_destroyed, player.life_lost,
 ## player.lives_changed and player.bonus_life_awarded.
@@ -33,6 +34,17 @@ extends RefCounted
 ## combo timer, only in timed phases while the player is neither down nor
 ## invulnerable. The combo timer is announced on every refill, on every tick
 ## while it drains, and as 0 when it resets.
+##
+## Perfect Evade (#107): the first attack (RunRules.is_attack) an Evade refuses
+## (player.hit_evaded after player.evade_started) is a Perfect Evade in timed
+## phases while the player is not down; body contact never is. A running combo
+## gains RunRules.PERFECT_EVADE_COMBO_STEPS (capped) and its window restarts; an
+## expired one starts again at x1, as a kill's would; either way the combo
+## timer refills (_refill_combo, so the HUD bar fills at once). Then
+## perfect_evade announces the overdrive. One Perfect Evade per Evade. Grazes
+## still score during an Evade (its invulnerability is the mech's, not this
+## ledger's); a shot that reaches the mech is spent by the touch and never
+## grazes, so one shot earns a Perfect Evade or a graze, never both.
 ##
 ## Developer commands (#116, through DevCommands): developer invulnerability
 ## (hits are ignored while it is on, and a Run started with it on is
@@ -76,6 +88,8 @@ var _dev_assisted: bool = false
 ## A spoiled squadron's account is dropped; its members stay mapped to it.
 var _squadrons: Dictionary[int, SquadronAccount] = {}
 var _squadron_of: Dictionary[int, int] = {}
+## The current Evade may still earn its one Perfect Evade.
+var _perfect_armed: bool = false
 
 
 func _init(events: EventBus) -> void:
@@ -86,6 +100,8 @@ func _init(events: EventBus) -> void:
 		_events.player.player_hit.connect(_on_player_hit),
 		_events.player.repair_collected.connect(_on_repair_collected),
 		_events.player.graze_reported.connect(_on_graze_reported),
+		_events.player.evade_started.connect(_on_evade_started),
+		_events.player.hit_evaded.connect(_on_hit_evaded),
 		_events.enemy.enemy_hit.connect(_on_enemy_hit),
 		_events.enemy.kill_range_reported.connect(_on_kill_range_reported),
 		_events.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
@@ -391,6 +407,29 @@ func _on_player_hit(source: DamageSource.Source, position: Vector3, attack_damag
 	_events.player.announce_player_destroyed(position, cause)
 	_events.player.announce_life_lost(_lives)
 	_events.player.announce_lives_changed(_lives)
+
+
+func _on_evade_started(_position: Vector3, _direction: Vector3) -> void:
+	_perfect_armed = true
+
+
+func _on_hit_evaded(source: DamageSource.Source, position: Vector3) -> void:
+	if not _perfect_armed or not RunRules.is_attack(source):
+		return
+	if not GameState.is_timed(_phase) or _down:
+		return
+	_perfect_armed = false
+	var before: int = _multiplier
+	if _combo_left > 0.0:
+		_multiplier = mini(
+			_multiplier + RunRules.PERFECT_EVADE_COMBO_STEPS, RunRules.COMBO_MAX_MULTIPLIER
+		)
+	else:
+		_multiplier = 1
+	_refill_combo()
+	if _multiplier != before:
+		_events.run.announce_combo_changed(_multiplier)
+	_events.player.announce_perfect_evade(position, RunRules.PERFECT_EVADE_OVERDRIVE)
 
 
 func _on_repair_collected(_position: Vector3) -> void:

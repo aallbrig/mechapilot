@@ -7,14 +7,18 @@ extends Node
 ##              PlayerMech.fired         -> player.player_fired
 ##              ShotPool.missed          -> player.shot_missed (when the mech has a pool)
 ##              PlayerMech.repaired      -> player.repair_collected
+##              PlayerMech.evaded        -> player.evade_started
+##              PlayerMech.dodged        -> player.hit_evaded
 ##              PlayerInput.device_changed -> flow.input_device_changed
 ##   decided    player.armor_changed (a loss)  -> PlayerMech.react_to_hit()
 ##              player.invulnerability_started -> PlayerMech.guard_for()
 ##              player.invulnerability_ended   -> PlayerMech.end_guard()
 ##              player.player_destroyed        -> PlayerMech.destroy()
 ##              player.player_respawned        -> PlayerMech.respawn() where it fell
+##              player.perfect_evade           -> PlayerMech.overdrive_for()
 ##              run.run_started                -> end_guard(), then respawn() at the origin
-##              flow.game_state_changed        -> PlayerMech.drop_queued_tap()
+##              flow.game_state_changed        -> PlayerMech.drop_queued_tap(),
+##                                                PlayerInput.drop_pending_evade()
 ##
 ## Once linked, the mech stops guarding itself: the RunLedger owns the window.
 ## Hits are not forwarded from here: CombatTarget.strike() (through
@@ -25,18 +29,23 @@ extends Node
 const RUN_START: Vector3 = Vector3.ZERO
 
 var _player: PlayerMech
+var _input: PlayerInput
 var _errors: int = 0
 
 
 ## Wire `player` and `input` to `bus` (the Events autoload, or a test bus).
 func link(bus: EventBus, player: PlayerMech, input: PlayerInput) -> void:
 	_player = player
+	_input = input
 	player.self_guarding = false
 	_check(player.steered.connect(bus.player.announce_player_moved) as Error)
 	_check(player.fired.connect(bus.player.announce_player_fired) as Error)
 	if player.shots != null:
 		_check(player.shots.missed.connect(bus.player.announce_shot_missed) as Error)
 	_check(player.repaired.connect(bus.player.announce_repair_collected) as Error)
+	_check(player.evaded.connect(bus.player.announce_evade_started) as Error)
+	_check(player.dodged.connect(bus.player.announce_hit_evaded) as Error)
+	_check(bus.player.perfect_evade.connect(_on_perfect_evade) as Error)
 	_check(input.device_changed.connect(bus.flow.announce_input_device_changed) as Error)
 	_check(bus.player.armor_changed.connect(_on_armor_changed) as Error)
 	_check(bus.player.invulnerability_started.connect(player.guard_for) as Error)
@@ -61,6 +70,10 @@ func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> voi
 	_player.destroy()
 
 
+func _on_perfect_evade(_position: Vector3, overdrive: float) -> void:
+	_player.overdrive_for(overdrive)
+
+
 func _on_player_respawned() -> void:
 	_player.respawn(_player.position)
 
@@ -79,6 +92,8 @@ func _check(err: Error) -> void:
 		push_error("PlayerBusLink: could not connect: %s" % error_string(err))
 
 
-## A Tap Shot from before a Pause (or any change of Game State) never fires after it.
+## A Tap Shot or an Evade from before a Pause (or any change of Game State)
+## never fires after it.
 func _on_game_state_changed(_from: GameState.Phase, _to: GameState.Phase) -> void:
 	_player.drop_queued_tap()
+	_input.drop_pending_evade()

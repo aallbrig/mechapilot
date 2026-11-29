@@ -73,8 +73,12 @@ func test_tutorial_prompt_dismisses_on_condition() -> void:
 	var queued: int = _coach.current()
 	_bus.player.announce_repair_collected(Vector3.ZERO)
 	var incoming: int = _coach.current()
+	# The first hit taken teaches Evade (#107); evading completes it.
+	_bus.player.announce_armor_changed(90, 100, -10)
 	_bus.flow.announce_game_state_changed(GameState.Phase.BOSS_WARNING, GameState.Phase.BOSS_FIGHT)
 	_coach.tick(TutorialCoach.HOLD_TIME + 0.1)
+	var evade: int = _coach.current()
+	_bus.player.announce_evade_started(Vector3.ZERO, Vector3.RIGHT)
 	var _move: GdUnitAssert = assert_int(first).is_equal(TutorialPrompt.Id.MOVE)
 	var _aim: GdUnitAssert = assert_int(after_move).is_equal(TutorialPrompt.Id.AIM_AND_FIRE)
 	var _three: GdUnitAssert = assert_int(after_two).is_equal(TutorialPrompt.Id.AIM_AND_FIRE)
@@ -82,6 +86,7 @@ func test_tutorial_prompt_dismisses_on_condition() -> void:
 	var _gauge: GdUnitAssert = assert_int(at_quarter).is_equal(TutorialPrompt.Id.BOSS_GAUGE)
 	var _kits: GdUnitAssert = assert_int(queued).is_equal(TutorialPrompt.Id.REPAIR_KITS)
 	var _boss: GdUnitAssert = assert_int(incoming).is_equal(TutorialPrompt.Id.BOSS_INCOMING)
+	var _evade: GdUnitAssert = assert_int(evade).is_equal(TutorialPrompt.Id.EVADE)
 	var _cleared: GdUnitAssert = assert_int(_coach.current()).is_equal(TutorialCoach.NONE)
 	var _all_once: GdUnitAssert = (
 		assert_array(_shown)
@@ -93,6 +98,7 @@ func test_tutorial_prompt_dismisses_on_condition() -> void:
 				TutorialPrompt.Id.BOSS_GAUGE,
 				TutorialPrompt.Id.REPAIR_KITS,
 				TutorialPrompt.Id.BOSS_INCOMING,
+				TutorialPrompt.Id.EVADE,
 			]
 		)
 	)
@@ -147,3 +153,13 @@ func test_tutorial_runs_only_in_level_one() -> void:
 	_fly(2)
 	var _none: GdUnitAssert = assert_int(_coach.current()).is_equal(TutorialCoach.NONE)
 	var _quiet: GdUnitAssert = assert_array(_shown).is_empty()
+
+
+func test_tutorial_evade_prompt_skipped_when_pilot_already_evades() -> void:
+	_fly()
+	_bus.player.announce_player_moved()
+	_fire(3)
+	_bus.player.announce_evade_started(Vector3.ZERO, Vector3.RIGHT)
+	_bus.player.announce_armor_changed(90, 100, -10)
+	var _never_shown: GdUnitAssert = assert_array(_shown).not_contains([TutorialPrompt.Id.EVADE])
+	var _done: GdUnitAssert = assert_bool(_progress.is_done(TutorialPrompt.Id.EVADE)).is_true()

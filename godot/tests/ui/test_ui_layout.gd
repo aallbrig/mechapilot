@@ -244,6 +244,40 @@ func test_boss_gauge_clear_of_touch_controls() -> void:
 	var _clear: GdUnitAssert = assert_array(overlaps).is_empty()
 
 
+## The touch Evade button (#107) stays on screen and clear of the Boss Gauge,
+## the Pause button (and its guard band), the DEV button, the armor row and
+## both thumb zones, in landscape and in phone portrait.
+func test_evade_button_clear_of_hud_and_touch_controls() -> void:
+	var overlaps: Array[String] = []
+	for screen_size: Vector2 in GAUGE_SIZES:
+		var h: UiHarness = UiHarness.new(screen_size)
+		add_child(h.host)
+		var hud: Hud = await _hud_in_skirmish(h)
+		var developer: GameSettings = h.settings.current()
+		developer.developer_mode = true
+		h.bus.profile.announce_settings_change_requested(developer)
+		await await_idle_frame()
+		var touch: TouchControls = TouchControls.new()
+		touch.size = screen_size
+		var button: Rect2 = touch.evade_button_rect().grow(TouchControls.EVADE_GUARD)
+		var others: Dictionary[String, Rect2] = {
+			"Boss Gauge": hud.gauge_rect(),
+			"move zone": touch.move_zone_rect(),
+			"aim zone": touch.aim_zone_rect(),
+			"pause button": touch.pause_button_rect().grow(TouchControls.PAUSE_GUARD),
+			"armor row": hud.armor_row_rect(),
+			"DEV button": h.ui.dev_console().dev_button().get_global_rect(),
+		}
+		if not Rect2(Vector2.ZERO, screen_size).encloses(button):
+			overlaps.append("%s off screen: %s" % [screen_size, button])
+		touch.free()
+		for other: String in others:
+			if button.intersects(others[other]):
+				overlaps.append("%s %s %s vs %s" % [screen_size, other, others[other], button])
+		h.dispose()
+	var _clear: GdUnitAssert = assert_array(overlaps).is_empty()
+
+
 ## The moved Boss Gauge (#127) behaves as before: hidden behind the Level Intro
 ## card, then a fill ratio that follows boss_gauge_changed.
 func test_boss_gauge_still_tracks_points() -> void:

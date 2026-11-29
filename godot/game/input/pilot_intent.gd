@@ -15,3 +15,6 @@ var has_aim_point: bool = false
 ## Touch: a quick tap fires one shot at this screen point.
 var tap_point: Vector2 = Vector2.ZERO
 var has_tap: bool = false
+## Evade (#107) was pressed since the last read: dodge along `move`, or along
+## the mech's facing when `move` is zero.
+var evade: bool = false

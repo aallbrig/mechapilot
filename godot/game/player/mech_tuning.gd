@@ -44,6 +44,20 @@ extends Resource
 ## How fast the arm cannon swings to the aim (1/s).
 @export var gun_turn_rate: float = 30.0
 
+@export_group("Evade")
+## Seconds the Evade (#107) refuses every hit, and seconds from one Evade to
+## the next (RunRules, mirrored here like the hit window).
+@export var evade_window: float = RunRules.EVADE_WINDOW
+@export var evade_cooldown: float = RunRules.EVADE_COOLDOWN
+## The burst: the speed it starts at (units/s), easing to `speed` by the end
+## of the window, so a dodge covers about 1.5 x speed x window.
+@export var evade_speed: float = 2.5 * 11.0 * Pace.GAME_SPEED
+## A press this many seconds before the cooldown ends is kept and evades the
+## moment it does, so a slightly early press is never lost.
+@export var evade_buffer: float = 0.12
+## Full barrel rolls the model spins through during the window.
+@export var evade_rolls: float = 1.0
+
 @export_group("Damage")
 ## Visual scale of the mech; the contact radius scales with it.
 @export var mech_scale: float = 0.85

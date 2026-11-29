@@ -21,6 +21,19 @@ const RESPAWN_INVULNERABILITY: float = 2.0
 ## Seconds between losing a life and respawning (the death ragdoll and slow-mo).
 const RESPAWN_DELAY: float = 1.6
 
+## Evade (#107): seconds of the dodge's invulnerable window, and seconds from
+## one Evade to the next (the window included).
+const EVADE_WINDOW: float = 0.35
+const EVADE_COOLDOWN: float = 1.0
+## A Perfect Evade (an Evade that refused an attack which would have landed,
+## see is_attack) speeds the mech's fire rate by OVERDRIVE_FIRE_RATE for
+## PERFECT_EVADE_OVERDRIVE seconds, and adds PERFECT_EVADE_COMBO_STEPS to a
+## Combo that is still running. The overdrive is no longer than the cooldown,
+## so one Perfect Evade can never chain off its own overdrive.
+const PERFECT_EVADE_OVERDRIVE: float = 1.0
+const OVERDRIVE_FIRE_RATE: float = 2.0
+const PERFECT_EVADE_COMBO_STEPS: int = 1
+
 ## Lives at the start of a Run, and the one-time bonus life.
 const START_LIVES: int = 3
 const BONUS_LIFE_SCORE: int = 100000
@@ -112,6 +125,13 @@ static func damage_for(source: DamageSource.Source, attack_damage: int) -> int:
 ## `member_points`.
 static func squadron_bonus(member_points: int) -> int:
 	return maxi(member_points, 0) * SQUADRON_BONUS_SHARE
+
+
+## True for the attacks a Perfect Evade can dodge: bullets, bombs, missiles and
+## boss attacks. Body contact (an enemy or a boss hull) is refused during an
+## Evade but earns nothing, or ramming would pay more than fighting (#107).
+static func is_attack(source: DamageSource.Source) -> bool:
+	return source != DamageSource.Source.ENEMY_COLLISION
 
 
 ## Points for defeating the boss of `level_number`.
