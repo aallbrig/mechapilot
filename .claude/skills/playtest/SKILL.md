@@ -17,8 +17,8 @@ You cannot judge a game you have not seen. A **playtest** runs the exported Web 
    - `moments.json`, with each frame's name, time and the game's markers.
 
    If the task does not exist yet, build it first; see [Tooling](#tooling).
-3. **Look.** Open `sheet.png` with the Read tool and go through it frame by frame. Name what a first-time player would see, read, miss or misread in each one: the threats, the player's own position, the HUD, the prompts. Name everything that looks unfinished, such as a placeholder, a clipped label, a pop or an empty sky. Reading the sheet is the step; the scenario passing is not the result.
-4. **Report.** Send `sheet.png` to the user. Put each observation next to the frame it comes from. Feed sustained problems to the `game-design` skill, and pacing questions to `game-feel`.
+3. **Look.** Open `sheet.png` with the Read tool and go through it frame by frame. Name what a first-time player would see, read, miss or misread in each one: the threats, the player's own position, the HUD, the prompts. Name everything that looks unfinished, such as a placeholder, a clipped label, a pop or an empty sky. Done when every frame has an observation. The scenario passing is not the result.
+4. **Report.** Send `sheet.png` to the user. Put each observation next to the frame it comes from. Feed sustained problems to the `game-design` skill, and pacing questions to `game-feel`. Done when the sheet is sent and every observation is either reported or handed on.
 
 ## Scenarios
 
@@ -41,4 +41,4 @@ To capture a new question, add a scenario. Don't tune an existing one, because e
 - **Frames:** `page.screenshot` of the canvas at each capture step.
 - **Contact sheet:** Chromium itself renders it. The script writes a local HTML grid of the frames with their labels and screenshots it, so no image tools are added.
 - **Level jumps:** the `every-level` scenario uses the Developer console's own commands (#116). It has no test-only hooks in the game.
-- **CI:** like the readability capture, the task runs locally only and refuses CI.
+- **CI:** the task runs locally only, and refuses when `CI` or `GITHUB_ACTIONS` is set, as `scripts/infra` does.

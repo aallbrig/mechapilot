@@ -1,6 +1,6 @@
 ---
 name: game-design
-description: Diagnose why Mecha Fighter is or is not fun and turn the diagnosis into ranked, testable ready-for-agent issues. It applies arcade-shooter design lenses (core loop, verbs, risk and reward, pacing, variety, mastery, juice, readability) with the Time Pilot and Jet Lancer references. Use when asked to make the game more fun or better, plan the next gameplay feature, or review a design idea.
+description: Diagnose why Mecha Fighter is or is not fun and turn the diagnosis into ranked, testable ready-for-agent issues. It applies arcade-shooter design lenses (core loop, verbs, risk and reward, pacing, variety, mastery, juice, readability, onboarding) with the Time Pilot and Jet Lancer references. Use when asked to make the game more fun or better, plan the next gameplay feature, or review a design idea.
 ---
 
 # Game design
@@ -14,7 +14,7 @@ Fun is a set of answerable questions. Look at each **lens** with evidence, find 
    - a `playtest` contact sheet of `first-minute` and `every-level`;
    - the design sources: issue #73 (the 1.0 spec), `GLOSSARY.md`, `godot/levels/level_*.json`, and the Jet Lancer research (`git show origin/research/jet-lancer:docs/research/jet-lancer.md`).
 
-   If a skill's tooling is missing, say which and continue with what exists. Done when you have opened every source.
+   If a skill's tooling is missing, say which and continue with what exists. Done when you have opened every source that exists and listed the missing ones.
 2. **Apply every lens.** For every lens in [LENSES.md](LENSES.md), write:
    - the evidence (a metric, a frame or a data field);
    - a verdict: `strong`, `weak` or `missing`;

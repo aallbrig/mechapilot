@@ -1,6 +1,6 @@
 # Feel bands
 
-Target bands for an arcade aerial shooter in the Time Pilot mould: a sky that is never empty, constant low-grade threat, short tension spikes, and a boss every one to two minutes. They are opinionated starting values, set on 2026-11-28 before any measurement. Retune each one with a reason (see SKILL.md).
+Target bands for an arcade aerial shooter in the Time Pilot mould: a sky that is never empty, constant low-grade threat, short tension spikes, and a boss after one to two minutes of Skirmish. `kills_per_min`, `skirmish_s` and each Level's Boss Gauge threshold are coupled: retuning one moves the others, so retune them together. They are opinionated starting values, set on 2026-11-28 before any measurement. Retune each one with a reason (see SKILL.md).
 
 "On screen" means inside the gameplay camera's view frustum. "Skirmish" is the part of a Level before the Boss Warning.
 
