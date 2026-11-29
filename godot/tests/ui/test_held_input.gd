@@ -224,3 +224,58 @@ func test_held_touch_does_not_skip_run_end() -> void:
 	var _board: GdUnitAssert = assert_str(submitted).is_equal("SCOREBOARD")
 	var _stayed: GdUnitAssert = assert_str(stayed).is_equal("SCOREBOARD")
 	var _played: GdUnitAssert = assert_int(_runs_started).is_equal(2)
+
+
+## Level Clear: a press in the guard time after it appears does not skip the
+## tally, and the guard starts again when Continue appears, so the press that
+## skipped the tally, still held or pressed again at once, does not continue.
+func test_level_clear_guards_and_rearms_on_continue() -> void:
+	_into_flight()
+	await _push([_key(KEY_SPACE)])
+	_h.run.fill_gauge()
+	_h.run.advance(RunRules.BOSS_WARNING_DURATION + RunHarness.STEP)
+	_h.run.defeat_boss()
+	var clear: LevelClearScreen = _h.screen(&"LevelClear") as LevelClearScreen
+	var shown: String = _state()
+	_clock.seconds += EARLY
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false), _key(KEY_SPACE, true, true)])
+	var counting_early: bool = not clear.tally().is_finished()
+	_clock.seconds += LATE
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false)])
+	var skipped: bool = clear.tally().is_finished()
+	var continue_shown: bool = clear.continue_button().visible
+	_clock.seconds += EARLY
+	await _push([_key(KEY_SPACE, true, true), _key(KEY_ENTER), _key(KEY_ENTER, false)])
+	var stayed: String = _state()
+	_clock.seconds += LATE
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false)])
+	var _shown: GdUnitAssert = assert_str(shown).is_equal("LEVEL_CLEAR")
+	var _counting: GdUnitAssert = assert_bool(counting_early).is_true()
+	var _skipped: GdUnitAssert = assert_bool(skipped).is_true()
+	var _continue: GdUnitAssert = assert_bool(continue_shown).is_true()
+	var _stayed: GdUnitAssert = assert_str(stayed).is_equal("LEVEL_CLEAR")
+	var _next: GdUnitAssert = assert_str(_state()).is_equal("LEVEL_INTRO")
+
+
+## Game Over without a place: the guard starts again when the buttons appear,
+## so a press right after the one that skipped the tally does not play again.
+func test_game_over_rearms_when_buttons_appear() -> void:
+	_into_flight()
+	_h.reach_game_over(0)
+	var game_over: RunEndScreen = _h.screen(&"GameOver") as RunEndScreen
+	_clock.seconds += LATE
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false)])
+	var buttons_shown: bool = game_over.play_again_button().is_visible_in_tree()
+	var focused: bool = game_over.play_again_button().has_focus()
+	_clock.seconds += EARLY
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false)])
+	await _push([_pad(JOY_BUTTON_A), _pad(JOY_BUTTON_A, false)])
+	var stayed: String = _state()
+	var runs_early: int = _runs_started
+	_clock.seconds += LATE
+	await _push([_key(KEY_ENTER), _key(KEY_ENTER, false)])
+	var _shown: GdUnitAssert = assert_bool(buttons_shown).is_true()
+	var _focus: GdUnitAssert = assert_bool(focused).is_true()
+	var _stayed: GdUnitAssert = assert_str(stayed).is_equal("GAME_OVER")
+	var _one_run: GdUnitAssert = assert_int(runs_early).is_equal(1)
+	var _played: GdUnitAssert = assert_int(_runs_started).is_equal(2)
