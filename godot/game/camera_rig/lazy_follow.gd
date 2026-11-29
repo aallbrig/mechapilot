@@ -73,7 +73,13 @@ func step(
 	var feed: Vector3 = _within(_smooth_velocity * _steady, velocity)
 	_goal += feed * delta
 
-	var desired: Vector3 = target + velocity * LOOKAHEAD
+	# The lead never asks for more than the safe frame: in a narrow view (#151) a
+	# boost's lead would otherwise aim the camera so far ahead that it overtakes
+	# the mech and pins it to the trailing edge.
+	var lead: Vector3 = velocity * LOOKAHEAD
+	lead.x = clampf(lead.x, -safe_frame.x, safe_frame.x)
+	lead.y = clampf(lead.y, -safe_frame.y, safe_frame.y)
+	var desired: Vector3 = target + lead
 	_goal.x += _excess(desired.x - _goal.x, dead_zone.x)
 	_goal.y += _excess(desired.y - _goal.y, dead_zone.y)
 	var settle: float = (1.0 - exp(-RECENTER_SETTLE / RECENTER * delta)) * _steady

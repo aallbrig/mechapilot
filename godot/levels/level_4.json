@@ -42,7 +42,7 @@
     "far": 100
   },
   "play_sphere": {
-    "radius": 40
+    "radius": 46
   },
   "intro": {
     "duration": 2.5
@@ -60,7 +60,7 @@
     }
   ],
   "spawner": {
-    "spawn_distance": 25,
+    "spawn_distance": 35,
     "spawn_distance_jitter": 4,
     "pool": 50,
     "limit_start": 3.5,

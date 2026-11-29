@@ -76,6 +76,10 @@ func test_right_tap_fires_one_shot_at_the_point() -> void:
 	_h.press(FINGER, tap)
 	_h.fly(0.05)
 	_h.release(FINGER, tap + Vector2(3.0, 2.0))
+	# The tap fires on the next tick, after that tick's move, so it aims from
+	# where the mech is then. (With the closer camera of #151 the tapped point
+	# is near enough that one tick of drift shows at this precision.)
+	_h.fly(TouchHarness.TICK)
 	var expected: Vector3 = (target - _h.mech.global_position) * Vector3(1.0, 1.0, 0.0)
 	_h.fly(1.0)
 	var _one_shot: GdUnitAssert = assert_int(_h.shots.size()).is_equal(1)

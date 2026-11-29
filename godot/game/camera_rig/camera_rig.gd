@@ -5,15 +5,24 @@ extends Node3D
 ## pull back so at least MIN_HALF_WIDTH units stay visible either side. A safe
 ## frame, SAFE_FRAME_SHARE of the visible half extents worked out from the resting
 ## FOV, distance and aspect, is a hard limit the mech never crosses.
+## DISTANCE and MIN_HALF_WIDTH frame the craft (#151): the player mech stands 8 to
+## 12% of the screen's height in landscape and on an upright phone, so it has
+## presence, and the Level's spawn ring stays just outside the landscape view.
 ## It also carries the camera's share of the juice: trauma shake, kicks and FOV
 ## punches, which feedback and the stage trigger through its methods.
 
 const FOV: float = 60.0
-const DISTANCE: float = 34.0
+const DISTANCE: float = 27.5
 ## Half the visible width, in world units, that portrait screens keep at least.
-const MIN_HALF_WIDTH: float = 14.0
+## Phones narrower than 9:16 (a 390x844 phone) pull back a little to keep it;
+## more would shrink the mech below its band.
+const MIN_HALF_WIDTH: float = 7.3
 ## Share of the visible half extents where the mech moves without the camera.
 const DEAD_ZONE_SHARE: float = 0.2
+## The dead zone's smallest half extent (world units). On an upright phone the
+## closer camera (#151) leaves a narrow view, and a dead zone that narrow would
+## keep the camera chasing the mech's every move instead of settling on it.
+const MIN_DEAD_ZONE: float = 2.2
 ## Share of the visible half extents the mech may never leave (the safe frame).
 const SAFE_FRAME_SHARE: float = 0.7
 const NEAR: float = 0.3
@@ -72,7 +81,8 @@ static func distance_for_aspect(aspect: float) -> float:
 
 ## The dead zone's half extents (world units) at `distance` and `aspect`.
 static func dead_zone_for(distance: float, aspect: float) -> Vector2:
-	return visible_half_extents(distance, aspect, FOV) * DEAD_ZONE_SHARE
+	var share: Vector2 = visible_half_extents(distance, aspect, FOV) * DEAD_ZONE_SHARE
+	return Vector2(maxf(share.x, MIN_DEAD_ZONE), maxf(share.y, MIN_DEAD_ZONE))
 
 
 ## The safe frame's half extents (world units) on the play plane, for a camera

@@ -53,8 +53,8 @@ func test_level_1_loads_parity_values() -> void:
 	)
 	var _damping: GdUnitAssert = assert_float(level.camera.damping).is_equal(1.0)
 	var _far: GdUnitAssert = assert_float(level.camera.far).is_equal(100.0)
-	var _sphere: GdUnitAssert = assert_float(level.play_sphere_radius).is_equal(40.0)
-	var _distance: GdUnitAssert = assert_float(level.spawn.spawn_distance).is_equal(25.0)
+	var _sphere: GdUnitAssert = assert_float(level.play_sphere_radius).is_equal(46.0)
+	var _distance: GdUnitAssert = assert_float(level.spawn.spawn_distance).is_equal(35.0)
 	var _delay: GdUnitAssert = (
 		assert_array([level.spawn.delay_min, level.spawn.delay_max]).is_equal([0.1, 0.8])
 	)
