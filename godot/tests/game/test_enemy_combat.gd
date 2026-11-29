@@ -29,6 +29,28 @@ func _bullet() -> ShotSpec:
 	return EnemyProfile.of(EnemyKind.Kind.HEAVY).shot
 
 
+## An attacker in range but off screen (#151) reloads while it holds: it never
+## telegraphs or fires while held, and the moment it may, it starts the full
+## telegraph at once instead of waiting out its cooldown on screen.
+func test_held_attack_cycle_reloads_but_never_telegraphs() -> void:
+	var cycle: AttackCycle = AttackCycle.new(2.0, 0.5, 1.0)
+	var held_steps: Array[AttackCycle.Step] = []
+	for _i: int in roundi(1.5 / STEP):
+		held_steps.append(cycle.tick(STEP, false, true))
+	var on_release: AttackCycle.Step = cycle.tick(STEP, true)
+	var _silent: GdUnitAssert = assert_array(held_steps).not_contains(
+		[AttackCycle.Step.TELEGRAPH, AttackCycle.Step.FIRE]
+	)
+	var _telegraphs_at_once: GdUnitAssert = assert_int(on_release).is_equal(
+		AttackCycle.Step.TELEGRAPH
+	)
+	# Without reloading, the same hold leaves the whole first delay to run.
+	var still: AttackCycle = AttackCycle.new(2.0, 0.5, 1.0)
+	for _i: int in roundi(1.5 / STEP):
+		var _held: AttackCycle.Step = still.tick(STEP, false)
+	var _waits: GdUnitAssert = assert_int(still.tick(STEP, true)).is_equal(AttackCycle.Step.NONE)
+
+
 func test_attack_cycle_telegraphs_before_every_shot() -> void:
 	# The data asks for a 0.1 s telegraph; the rule floor is 0.4 s.
 	var cycle: AttackCycle = AttackCycle.new(1.0, 0.1, 0.25)

@@ -15,6 +15,13 @@ const ORDER_DISTANCE: float = 35.0
 const AGGRESSION: float = 0.5
 const ENEMY_SECONDS: float = 15.0
 const BOSS_SECONDS: float = 40.0
+## The least share of its landscape volleys an attacker fires on the phone.
+const PHONE_RATE: float = 0.5
+## Attackers whose phone rate is tuned in #142, not here: a Bomber's release
+## window (bombs land ahead of it) barely overlaps a phone's narrow strip, so
+## it crosses without the time to telegraph. Their landscape volleys and the
+## off-screen rule are still checked.
+const PHONE_RATE_IN_142: Array[String] = ["BOMBER"]
 ## The Level each kind first appears in (its bullet speed and roster).
 const LEVEL_OF: Dictionary[EnemyKind.Kind, int] = {
 	EnemyKind.Kind.FIGHTER: 1,
@@ -39,34 +46,37 @@ func before_test() -> void:
 
 
 func test_enemies_never_fire_from_off_screen() -> void:
-	var volleys_by_kind: Dictionary[EnemyKind.Kind, int] = {}
+	# Volleys per attacker and screen: "<screen> <kind>" or "<screen> boss <n>".
+	var volleys: Dictionary[String, int] = {}
+	var attackers: Array[String] = []
+	for kind: EnemyKind.Kind in EnemyKind.Kind.values():
+		if EnemyProfile.of(kind).attack != EnemyProfile.Attack.NONE:
+			attackers.append(str(EnemyKind.Kind.find_key(kind)))
+	for level_number: int in range(1, 7):
+		attackers.append("boss %d" % level_number)
 	for screen: Vector2 in SCREENS:
 		for kind: EnemyKind.Kind in EnemyKind.Kind.values():
+			var key: String = "%s %s" % [screen, EnemyKind.Kind.find_key(kind)]
+			volleys[key] = 0
 			for angle: float in ANGLES:
 				_volleys = 0
 				_enemy_case(screen, kind, angle)
-				volleys_by_kind[kind] = (
-					(volleys_by_kind[kind] if volleys_by_kind.has(kind) else 0) + _volleys
-				)
-	var boss_volleys: Dictionary[int, int] = {}
-	for screen: Vector2 in SCREENS:
+				volleys[key] += _volleys
 		for level_number: int in range(1, 7):
 			_boss_volleys = 0
 			_boss_case(screen, level_number)
-			boss_volleys[level_number] = (
-				(boss_volleys[level_number] if boss_volleys.has(level_number) else 0)
-				+ _boss_volleys
-			)
-	# Every kind that attacks still attacks (on screen), and so does every boss.
-	var silent: Array[String] = []
-	for kind: EnemyKind.Kind in volleys_by_kind:
-		var attacks: bool = EnemyProfile.of(kind).attack != EnemyProfile.Attack.NONE
-		if attacks and volleys_by_kind[kind] == 0:
-			silent.append(str(EnemyKind.Kind.find_key(kind)))
-	for level_number: int in boss_volleys:
-		if boss_volleys[level_number] == 0:
-			silent.append("boss of Level %d" % level_number)
-	var _still_fight: GdUnitAssert = assert_array(silent).is_empty()
+			volleys["%s boss %d" % [screen, level_number]] = _boss_volleys
+	# Every attacker still attacks, on screen, on every screen: on the phone at
+	# least PHONE_RATE of its landscape volleys, so no kind falls silent on a
+	# narrow view while another screen's shots hide it.
+	var short: Array[String] = []
+	for attacker: String in attackers:
+		var wide: int = volleys["%s %s" % [SCREENS[0], attacker]]
+		var phone: int = volleys["%s %s" % [SCREENS[1], attacker]]
+		var phone_floor: int = 0 if attacker in PHONE_RATE_IN_142 else ceili(wide * PHONE_RATE)
+		if wide == 0 or phone < phone_floor:
+			short.append("%s: %d landscape, %d phone" % [attacker, wide, phone])
+	var _still_fight: GdUnitAssert = assert_array(short).is_empty()
 	var _none_off_screen: GdUnitAssert = assert_array(_off_screen).is_empty()
 
 

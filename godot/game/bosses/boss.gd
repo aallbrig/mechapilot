@@ -254,8 +254,11 @@ func _step_fight(
 		else:
 			var _rammed: bool = target.strike(DamageSource.Source.ENEMY_COLLISION, 0, into)
 	var charge: float = 0.0
+	# Off screen it may reload but never telegraph or fire (#151).
+	var armed: bool = alive and not is_dashing()
+	var shown: bool = _in_view()
 	for i: int in _cycles.size():
-		match _cycles[i].tick(delta, alive and not is_dashing() and _in_view()):
+		match _cycles[i].tick(delta, armed and shown, armed):
 			AttackCycle.Step.TELEGRAPH:
 				telegraphed.emit(_attacks[i].id)
 			AttackCycle.Step.FIRE:

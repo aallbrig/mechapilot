@@ -9,6 +9,9 @@ extends RefCounted
 const ORBIT_SHARE: float = 0.6
 ## STANDOFF and STRAFE: within this many units of its spot it slows to a hover.
 const ARRIVE_RADIUS: float = 4.0
+## STANDOFF: how far past its spot the circling pull carries an Interceptor
+## before the arrive pull balances it (ARRIVE_RADIUS * ORBIT_SHARE, units).
+const ORBIT_REACH: float = ARRIVE_RADIUS * ORBIT_SHARE
 
 
 ## The velocity after easing `current` toward the behaviour's wish over `delta`.
@@ -47,7 +50,11 @@ static func steer(
 			return turned.normalized() * pace
 		EnemyProfile.Behaviour.STANDOFF:
 			var away: Vector3 = -FiringSolution.aimed(at, target)
-			var spot: Vector3 = view.keep_inside(target + away * profile.standoff, profile.radius)
+			# Its circling carries it about ORBIT_REACH past the spot, so the
+			# spot leaves that much more room: it settles inside the view.
+			var spot: Vector3 = view.keep_inside(
+				target + away * profile.standoff, profile.radius + ORBIT_REACH
+			)
 			var orbit: Vector3 = away.rotated(Vector3.BACK, PI / 2.0 * side) * ORBIT_SHARE
 			want = _arrive(at, spot, speed) + orbit * speed
 			want = want.limit_length(speed)

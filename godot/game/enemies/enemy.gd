@@ -198,8 +198,9 @@ func step(
 			_look.set_flash(false)
 	if profile.attack == EnemyProfile.Attack.NONE:
 		return
-	var armed: bool = view.shows(position, profile.radius) and _may_attack(target, bullet_scale)
-	match _cycle.tick(delta, armed):
+	# Off screen it may reload but never telegraph or fire (#151).
+	var in_range: bool = _may_attack(target, bullet_scale)
+	match _cycle.tick(delta, in_range and view.shows(position, profile.radius), in_range):
 		AttackCycle.Step.TELEGRAPH:
 			telegraphed.emit(self)
 		AttackCycle.Step.FIRE:

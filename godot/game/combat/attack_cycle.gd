@@ -28,11 +28,15 @@ func _init(interval_seconds: float, telegraph_seconds: float, first_delay: float
 
 
 ## Advance by `delta` seconds. `ready` is false while the attack must hold.
-func tick(delta: float, ready: bool) -> Step:
+## `reloading` lets the cooldown run on while it holds (an attacker in range
+## but off screen, #151), so it telegraphs as soon as it may, never sooner.
+func tick(delta: float, ready: bool, reloading: bool = false) -> Step:
 	if not ready:
 		if is_telegraphing():
 			_charge_left = -1.0
 			_cooldown = 0.0
+		elif reloading:
+			_cooldown = maxf(_cooldown - delta, 0.0)
 		return Step.NONE
 	if is_telegraphing():
 		_charge_left -= delta
