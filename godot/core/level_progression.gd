@@ -5,12 +5,14 @@ extends RefCounted
 ## Over when the last life is lost. It drives the GameStateMachine and calls
 ## the RunLedger's lifecycle methods in a fixed order.
 ##
-## The Boss Gauge fills with the points of shot kills earned during this
-## Level's Skirmish; at the Level's threshold the Boss Warning starts. Losing a
+## The Boss Gauge fills with the base points of shot kills earned during this
+## Level's Skirmish (run.kill_counted: the score table, never the combo or
+## the point-blank factor, #142), so playing well pays score, not a shorter
+## Level; at the Level's threshold the Boss Warning starts. Losing a
 ## life keeps the gauge and the boss's health: only the mech respawns.
 ##
 ## Listens: flow.play_requested (new Run), flow.continue_requested (next Level),
-## flow.game_state_changed (a quit to Title abandons the Run), run.kill_scored
+## flow.game_state_changed (a quit to Title abandons the Run), run.kill_counted
 ## (the gauge), player.life_lost (respawn or Game Over) and boss.boss_defeated.
 ## Announces: run.run_started, run.level_intro_started, run.level_intro_completed,
 ## run.boss_gauge_changed, run.level_cleared, run.run_ended,
@@ -64,7 +66,7 @@ func _init(
 		_events.flow.play_requested.connect(_on_play_requested),
 		_events.flow.continue_requested.connect(_on_continue_requested),
 		_events.flow.game_state_changed.connect(_on_game_state_changed),
-		_events.run.kill_scored.connect(_on_kill_scored),
+		_events.run.kill_counted.connect(_on_kill_counted),
 		_events.player.life_lost.connect(_on_life_lost),
 		_events.boss.boss_defeated.connect(_on_boss_defeated),
 	]
@@ -187,10 +189,10 @@ func _on_game_state_changed(from: GameState.Phase, to: GameState.Phase) -> void:
 		_abandon()
 
 
-func _on_kill_scored(points: int, _multiplier: int, _position: Vector3) -> void:
+func _on_kill_counted(_kind: EnemyKind.Kind, base_points: int) -> void:
 	if not _run_active or _machine.state() != GameState.Phase.SKIRMISH:
 		return
-	_raise_gauge(points)
+	_raise_gauge(base_points)
 
 
 func _raise_gauge(points: int) -> void:

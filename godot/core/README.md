@@ -66,7 +66,8 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `boss_gauge_changed` | `points, threshold: int` | `LevelProgression` | HUD Boss Gauge, tutorial (25%) |
 | `level_cleared` | `tally: LevelTally` (bonus already scored) | `LevelProgression` | Level Clear and Victory tally; the Level Clear sting |
 | `run_ended` | `summary: RunSummary` | `LevelProgression` (Game Over or Victory) | Game Over and Victory screens; `Scoreboard` |
-| `kill_scored` | `points, multiplier: int, position: Vector3` | `RunLedger` | score pop-ups, juice; `LevelProgression` (gauge) |
+| `kill_counted` | `kind: EnemyKind.Kind, base_points: int` (the score table: no combo, no point blank; just before its `kill_scored`) | `RunLedger` | `LevelProgression` (the Boss Gauge, #142) |
+| `kill_scored` | `points, multiplier: int, position: Vector3` | `RunLedger` | score pop-ups, juice |
 | `score_changed` | `total, delta: int` | `RunLedger` | HUD |
 | `combo_changed` | `multiplier: int` (1 when none) | `RunLedger` | HUD, juice |
 | `squadron_cleared` | `squadron_id, bonus: int, position: Vector3` (the last kill; bonus already scored) | `RunLedger` | "SQUADRON +N" pop-up, fanfare, shake, rumble; power-ups (#145) |
@@ -155,7 +156,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 - **Squadron leaders, for power-ups (#145).** Each squadron's slot 0 is its leader: `SpawnOrder.leader` is true, `enemy.squadron_member_spawned` reports `leader: true` for its enemy id, and the leader wears a ring (`LeaderMarks`). To react to a leader's kill, remember the ids reported with `leader: true` and match them in `enemy.enemy_destroyed`; to drop a pickup for a cleared squadron, listen to `run.squadron_cleared` (its position is the last kill).
 
 - Only shot kills score, and only in the timed phases (Skirmish, Boss Warning, Boss Fight) while the player is not down. Hits are ignored while invulnerable, down, or outside those phases.
-- The Boss Gauge fills only from `kill_scored` points during the Skirmish (combo included), never from boss or Level Clear bonuses, and is capped at the threshold.
+- The Boss Gauge fills only from `kill_counted` base points during the Skirmish (#142): the score table, never the combo multiplier, the point-blank factor, grazes, the squadron-clear bonus, or boss and Level Clear bonuses, and it is capped at the threshold. Playing well pays score, never a shorter Level, so a Level's threshold is a kill count (threshold / base points) and its Skirmish length is that count over the kill rate.
 - Defeating the boss scores it, closes the Level (adding the bonus, with no Armor bonus if the player is down at that moment) and announces the tally, then moves to Level Clear, or to Victory after Level 6. Once the last life is lost, a boss defeat no longer counts.
 - Quitting to Title from Pause abandons the Run: no `run_ended`, no Scoreboard entry.
 - Risk pays (#144): a graze is a reported fact (game/ measures the near miss); whether it scores is the ledger's call, and it never scores while the player is invulnerable or down. A shot or hull that touches the mech is resolved as a hit first and never grazes. A kill is point blank only with its own `kill_range_reported`; without one there is no bonus.

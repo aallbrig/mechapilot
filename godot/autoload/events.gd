@@ -113,6 +113,10 @@ class RunChannel:
 	signal level_cleared(tally: LevelTally)
 	## The Run ended at Game Over or Victory.
 	signal run_ended(summary: RunSummary)
+	## A shot kill counted at its `base_points` (the score table: no combo, no
+	## point-blank factor), announced just before its kill_scored. The Boss
+	## Gauge fills from these (#142), so the combo pays score, never the gauge.
+	signal kill_counted(kind: EnemyKind.Kind, base_points: int)
 	## A shot kill scored `points` (base points times the combo `multiplier`).
 	signal kill_scored(points: int, multiplier: int, position: Vector3)
 	## The score changed to `total` by `delta`.
@@ -154,6 +158,9 @@ class RunChannel:
 
 	func announce_run_ended(summary: RunSummary) -> void:
 		run_ended.emit(summary)
+
+	func announce_kill_counted(kind: EnemyKind.Kind, base_points: int) -> void:
+		kill_counted.emit(kind, base_points)
 
 	func announce_kill_scored(points: int, multiplier: int, position: Vector3) -> void:
 		kill_scored.emit(points, multiplier, position)

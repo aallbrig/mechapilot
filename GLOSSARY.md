@@ -33,7 +33,7 @@ The large enemy that ends each Level, with a health pool, phases and telegraphed
 _Avoid_: mothership, end enemy
 
 **Boss Gauge**:
-The meter of points earned from kills in the current Level's Skirmish. When it reaches the Level's threshold, the Boss Warning starts and then the Boss enters. Losing a life does not empty it.
+The meter of the base points (the score table, before the combo and point blank) of kills in the current Level's Skirmish. When it reaches the Level's threshold, the Boss Warning starts and then the Boss enters. Losing a life does not empty it.
 _Avoid_: boss bar (that is the Boss's health bar), progress
 
 **Armor**:

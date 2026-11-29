@@ -61,6 +61,26 @@ func test_boss_gauge_counts_only_this_levels_skirmish_points() -> void:
 	var _kill_points: GdUnitAssert = assert_int(_h.progression.gauge()).is_equal(300)
 
 
+func test_boss_gauge_ignores_combo_multiplier() -> void:
+	_h.reach_skirmish()
+	# Eight Fighters back to back run the combo up to x8; the ninth is shot at
+	# point blank (x1.5). The score pays both; the gauge counts base points.
+	var kills: int = 9
+	for i: int in kills:
+		var enemy_id: int = 9000 + i
+		if i == kills - 1:
+			_h.bus.enemy.announce_kill_range_reported(enemy_id, 1.0)
+		_h.bus.enemy.announce_enemy_destroyed(
+			enemy_id, EnemyKind.Kind.FIGHTER, Vector3.ZERO, DestroyCause.Cause.SHOT
+		)
+	var base: int = kills * RunRules.KILL_POINTS[EnemyKind.Kind.FIGHTER]
+	var _combo: GdUnitAssert = assert_int(_h.ledger.multiplier()).is_equal(
+		RunRules.COMBO_MAX_MULTIPLIER
+	)
+	var _score_pays: GdUnitAssert = assert_int(_h.ledger.score()).is_greater(base * 4)
+	var _gauge: GdUnitAssert = assert_int(_h.progression.gauge()).is_equal(base)
+
+
 func test_life_lost_respawns_after_delay() -> void:
 	_h.reach_skirmish()
 	_h.lose_life()

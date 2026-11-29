@@ -69,8 +69,9 @@ const BODIES: Dictionary[Topic, String] = {
 	),
 	Topic.BOSSES:
 	(
-		"Points fill the Boss Gauge; when it is full, the boss arrives. Its attacks"
-		+ " glow just before they fire, so move when you see the glow."
+		"Every kill fills the Boss Gauge by its base points (combos pay score only);"
+		+ " when it is full, the boss arrives. Its attacks glow just before they fire,"
+		+ " so move when you see the glow."
 	),
 	Topic.LEVELS:
 	(

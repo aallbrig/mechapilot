@@ -11,7 +11,7 @@ extends RefCounted
 ## player.hit_evaded, enemy.enemy_hit,
 ## enemy.kill_range_reported, enemy.enemy_destroyed, enemy.enemy_left_play_sphere,
 ## enemy.squadron_member_spawned, boss.boss_hit.
-## Announces: run.kill_scored, run.point_blank_scored, run.graze_scored,
+## Announces: run.kill_counted, run.kill_scored, run.point_blank_scored, run.graze_scored,
 ## run.score_changed, run.combo_changed, run.combo_timer_changed,
 ## run.squadron_cleared, player.perfect_evade,
 ## player.armor_changed, player.invulnerability_started,
@@ -317,6 +317,7 @@ func _on_enemy_destroyed(
 	_refill_combo()
 	if _multiplier != before:
 		_events.run.announce_combo_changed(_multiplier)
+	_events.run.announce_kill_counted(kind, RunRules.kill_points(kind))
 	var base: int = RunRules.ranged_kill_points(kind, distance)
 	var points: int = base * _multiplier
 	_events.run.announce_kill_scored(points, _multiplier, position)
