@@ -183,7 +183,7 @@ func test_mid_level_event_holds_the_boss_until_it_ends() -> void:
 	_advance(event.duration + RunHarness.STEP)
 	# The result banner gets its beat before the Boss Warning takes the screen.
 	var beat: GameState.Phase = _h.machine.state()
-	_advance(RunRules.MID_EVENT_RESULT_BEAT)
+	_advance(RunRules.MID_EVENT_RESULT_BEAT + RunHarness.STEP)
 	var _held: GdUnitAssert = assert_int(held).is_equal(GameState.Phase.SKIRMISH)
 	var _beat: GdUnitAssert = assert_int(beat).is_equal(GameState.Phase.SKIRMISH)
 	var _gauge_full: GdUnitAssert = assert_int(_h.progression.gauge()).is_equal(
@@ -300,9 +300,14 @@ func _reach_event(number: int) -> void:
 		_h.bus.flow.announce_continue_requested()
 	var level: LevelDefinition = _h.levels[number - 1]
 	_advance(level.intro_duration + RunHarness.STEP)
+	# Spaced kills, stopping the moment the event starts, so its clock is at 0.
 	var guard: int = 0
 	while not _event.is_running() and guard < 1000:
-		_spaced_kill()
+		var _points: int = _h.kill(EnemyKind.Kind.FIGHTER)
+		var waited: float = 0.0
+		while not _event.is_running() and waited < RunRules.COMBO_WINDOW + RunHarness.STEP:
+			_advance(RunHarness.STEP)
+			waited += RunHarness.STEP
 		guard += 1
 	_started.clear()
 	_ended.clear()
