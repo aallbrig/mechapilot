@@ -15,13 +15,17 @@ no_docker_bin() {
   chmod +x "$1/docker"
 }
 
-# Succeeds when directory $1 holds exactly one entry, www.
+# Succeeds when directory $1 holds only the served tree, www, and the one
+# before it, www.previous (no staging directory).
 only_www() {
-  entries="$(ls -A "$1")" || return 1
-  [ "${entries}" = www ] || {
+  entries="$(ls -A "$1" | tr '\n' ' ')" || return 1
+  case "${entries}" in
+  "www " | "www www.previous ") ;;
+  *)
     printf 'left behind in %s: %s\n' "$1" "${entries}"
     return 1
-  }
+    ;;
+  esac
 }
 
 # A stub `task` whose task list has no godot:export:web.
@@ -98,7 +102,9 @@ test_lan_build_assembles_three_roots() {
       return 1
     }
   done
-  cmp -s docker/lan/index.html "${www}/index.html" || return 1
+  # The tracked index, its footer naming the commit the tree was built from.
+  commit="$(cat "${www}/commit.txt")" || return 1
+  sed "s/LAN_PREVIEW_COMMIT/${commit}/" docker/lan/index.html | cmp -s - "${www}/index.html" || return 1
   # /current/: the legacy Unity WebGL build from the github-pages branch.
   grep -q '<title>Unity WebGL Player | Mecha Pilot</title>' "${www}/current/index.html" || return 1
   [ -s "${www}/current/Build/WebGL.wasm" ] || return 1
@@ -224,6 +230,8 @@ lan_fixture() {
   printf 'pck' >"${www}/new/game/index.pck"
   printf 'secret\n' >"${www}/new/.env"
   ln -s /etc/passwd "${www}/new/passwd"
+  mkdir -p "$1/root/next"
+  printf '<!DOCTYPE html><title>next build</title>\n' >"$1/root/next/index.html"
   MECHAFIGHTER_LAN_IP=192.0.2.1 scripts/dev/lan-cert "$1/tls" >/dev/null
 }
 
@@ -325,6 +333,39 @@ lan_assertions() {
     *) ;;
     esac
   done
+
+  # The swap scripts/dev/lan build makes (#172). Between its two renames,
+  # with no www, the previous tree answers, with the same headers.
+  mv "${lan_root}/www" "${lan_root}/www.previous" || return 1
+  body_is / '<!DOCTYPE html><title>index</title>' || return 1
+  body_is /new/game/ '<!DOCTYPE html><title>godot game</title>' || return 1
+  r="$(lan_get /new/game/index.wasm)"
+  has_header "${r}" 'content-type: application/wasm' || return 1
+  printf '%s\n' "${r}" | grep -q "^content-security-policy: .*'wasm-unsafe-eval'" || return 1
+  has_header "${r}" 'x-frame-options: deny' || return 1
+  r="$(lan_get /new/game)"
+  has_header "${r}" 'location: /new/game/' || return 1
+  for path in /new/.env /new/passwd /nope; do
+    r="$(lan_get "${path}")"
+    case "${r}" in
+    "http/2 200"*)
+      echo "served ${path} from www.previous"
+      return 1
+      ;;
+    *) ;;
+    esac
+  done
+  # Then the new tree is served on the very next request.
+  mv "${lan_root}/next" "${lan_root}/www" || return 1
+  body_is / '<!DOCTYPE html><title>next build</title>' || return 1
+  r="$(lan_get /new/)"
+  case "${r}" in
+  "http/2 200"*)
+    echo "served /new/ from www.previous while www exists"
+    return 1
+    ;;
+  *) ;;
+  esac
 }
 
 test_lan_nginx_routes_and_mime() {
@@ -340,6 +381,7 @@ test_lan_nginx_routes_and_mime() {
   COMPOSE_PROJECT_NAME="mf-lan-test-$$"
   MECHAFIGHTER_LAN_OUT="${d}/root"
   MECHAFIGHTER_LAN_TLS="${d}/tls"
+  lan_root="${d}/root"
   export COMPOSE_PROJECT_NAME MECHAFIGHTER_LAN_OUT MECHAFIGHTER_LAN_TLS
   # `compose run` publishes no ports: nothing on the host is bound.
   scripts/dev/lan compose --progress quiet run --detach --name "${lan_container}" --no-deps lan >/dev/null || return 1
@@ -363,4 +405,383 @@ test_lan_nginx_routes_and_mime() {
   scripts/dev/lan compose --progress quiet down --remove-orphans >/dev/null 2>&1 || true
   rm -rf "${d}"
   return "${rc}"
+}
+
+# ---- following origin/main (#172) ----
+
+# git with a throwaway identity, never signing.
+fgit() {
+  git -c user.name=t -c user.email=t@invalid -c commit.gpgsign=false "$@"
+}
+
+# A fake origin and a developer's clone of it in $1, sharing this checkout's
+# objects (nothing is copied). Commit A on origin/main is HEAD plus this
+# working tree's LAN preview files, so the code under test is what is built.
+# Sets commit_a. The developer's clone has an uncommitted edit.
+follow_fixture() {
+  objects="$(git rev-parse --path-format=absolute --git-common-dir)/objects" || return 1
+  legacy="$(sed -n 's/^legacy_commit=//p' scripts/dev/lan)"
+  git cat-file -e "${legacy}^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "${legacy}" || return 1
+  head="$(git rev-parse --verify HEAD)" || return 1
+  git init -q --bare "$1/origin.git" || return 1
+  printf '%s\n' "${objects}" >"$1/origin.git/objects/info/alternates"
+  git init -q "$1/pusher" || return 1
+  printf '%s\n' "${objects}" >"$1/pusher/.git/objects/info/alternates"
+  git -C "$1/pusher" checkout -q -B main "${head}" || return 1
+  cp scripts/dev/lan "$1/pusher/scripts/dev/lan" || return 1
+  cp docker/lan/index.html docker/lan/game-placeholder.html "$1/pusher/docker/lan/" || return 1
+  fgit -C "$1/pusher" add -A || return 1
+  fgit -C "$1/pusher" commit -q --allow-empty -m 'A: the code under test' || return 1
+  commit_a="$(git -C "$1/pusher" rev-parse HEAD)" || return 1
+  git -C "$1/pusher" push -q "$1/origin.git" main || return 1
+  git clone -q --shared "$1/origin.git" "$1/dev" || return 1
+  printf '<!-- dev-only-edit -->\n' >>"$1/dev/docker/lan/index.html"
+}
+
+# Runs "$2" in the pusher of fixture $1, commits the result as "$3" and pushes
+# it to origin/main. Sets pushed to the new commit.
+push_main() {
+  (cd "$1/pusher" && eval "$2") || return 1
+  fgit -C "$1/pusher" add -A || return 1
+  fgit -C "$1/pusher" commit -q --allow-empty -m "$3" || return 1
+  pushed="$(git -C "$1/pusher" rev-parse HEAD)" || return 1
+  git -C "$1/pusher" push -q "$1/origin.git" main
+}
+
+# One follow step in fixture $1: the developer's own scripts/dev/lan sync.
+follow_sync() {
+  MECHAFIGHTER_LAN_OUT="$1/out" MECHAFIGHTER_LAN_GAME=placeholder "$1/dev/scripts/dev/lan" sync
+}
+
+# Succeeds when fixture $1 serves commit $2: /commit.txt and the index footer.
+serves() {
+  served="$(cat "$1/out/www/commit.txt")" || return 1
+  [ "${served}" = "$2" ] || {
+    printf 'serving %s, not %s\n' "${served}" "$2"
+    return 1
+  }
+  grep -qF "<code>$2</code>" "$1/out/www/index.html" || {
+    echo "the index footer does not name $2"
+    return 1
+  }
+  [ -f "$1/out/www/new/game/index.html" ] || return 1
+}
+
+# The developer's checkout is exactly as follow_fixture left it.
+dev_untouched() {
+  now="$(git -C "$1/dev" rev-parse HEAD)" || return 1
+  [ "${now}" = "${commit_a}" ] || {
+    echo "the developer's HEAD moved to ${now}"
+    return 1
+  }
+  status="$(git -C "$1/dev" status --porcelain)" || return 1
+  [ "${status}" = " M docker/lan/index.html" ] || {
+    printf 'the developer checkout changed:\n%s\n' "${status}"
+    return 1
+  }
+  grep -q 'dev-only-edit' "$1/dev/docker/lan/index.html" || return 1
+}
+
+test_lan_follow_rebuilds_on_new_main() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  grep -qx "lan: serving ${commit_a}" "${d}/log" || return 1
+  serves "${d}" "${commit_a}" || return 1
+  # Built from origin/main in its own worktree: the developer's edit is not in it.
+  ! grep -q 'dev-only-edit' "${d}/out/www/index.html" || return 1
+  dev_untouched "${d}" || return 1
+
+  # origin/main has not moved: nothing is rebuilt and nothing is said.
+  follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  [ ! -s "${d}/log" ] || {
+    cat "${d}/log"
+    return 1
+  }
+  [ ! -e "${d}/out/www.previous" ] || return 1
+
+  # origin/main moves: the new commit is built and swapped in.
+  push_main "${d}" "printf '<!-- from-commit-b -->\n' >>docker/lan/index.html" 'B' || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  grep -qx "lan: serving ${pushed}" "${d}/log" || return 1
+  serves "${d}" "${pushed}" || return 1
+  grep -q 'from-commit-b' "${d}/out/www/index.html" || return 1
+  ! grep -q 'dev-only-edit' "${d}/out/www/index.html" || return 1
+  dev_untouched "${d}" || return 1
+  # Only origin/main was fetched: the developer's own main did not move.
+  local_main="$(git -C "${d}/dev" rev-parse refs/heads/main)" || return 1
+  [ "${local_main}" = "${commit_a}" ] || return 1
+  # The swap is two renames: the build it replaced is www.previous, and
+  # only that one is kept.
+  previous="$(cat "${d}/out/www.previous/commit.txt")" || return 1
+  [ "${previous}" = "${commit_a}" ] || return 1
+  second="${pushed}"
+  push_main "${d}" ":" 'C' || return 1
+  follow_sync "${d}" >/dev/null 2>&1 || return 1
+  serves "${d}" "${pushed}" || return 1
+  previous="$(cat "${d}/out/www.previous/commit.txt")" || return 1
+  [ "${previous}" = "${second}" ] || return 1
+  entries="$(ls -A "${d}/out" | tr '\n' ' ')" || return 1
+  [ "${entries}" = "follow-last www www.previous " ] || {
+    printf 'kept in out: %s\n' "${entries}"
+    return 1
+  }
+  rm -rf "${d}"
+}
+
+test_lan_follow_keeps_last_good_build_on_failure() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  follow_sync "${d}" >/dev/null 2>&1 || return 1
+  serves "${d}" "${commit_a}" || return 1
+
+  # A commit whose build fails: the last good build keeps serving, and the
+  # log says why.
+  push_main "${d}" 'git rm -q docker/lan/game-placeholder.html' 'broken' || return 1
+  broken="${pushed}"
+  ! follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  grep -q 'game-placeholder.html' "${d}/log" || {
+    cat "${d}/log"
+    return 1
+  }
+  grep -qx "lan: the build of ${broken} failed; still serving ${commit_a}" "${d}/log" || {
+    cat "${d}/log"
+    return 1
+  }
+  serves "${d}" "${commit_a}" || return 1
+  # Nothing was swapped, and nothing half-built is left behind.
+  entries="$(ls -A "${d}/out" | tr '\n' ' ')" || return 1
+  [ "${entries}" = "follow-last www " ] || {
+    printf 'left in out: %s\n' "${entries}"
+    return 1
+  }
+  # The same broken commit is not rebuilt on every poll.
+  follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  [ ! -s "${d}/log" ] || {
+    cat "${d}/log"
+    return 1
+  }
+  serves "${d}" "${commit_a}" || return 1
+
+  # The fix lands: it is built and served.
+  push_main "${d}" 'git checkout -q HEAD~1 -- docker/lan/game-placeholder.html' 'fixed' || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  serves "${d}" "${pushed}" || return 1
+  dev_untouched "${d}" || return 1
+  rm -rf "${d}"
+}
+
+test_lan_preview_reports_served_commit() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  # A build from a checkout names its commit, and says when it carries
+  # uncommitted changes.
+  MECHAFIGHTER_LAN_OUT="${d}/out" MECHAFIGHTER_LAN_GAME=placeholder "${d}/dev/scripts/dev/lan" build >/dev/null 2>&1 || return 1
+  serves "${d}" "${commit_a}-dirty" || return 1
+  git -C "${d}/dev" checkout -q -- docker/lan/index.html || return 1
+  MECHAFIGHTER_LAN_OUT="${d}/out" MECHAFIGHTER_LAN_GAME=placeholder "${d}/dev/scripts/dev/lan" build >/dev/null 2>&1 || return 1
+  serves "${d}" "${commit_a}" || return 1
+  # The footer is the only change to the tracked index.
+  grep -q 'LAN_PREVIEW_COMMIT' docker/lan/index.html || return 1
+  sed "s/LAN_PREVIEW_COMMIT/${commit_a}/" docker/lan/index.html | cmp -s - "${d}/out/www/index.html" || return 1
+  # The follower logs the commit it serves and, in tmux, titles its pane with it.
+  push_main "${d}" ':' 'B' || return 1
+  TMUX=test follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  grep -qx "lan: serving ${pushed}" "${d}/log" || return 1
+  short="$(printf '%s\n' "${pushed}" | cut -c 1-12)"
+  esc="$(printf '\033')"
+  grep -qF "${esc}]2;lan ${short}${esc}\\" "${d}/log" || {
+    echo "no pane title for ${short}"
+    return 1
+  }
+  # Outside tmux, no escape sequence.
+  push_main "${d}" ':' 'C' || return 1
+  env -u TMUX MECHAFIGHTER_LAN_OUT="${d}/out" MECHAFIGHTER_LAN_GAME=placeholder "${d}/dev/scripts/dev/lan" sync >"${d}/log" 2>&1 || return 1
+  grep -qx "lan: serving ${pushed}" "${d}/log" || return 1
+  ! grep -qF "${esc}" "${d}/log" || return 1
+  rm -rf "${d}"
+}
+
+test_lan_follow_refuses_foreign_worktrees_and_fast_polling() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  before="$(git -C "${d}/dev" status --porcelain)" || return 1
+  # A worktree path that is the checkout itself, a plain directory inside it,
+  # or a worktree this script did not make is never checked out or cleaned.
+  mkdir -p "${d}/dev/build/plain"
+  printf 'keep\n' >"${d}/dev/build/plain/keep"
+  git -C "${d}/dev" worktree add -q --detach "${d}/other" HEAD || return 1
+  printf 'keep\n' >"${d}/other/untracked"
+  for wt in "${d}/dev" "${d}/dev/build/plain" "${d}/other"; do
+    ! MECHAFIGHTER_LAN_WORKTREE="${wt}" follow_sync "${d}" >"${d}/log" 2>&1 || {
+      echo "followed into ${wt}"
+      return 1
+    }
+    grep -q 'refusing' "${d}/log" || {
+      cat "${d}/log"
+      return 1
+    }
+  done
+  [ -f "${d}/dev/build/plain/keep" ] && [ -f "${d}/other/untracked" ] || return 1
+  after="$(git -C "${d}/dev" status --porcelain)" || return 1
+  [ "${after}" = "${before}" ] || return 1
+  ln -s "${d}/other" "${d}/link"
+  ! MECHAFIGHTER_LAN_WORKTREE="${d}/link" follow_sync "${d}" >/dev/null 2>&1 || return 1
+  [ ! -e "${d}/out/www" ] || return 1
+  # Polling more often than every 2 minutes is refused before anything runs.
+  for seconds in 119 0 2m -5; do
+    err="$(MECHAFIGHTER_LAN_FOLLOW_SECONDS="${seconds}" scripts/dev/lan follow 2>&1 >/dev/null)" && return 1
+    printf '%s\n' "${err}" | grep -q 'MECHAFIGHTER_LAN_FOLLOW_SECONDS' || {
+      echo "${err}"
+      return 1
+    }
+  done
+  # The serve pane runs the follower, which fetches with git, never the GitHub API.
+  grep -qF 'lan) exec "${dev_dir}/lan" follow ;;' scripts/dev/serve || return 1
+  ! grep -q 'gh \|api\.github\.com' scripts/dev/lan || return 1
+  rm -rf "${d}"
+}
+
+test_lan_follow_worktree_stays_outside_the_checkout() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  (cd "${d}/dev" && scripts/site-no-overrides) || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  serves "${d}" "${commit_a}" || return 1
+  # The default worktree is a sibling of the checkout, never inside it, so the
+  # checkout's whole-tree checks never see a second copy of the repo.
+  top="$(git -C "${d}/dev.lan-follow" rev-parse --show-toplevel)" || return 1
+  sibling="$(cd "${d}/dev.lan-follow" && pwd -P)" || return 1
+  [ "${top}" = "${sibling}" ] || return 1
+  inside="$(find "${d}/dev" -name lychee.toml ! -path "${d}/dev/lychee.toml")"
+  [ -z "${inside}" ] || {
+    printf 'a second copy inside the checkout: %s\n' "${inside}"
+    return 1
+  }
+  (cd "${d}/dev" && scripts/site-no-overrides) || return 1
+  dev_untouched "${d}" || return 1
+  rm -rf "${d}"
+}
+
+test_lan_follow_accepts_a_build_without_commit_txt() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  follow_sync "${d}" >/dev/null 2>&1 || return 1
+  # A main from before #172: its build succeeds and swaps in a tree that does
+  # not name its commit. That is served, not reported as a failure.
+  push_main "${d}" "printf '%s\n' '#!/bin/sh' 'set -eu' 'o=\"\${MECHAFIGHTER_LAN_OUT}\"' 'mkdir -p \"\${o}/.new\"' 'printf old >\"\${o}/.new/index.html\"' 'rm -rf \"\${o}/www\"' 'mv \"\${o}/.new\" \"\${o}/www\"' >scripts/dev/lan" 'old build' || return 1
+  follow_sync "${d}" >"${d}/log" 2>&1 || {
+    cat "${d}/log"
+    return 1
+  }
+  grep -qx "lan: serving ${pushed} (its build does not write commit.txt)" "${d}/log" || {
+    cat "${d}/log"
+    return 1
+  }
+  ! grep -q 'failed' "${d}/log" || return 1
+  body="$(cat "${d}/out/www/index.html")" || return 1
+  [ "${body}" = old ] || return 1
+  last="$(cat "${d}/out/follow-last")" || return 1
+  [ "${last}" = "${pushed}" ] || return 1
+  # And it is not rebuilt on every poll.
+  follow_sync "${d}" >"${d}/log" 2>&1 || return 1
+  [ ! -s "${d}/log" ] || {
+    cat "${d}/log"
+    return 1
+  }
+  rm -rf "${d}"
+}
+
+# A stub docker in $1: usable, and `compose up` records COMPOSE_FILE in
+# $1/compose-files, then runs for STUB_NGINX_SECONDS.
+stub_docker_bin() {
+  mkdir -p "$1"
+  {
+    printf '#!/bin/sh\n'
+    printf 'case "$1" in info) exit 0 ;; compose) shift ;; *) exit 1 ;; esac\n'
+    printf 'case "$1" in up) printf "%%s\\n" "${COMPOSE_FILE}" >>"%s/compose-files"; exec sleep "${STUB_NGINX_SECONDS}" ;; *) exit 0 ;; esac\n' "$1"
+  } >"$1/docker"
+  chmod +x "$1/docker"
+}
+
+# Starts `lan follow` of fixture $1 with the stub docker; sets follow_pid.
+start_follow() {
+  PATH="$1/bin:${PATH}" MECHAFIGHTER_LAN_IP=192.0.2.10 MECHAFIGHTER_LAN_OUT="$1/out" MECHAFIGHTER_LAN_TLS="$1/tls" \
+    MECHAFIGHTER_LAN_GAME=placeholder STUB_NGINX_SECONDS="$2" "$1/dev/scripts/dev/lan" follow >"$1/follow.log" 2>&1 &
+  follow_pid=$!
+}
+
+# Succeeds when process $1 exits within $2 seconds; else kills it and fails.
+exits_within() {
+  n=0
+  while kill -0 "$1" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "${n}" -gt "$2" ]; then
+      kill -KILL "$1" 2>/dev/null || true
+      echo "still running after $2 s"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+test_lan_follow_stops_promptly_and_runs_mains_nginx_config() {
+  d="$(mktemp -d)"
+  follow_fixture "${d}" || return 1
+  stub_docker_bin "${d}/bin"
+  start_follow "${d}" 60
+  n=0
+  until grep -q '^LAN preview' "${d}/follow.log" 2>/dev/null && [ -s "${d}/bin/compose-files" ]; do
+    n=$((n + 1))
+    if [ "${n}" -gt 60 ]; then
+      cat "${d}/follow.log"
+      kill -KILL "${follow_pid}" 2>/dev/null || true
+      return 1
+    fi
+    sleep 1
+  done
+  # nginx runs main's compose.yaml (and so its docker/lan/nginx.conf) from the
+  # follow worktree, not the developer's checkout.
+  wt="$(cd "${d}/dev.lan-follow" && pwd -P)" || return 1
+  used="$(cat "${d}/bin/compose-files")" || return 1
+  [ "${used}" = "${wt}/compose.yaml" ] || {
+    echo "nginx ran ${used}"
+    return 1
+  }
+  # The served commit is announced once at start-up.
+  said="$(grep -c "^lan: serving ${commit_a}" "${d}/follow.log")" || return 1
+  [ "${said}" -eq 1 ] || {
+    cat "${d}/follow.log"
+    return 1
+  }
+  # SIGTERM stops it at once, not after the 120 s wait between fetches.
+  kill -TERM "${follow_pid}" || return 1
+  exits_within "${follow_pid}" 10 || return 1
+  rc=0
+  wait "${follow_pid}" || rc=$?
+  [ "${rc}" -eq 130 ] || return 1
+
+  # nginx exiting is noticed within seconds, not at the next fetch.
+  start_follow "${d}" 1
+  exits_within "${follow_pid}" 30 || {
+    cat "${d}/follow.log"
+    return 1
+  }
+  grep -q '^lan: nginx exited' "${d}/follow.log" || {
+    cat "${d}/follow.log"
+    return 1
+  }
+  rm -rf "${d}"
 }
