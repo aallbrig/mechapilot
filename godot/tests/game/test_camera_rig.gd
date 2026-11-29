@@ -63,10 +63,16 @@ func test_camera_recentres_on_a_steady_mech() -> void:
 	var _recentred: GdUnitAssert = assert_float(off_centre_late).is_less(0.25)
 
 
+## Phones keep the landscape distance (so the mech keeps its size, #151); only
+## screens narrower than that leaves MIN_HALF_WIDTH for, such as a folding
+## phone's cover screen, pull back.
 func test_camera_widens_in_portrait() -> void:
 	var landscape: float = CameraRig.distance_for_aspect(16.0 / 9.0)
-	var portrait: float = CameraRig.distance_for_aspect(9.0 / 16.0)
-	var half_width: float = tan(deg_to_rad(CameraRig.FOV * 0.5)) * portrait * (9.0 / 16.0)
+	var phone: float = CameraRig.distance_for_aspect(390.0 / 844.0)
+	var narrow_aspect: float = 0.4
+	var portrait: float = CameraRig.distance_for_aspect(narrow_aspect)
+	var half_width: float = tan(deg_to_rad(CameraRig.FOV * 0.5)) * portrait * narrow_aspect
+	var _phone: GdUnitAssert = assert_float(phone).is_equal(CameraRig.DISTANCE)
 	var _landscape: GdUnitAssert = assert_float(landscape).is_equal(CameraRig.DISTANCE)
 	var _wider: GdUnitAssert = assert_float(portrait).is_greater(landscape)
 	var _min_width: GdUnitAssert = assert_float(half_width).is_equal_approx(

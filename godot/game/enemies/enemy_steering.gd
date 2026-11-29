@@ -9,11 +9,19 @@ extends RefCounted
 const ORBIT_SHARE: float = 0.6
 ## STANDOFF and STRAFE: within this many units of its spot it slows to a hover.
 const ARRIVE_RADIUS: float = 4.0
+## STANDOFF: how far past its spot the circling pull carries an Interceptor
+## before the arrive pull balances it (ARRIVE_RADIUS * ORBIT_SHARE, units).
+const ORBIT_REACH: float = ARRIVE_RADIUS * ORBIT_SHARE
+## CROSS: the least time (s) a crosser takes over the part of the view where
+## it may attack.
+const CROSS_DWELL: float = 3.0
 
 
 ## The velocity after easing `current` toward the behaviour's wish over `delta`.
 ## `speed` is this enemy's cruise speed; `age` its seconds alive (for sweeps);
-## `side` is +1 or -1 (which side of the player it works from).
+## `side` is +1 or -1 (which side of the player it works from). The spots that
+## STANDOFF and STRAFE hold are kept inside `view`'s safe frame (#151), so on a
+## narrow screen they close in and fight on screen instead of idling off it.
 static func steer(
 	profile: EnemyProfile,
 	current: Vector3,
@@ -22,7 +30,8 @@ static func steer(
 	speed: float,
 	age: float,
 	side: float,
-	delta: float
+	delta: float,
+	view: PlayView
 ) -> Vector3:
 	var to_target: Vector3 = Vector3(target.x - at.x, target.y - at.y, 0.0)
 	var want: Vector3 = Vector3.ZERO
@@ -44,23 +53,40 @@ static func steer(
 			return turned.normalized() * pace
 		EnemyProfile.Behaviour.STANDOFF:
 			var away: Vector3 = -FiringSolution.aimed(at, target)
-			var spot: Vector3 = target + away * profile.standoff
+			# Its circling carries it about ORBIT_REACH past the spot, so the
+			# spot leaves that much more room: it settles inside the view.
+			var spot: Vector3 = view.keep_inside(
+				target + away * profile.standoff, profile.radius + ORBIT_REACH
+			)
 			var orbit: Vector3 = away.rotated(Vector3.BACK, PI / 2.0 * side) * ORBIT_SHARE
 			want = _arrive(at, spot, speed) + orbit * speed
 			want = want.limit_length(speed)
 		EnemyProfile.Behaviour.STRAFE:
-			var spot: Vector3 = Vector3(
-				target.x + side * profile.standoff,
-				target.y + sin(age * profile.sweep_rate) * profile.sweep,
-				0.0
+			var spot: Vector3 = view.keep_inside(
+				Vector3(
+					target.x + side * profile.standoff,
+					target.y + sin(age * profile.sweep_rate) * profile.sweep,
+					0.0
+				),
+				profile.radius
 			)
 			want = _arrive(at, spot, speed)
 		EnemyProfile.Behaviour.CROSS:
 			var climb: float = (target.y + profile.altitude - at.y) * profile.turn
-			want = Vector3(signf(current.x) * speed, clampf(climb, -speed, speed), 0.0)
+			var pace: float = minf(speed, _crossing_speed(view, profile.radius))
+			want = Vector3(signf(current.x) * pace, clampf(climb, -speed, speed), 0.0)
 			if current.x == 0.0:
 				want.x = signf(to_target.x) * speed
 	return current.lerp(want, 1.0 - exp(-profile.turn * delta))
+
+
+## CROSS: the fastest a crosser may fly so that crossing the part of `view`
+## where it may attack (its body inside the view's inset) takes CROSS_DWELL
+## seconds. On a phone's narrow view a Bomber slows down, so it has time to
+## telegraph and drop on screen (#151); a wide view never slows it.
+static func _crossing_speed(view: PlayView, reach: float) -> float:
+	var span: float = 2.0 * (view.half.x - PlayView.MARGIN - reach)
+	return maxf(span, 0.0) / CROSS_DWELL
 
 
 ## Toward `spot` at `speed`, slowing inside ARRIVE_RADIUS.

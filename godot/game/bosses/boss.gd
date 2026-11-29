@@ -68,6 +68,9 @@ var _dash_left: float = 0.0
 var _dash_velocity: Vector3 = Vector3.ZERO
 var _dash_damage: int = 0
 var _fall: Vector3 = Vector3.ZERO
+## What the camera shows (the field's, #151): the boss holds its station inside
+## the safe frame and attacks only while its hull's centre line is on screen.
+var _view: PlayView = PlayView.new()
 var _defeat_left: float = 0.0
 var _burst_left: float = 0.0
 var _bursts: int = 0
@@ -205,6 +208,7 @@ func step(
 ) -> void:
 	if delta <= 0.0 or _state == State.GONE:
 		return
+	_view = field.view
 	_clock += delta
 	if _flash_left > 0.0:
 		_flash_left -= delta
@@ -250,8 +254,11 @@ func _step_fight(
 		else:
 			var _rammed: bool = target.strike(DamageSource.Source.ENEMY_COLLISION, 0, into)
 	var charge: float = 0.0
+	# Off screen it may reload but never telegraph or fire (#151).
+	var armed: bool = alive and not is_dashing()
+	var shown: bool = _in_view()
 	for i: int in _cycles.size():
-		match _cycles[i].tick(delta, alive and not is_dashing()):
+		match _cycles[i].tick(delta, armed and shown, armed):
 			AttackCycle.Step.TELEGRAPH:
 				telegraphed.emit(_attacks[i].id)
 			AttackCycle.Step.FIRE:
@@ -356,7 +363,19 @@ func _station(player_at: Vector3) -> Vector3:
 		sin(_clock * profile.weave_rate * WEAVE_Y_RATIO) * profile.weave.y,
 		0.0
 	)
-	return Vector3(player_at.x, player_at.y, 0.0) + profile.station + weave
+	var station: Vector3 = Vector3(player_at.x, player_at.y, 0.0) + profile.station + weave
+	return _view.keep_inside(station, _reach())
+
+
+## True while the view shows the hull's centre line: its centre, with half its
+## height all round, inside the view's inset. (A boss can be wider than a
+## phone's view, so its whole hull is not required.)
+func _in_view() -> bool:
+	return _view.shows(position, _reach())
+
+
+func _reach() -> float:
+	return profile.size.y * 0.5
 
 
 static func _plane_distance(a: Vector3, b: Vector3) -> float:

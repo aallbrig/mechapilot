@@ -15,7 +15,8 @@ const SECONDS: float = 0.8
 const FONT_SIZE: int = 64
 const FONT_SIZE_PER_COMBO: int = 8
 const OUTLINE_SIZE: int = 16
-const PIXEL_SIZE: float = 0.012
+## World units per font pixel: a 64 px pop-up is about 28 px tall at 720p (#151).
+const PIXEL_SIZE: float = 0.016
 ## Colour by Combo multiplier (index = multiplier - 1, 1 to 8).
 const COMBO_COLORS: Array[Color] = [
 	Color(1.0, 1.0, 1.0),
@@ -86,6 +87,16 @@ func showing() -> Array[String]:
 		if label.visible:
 			texts.append(label.text)
 	return texts
+
+
+## Every pop-up label on show, oldest first (tests measure their size on screen).
+func shown_labels() -> Array[Label3D]:
+	var shown: Array[Label3D] = []
+	for i: int in POOL_SIZE:
+		var label: Label3D = _labels[(_next + i) % POOL_SIZE]
+		if label.visible:
+			shown.append(label)
+	return shown
 
 
 ## The text of a kill pop-up: the points, then the multiplier when above 1.
