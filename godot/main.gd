@@ -14,6 +14,8 @@ extends Node
 ## The boot marker lets the web smoke test see the bus round trip in the browser.
 
 const BOOT_OK_MARKER: String = "mechapilot: boot ok"
+## The power-up drop table's seed is the rules' seed plus this.
+const POWER_UP_SEED_OFFSET: int = 145
 
 ## True: every persisted store is kept in memory instead of user://. Tests
 ## that play the whole game set it before the scene enters the tree, so a
@@ -36,6 +38,7 @@ var _intel: IntelCodex
 var _tutorial: TutorialProgress
 var _coach: TutorialCoach
 var _dev: DevCommands
+var _power_ups: PowerUps
 
 @onready var _ui: UiRoot = $Ui/UiRoot
 @onready var _stage: FlightStage = $FlightStage
@@ -59,6 +62,11 @@ func _ready() -> void:
 	_ledger = RunLedger.new(Events)
 	_progression = LevelProgression.new(Events, _machine, _ledger, BossHealth.new(Events), levels)
 	_director = SpawnDirector.new(Events, rng, levels)
+	# Power-up drops (#145) roll on their own seeded generator, so adding them
+	# never shifts the spawn director's sequence for a seed.
+	var drops: RandomNumberGenerator = RandomNumberGenerator.new()
+	drops.seed = rng.seed + POWER_UP_SEED_OFFSET
+	_power_ups = PowerUps.new(Events, drops)
 	_scoreboard = Scoreboard.new(Events, _store(LocalDocumentStore.Slot.SCOREBOARD))
 	_settings = Settings.new(Events, _store(LocalDocumentStore.Slot.SETTINGS))
 	_intel = IntelCodex.new(
@@ -94,6 +102,7 @@ func _physics_process(delta: float) -> void:
 	_ledger.tick(delta)
 	_progression.tick(delta)
 	_director.tick(delta)
+	_power_ups.tick(delta)
 	_coach.tick(delta)
 
 

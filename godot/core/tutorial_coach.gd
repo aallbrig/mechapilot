@@ -10,6 +10,7 @@ extends RefCounted
 ##   BOSS_GAUGE     at 25% of the Boss Gauge, until the Boss Warning (or a while)
 ##   REPAIR_KITS    on the first Repair Kit drop, until one is collected (or a while)
 ##   BOSS_INCOMING  on the Boss Warning, for a while
+##   POWER_UPS      on the first power-up drop, until one is collected (or a while)
 ##
 ## One prompt shows at a time; others wait in order. A prompt whose condition
 ## is met while it waits is done without showing (the player already knows).
@@ -28,6 +29,7 @@ extends RefCounted
 ## run.level_intro_completed, run.level_cleared, run.run_ended,
 ## run.boss_gauge_changed, player.player_moved, player.player_fired,
 ## player.shot_missed, player.repair_kit_dropped, player.repair_collected,
+## player.power_up_dropped, player.power_up_collected,
 ## enemy.enemy_hit, boss.boss_hit and boss.boss_warning_started.
 ## Announces: run.tutorial_prompt_shown and run.tutorial_prompt_dismissed.
 
@@ -45,6 +47,7 @@ const TIMED: Array[TutorialPrompt.Id] = [
 	TutorialPrompt.Id.BOSS_GAUGE,
 	TutorialPrompt.Id.REPAIR_KITS,
 	TutorialPrompt.Id.BOSS_INCOMING,
+	TutorialPrompt.Id.POWER_UPS,
 ]
 const NONE: int = -1
 
@@ -78,6 +81,8 @@ func _init(events: EventBus, progress: TutorialProgress) -> void:
 		_events.player.shot_missed.connect(_on_shot_missed),
 		_events.player.repair_kit_dropped.connect(_on_repair_kit_dropped),
 		_events.player.repair_collected.connect(_on_repair_collected),
+		_events.player.power_up_dropped.connect(_on_power_up_dropped),
+		_events.player.power_up_collected.connect(_on_power_up_collected),
 		_events.enemy.enemy_hit.connect(_on_enemy_hit),
 		_events.boss.boss_hit.connect(_on_boss_hit),
 		_events.boss.boss_warning_started.connect(_on_boss_warning_started),
@@ -240,6 +245,14 @@ func _on_repair_kit_dropped(_position: Vector3) -> void:
 
 func _on_repair_collected(_position: Vector3) -> void:
 	_complete(TutorialPrompt.Id.REPAIR_KITS)
+
+
+func _on_power_up_dropped(_kind: PowerUp.Kind, _position: Vector3) -> void:
+	_offer(TutorialPrompt.Id.POWER_UPS)
+
+
+func _on_power_up_collected(_kind: PowerUp.Kind, _position: Vector3) -> void:
+	_complete(TutorialPrompt.Id.POWER_UPS)
 
 
 func _on_boss_warning_started(_boss_name: String, _duration: float) -> void:

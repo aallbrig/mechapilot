@@ -2,7 +2,8 @@ class_name RepairKit
 extends Area3D
 ## A repair kit (+30 armor, #73). Enemies drop it (#23); it drifts down under
 ## gentle gravity, spins and pulses, blinks in its last seconds and despawns
-## after LIFETIME. The player collects it by flying through it.
+## after LIFETIME. The player collects it by flying through it; near the mech
+## it drifts toward it (PickupMagnet, the pull power-ups share, #145).
 
 ## Collected: the mech gets the armor (through PlayerMech.repair()).
 signal collected(amount: int)
@@ -71,7 +72,10 @@ func step(delta: float) -> void:
 		_spent = true
 		visible = false
 		return
-	velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_FALL)
+	if PickupMagnet.is_pulling(position, collector):
+		velocity = PickupMagnet.pull(position, velocity, collector, delta)
+	else:
+		velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_FALL)
 	position += velocity * delta
 	position.z = 0.0
 	_look.rotation.y += SPIN_RATE * delta

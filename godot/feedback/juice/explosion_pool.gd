@@ -32,6 +32,8 @@ const CHAIN_SPREAD: float = 4.0
 const CHAIN_SIZE: float = 1.3
 const FINAL_SIZE: float = 3.2
 const BOSS_COLOR: Color = Color(1.0, 0.6, 0.2)
+## The Shield bubble bursting as it absorbs a hit (#145), in the Shield's colour.
+const SHIELD_POP_SIZE: float = 1.6
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -72,6 +74,7 @@ func bind(bus: EventBus) -> void:
 				bus.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
+				bus.player.shield_absorbed.connect(_on_shield_absorbed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -166,6 +169,10 @@ func _on_player_destroyed(at: Vector3, _cause: DestroyCause.Cause) -> void:
 
 func _on_boss_defeated(_boss_id: StringName, at: Vector3) -> void:
 	chain(at, CHAIN_COUNT, CHAIN_SECONDS, FINAL_SIZE)
+
+
+func _on_shield_absorbed(at: Vector3) -> void:
+	var _blast: Explosion = spawn(at, SHIELD_POP_SIZE, PowerUp.color_of(PowerUp.Kind.SHIELD))
 
 
 func _on_settings_changed(settings: GameSettings) -> void:

@@ -1,8 +1,9 @@
 class_name SfxDirector
 extends Node
-## Plays a sound for every action (#26, #73; Squadrons #143), from the synthesized SfxBank, on
-## the SFX bus (UI cues on the UI bus), through a fixed set of voices that
-## steal the oldest when all are busy. It also runs two timed sounds:
+## Plays a sound for every action (#26, #73; Squadrons #143; power-ups #145),
+## from the synthesized SfxBank, on the SFX bus (UI cues on the UI bus),
+## through a fixed set of voices that steal the oldest when all are busy. It
+## also runs two timed sounds:
 ##
 ##   low-Armor warning  a beep loop while Armor is low and play is running,
 ##                      until a repair lifts it, the mech is destroyed or play stops
@@ -31,6 +32,8 @@ const LOW_ARMOR_INTERVAL: float = 0.7
 const SIREN_PERIOD: float = 1.0
 ## A Squadron break pitches down this much per member beyond three.
 const BREAK_PITCH_PER_MEMBER: float = 0.06
+## The power-up pickup's pitch per PowerUp.Kind (#145), so each one sounds its own.
+const POWER_UP_PITCHES: Array[float] = [1.0, 1.26, 0.84, 0.71]
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -73,6 +76,8 @@ func bind(bus: EventBus) -> void:
 				bus.enemy.enemy_hit.connect(_on_enemy_hit),
 				bus.run.kill_scored.connect(_on_kill_scored),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.player.power_up_collected.connect(_on_power_up_collected),
+				bus.player.shield_absorbed.connect(_on_shield_absorbed),
 				bus.player.armor_changed.connect(_on_armor_changed),
 				bus.player.repair_collected.connect(_on_repair_collected),
 				bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
@@ -202,6 +207,14 @@ func _on_kill_scored(_points: int, multiplier: int, _position: Vector3) -> void:
 
 func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
 	play(SfxBank.Cue.SQUADRON_CLEAR, 1.0)
+
+
+func _on_power_up_collected(kind: PowerUp.Kind, _position: Vector3) -> void:
+	play(SfxBank.Cue.POWER_UP, POWER_UP_PITCHES[kind])
+
+
+func _on_shield_absorbed(_position: Vector3) -> void:
+	play(SfxBank.Cue.SHIELD_POP, 1.0)
 
 
 func _on_armor_changed(armor: int, max_armor: int, delta: int) -> void:

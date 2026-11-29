@@ -1,7 +1,7 @@
 class_name RumbleDirector
 extends Node
 ## Gamepad rumble (#73: on hits and on boss kills, and it can be turned off;
-## #143: on a Squadron clear).
+## #143: on a Squadron clear; #145: on a power-up pickup and a Shield pop).
 ## A hit rumbles more the more Armor it costs; the player's death and a boss
 ## kill rumble hard. The rumble setting silences it.
 ##
@@ -26,6 +26,13 @@ const BOSS_SECONDS: float = 0.9
 const SQUADRON_WEAK: float = 0.6
 const SQUADRON_STRONG: float = 0.3
 const SQUADRON_SECONDS: float = 0.25
+## A power-up pickup (#145): a light tick; the Shield popping: a firmer thud.
+const POWER_UP_WEAK: float = 0.35
+const POWER_UP_STRONG: float = 0.0
+const POWER_UP_SECONDS: float = 0.12
+const SHIELD_POP_WEAK: float = 0.5
+const SHIELD_POP_STRONG: float = 0.45
+const SHIELD_POP_SECONDS: float = 0.22
 
 var _settings: GameSettings = GameSettings.new()
 var _drives_input: bool = false
@@ -42,6 +49,8 @@ func bind(bus: EventBus) -> void:
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.run.squadron_cleared.connect(_on_squadron_cleared),
+				bus.player.power_up_collected.connect(_on_power_up_collected),
+				bus.player.shield_absorbed.connect(_on_shield_absorbed),
 				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
@@ -80,6 +89,14 @@ func _on_boss_defeated(_boss_id: StringName, _position: Vector3) -> void:
 
 func _on_squadron_cleared(_squadron_id: int, _bonus: int, _position: Vector3) -> void:
 	_rumble(SQUADRON_WEAK, SQUADRON_STRONG, SQUADRON_SECONDS)
+
+
+func _on_power_up_collected(_kind: PowerUp.Kind, _position: Vector3) -> void:
+	_rumble(POWER_UP_WEAK, POWER_UP_STRONG, POWER_UP_SECONDS)
+
+
+func _on_shield_absorbed(_position: Vector3) -> void:
+	_rumble(SHIELD_POP_WEAK, SHIELD_POP_STRONG, SHIELD_POP_SECONDS)
 
 
 func _on_settings_changed(settings: GameSettings) -> void:
