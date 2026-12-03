@@ -194,6 +194,8 @@ func test_dev_assisted_run_not_saved_to_scoreboard() -> void:
 
 
 func test_ledger_developer_rules_keep_the_run_rules() -> void:
+	# Only kills, never awarded points, may move the gauge: stop the time share.
+	_run.kills_only()
 	_run.reach_skirmish()
 	var full_refused: bool = _run.ledger.restore_armor()
 	_run.ledger.award_points(RunRules.BONUS_LIFE_SCORE)
