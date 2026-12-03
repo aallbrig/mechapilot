@@ -57,8 +57,12 @@ jobs:
         id: godot-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
-          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums', 'scripts/install-godot', 'scripts/lib-godot') }}
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
+          key: >-
+            toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums',
+            'scripts/install-godot', 'scripts/install-bubblewrap', 'scripts/lib-fetch', 'scripts/lib-godot') }}
 
       - name: Install the pinned Godot and bubblewrap
         run: task ci:toolchain
@@ -67,7 +71,9 @@ jobs:
         if: steps.godot-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
           key: ${{ steps.godot-cache.outputs.cache-primary-key }}
 
       - name: Guard (a green ci push run on a main commit not yet released)

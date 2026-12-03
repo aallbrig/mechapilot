@@ -71,16 +71,24 @@ jobs:
       # (about 100 MB; scripts/install-godot re-hashes every installed file
       # against .godot-sha512sums and reinstalls from verified downloads on any
       # mismatch), then the pinned bubblewrap .deb (scripts/install-bubblewrap)
-      # that scripts/godot-run requires on Linux CI. The cache is restored
-      # before and saved right after, before any project code runs, so nothing
-      # a test does can enter it. tests/shell/test_release checks that
-      # release.yml carries these three steps unchanged.
+      # that scripts/godot-run requires on Linux CI. The cache holds both: the
+      # Godot install and the verified .deb (#171), so the mirrors are hit
+      # only on a miss; its key hashes the scripts that pin the URLs and
+      # checksums, and both installers re-verify a restored copy against its
+      # pin. The cache is restored before and saved right after, before any
+      # project code runs, so nothing a test does can enter it.
+      # tests/shell/test_release checks that release.yml carries these three
+      # steps unchanged.
       - name: Restore Godot
         id: godot-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
-          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums', 'scripts/install-godot', 'scripts/lib-godot') }}
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
+          key: >-
+            toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums',
+            'scripts/install-godot', 'scripts/install-bubblewrap', 'scripts/lib-fetch', 'scripts/lib-godot') }}
 
       - name: Install the pinned Godot and bubblewrap
         run: task ci:toolchain
@@ -89,7 +97,9 @@ jobs:
         if: steps.godot-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
           key: ${{ steps.godot-cache.outputs.cache-primary-key }}
 
       # Same pattern: saved right after install, before any project code runs.
@@ -178,16 +188,24 @@ jobs:
       # (about 100 MB; scripts/install-godot re-hashes every installed file
       # against .godot-sha512sums and reinstalls from verified downloads on any
       # mismatch), then the pinned bubblewrap .deb (scripts/install-bubblewrap)
-      # that scripts/godot-run requires on Linux CI. The cache is restored
-      # before and saved right after, before any project code runs, so nothing
-      # a test does can enter it. tests/shell/test_release checks that
-      # release.yml carries these three steps unchanged.
+      # that scripts/godot-run requires on Linux CI. The cache holds both: the
+      # Godot install and the verified .deb (#171), so the mirrors are hit
+      # only on a miss; its key hashes the scripts that pin the URLs and
+      # checksums, and both installers re-verify a restored copy against its
+      # pin. The cache is restored before and saved right after, before any
+      # project code runs, so nothing a test does can enter it.
+      # tests/shell/test_release checks that release.yml carries these three
+      # steps unchanged.
       - name: Restore Godot
         id: godot-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
-          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums', 'scripts/install-godot', 'scripts/lib-godot') }}
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
+          key: >-
+            toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.godot-version', '.godot-sha512sums',
+            'scripts/install-godot', 'scripts/install-bubblewrap', 'scripts/lib-fetch', 'scripts/lib-godot') }}
 
       - name: Install the pinned Godot and bubblewrap
         run: task ci:toolchain
@@ -196,7 +214,9 @@ jobs:
         if: steps.godot-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/mechapilot/godot
+          path: |
+            ~/.cache/mechapilot/godot
+            ~/.cache/mechapilot/bubblewrap
           key: ${{ steps.godot-cache.outputs.cache-primary-key }}
 
       # Same pattern: saved right after install, before any project code runs.
