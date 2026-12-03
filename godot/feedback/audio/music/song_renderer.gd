@@ -1,11 +1,19 @@
 class_name SongRenderer
 extends RefCounted
-## Synthesizes a Song into an AudioStreamWAV, one note at a time, so the work
-## can be spread over frames (step()) or done at once (render_all()). The
-## chiptune voices: a 25% pulse lead with a late vibrato, a square harmony, a
-## triangle bass, a thin 12.5% pulse arpeggio, and noise-and-sine drums. A
-## looping song is exactly a whole number of bars long, so its loop is seamless.
+## Synthesizes a Song into an AudioStreamWAV in slices of at most SLICE_SAMPLES
+## samples of work each (synthesizing a note, mixing it in, applying the gain,
+## encoding), so the work can be spread over frames (step()) or done at once
+## (render_all()) and no single slice can stall a frame, however long the song
+## or its notes (#198). The chiptune voices: a 25% pulse lead with a late
+## vibrato, a square harmony, a triangle bass, a thin 12.5% pulse arpeggio, and
+## noise-and-sine drums. A looping song is exactly a whole number of bars long,
+## so its loop is seamless.
 
+## What the renderer does next.
+enum Stage { NOTES, GAIN, ENCODE, DONE }
+
+## The most samples one slice of work touches.
+const SLICE_SAMPLES: int = 2048
 ## Melodic envelope: attack, decay to the sustain level, release (s).
 const ATTACK: float = 0.004
 const DECAY: float = 0.09
@@ -36,13 +44,37 @@ const GAIN: float = 0.85
 
 var _song: Song
 var _rate: float = float(Pcm.MIX_RATE)
+var _dt: float = 1.0 / float(Pcm.MIX_RATE)
 var _samples: PackedFloat32Array = PackedFloat32Array()
+var _data: PackedByteArray = PackedByteArray()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _stage: Stage = Stage.NOTES
 var _channel: int = 0
 var _note: int = 0
 var _stream: AudioStreamWAV = null
 ## Each distinct note (instrument, pitch, length) is synthesized once, then mixed.
 var _waves: Dictionary[String, PackedFloat32Array] = {}
+## Samples of work done so far (synthesized, mixed, gained and encoded).
+var _work: int = 0
+## The note in progress: its wave, how much of it is synthesized and mixed, and
+## the oscillator state carried from one slice to the next.
+var _busy: bool = false
+var _key: String = ""
+var _wave: PackedFloat32Array = PackedFloat32Array()
+var _made: int = 0
+var _mixed: int = 0
+var _mix_count: int = 0
+var _first: int = 0
+var _volume: float = 0.0
+var _instrument: Song.Instrument = Song.Instrument.LEAD
+var _drum: Song.Drum = Song.Drum.KICK
+var _hz: float = 0.0
+var _seconds: float = 0.0
+var _decay: float = 0.0
+var _phase: float = 0.0
+var _low: float = 0.0
+## Where the gain and encode passes are.
+var _at: int = 0
 
 
 func _init(song: Song, noise_seed: int) -> void:
@@ -51,11 +83,12 @@ func _init(song: Song, noise_seed: int) -> void:
 	var _sized: int = _samples.resize(roundi(song.seconds() * _rate))
 
 
-## Render notes until `budget_usec` microseconds have passed; true once done.
+## Render slices until `budget_usec` microseconds have passed (at least one
+## slice); true once done.
 func step(budget_usec: int) -> bool:
 	var started: int = Time.get_ticks_usec()
 	while _stream == null:
-		_render_next()
+		var _done: int = slice()
 		if Time.get_ticks_usec() - started >= budget_usec:
 			break
 	return _stream != null
@@ -63,7 +96,7 @@ func step(budget_usec: int) -> bool:
 
 func render_all() -> AudioStreamWAV:
 	while _stream == null:
-		_render_next()
+		var _done: int = slice()
 	return _stream
 
 
@@ -72,102 +105,157 @@ func stream() -> AudioStreamWAV:
 	return _stream
 
 
-func _render_next() -> void:
-	if _channel >= _song.channels.size():
-		for i: int in _samples.size():
-			_samples[i] = clampf(_samples[i] * GAIN, -1.0, 1.0)
-		_stream = Pcm.to_wav(_samples, _song.loops)
-		return
-	var channel: Song.Channel = _song.channels[_channel]
-	if _note >= channel.notes.size():
+## Samples of work done so far: a measure of the render's cost that does not
+## depend on how fast or busy the machine is.
+func work_done() -> int:
+	return _work
+
+
+## Do one slice of work (at most SLICE_SAMPLES samples); returns how many.
+func slice() -> int:
+	var done: int = 0
+	match _stage:
+		Stage.NOTES:
+			done = _slice_notes()
+		Stage.GAIN:
+			done = mini(SLICE_SAMPLES, _samples.size() - _at)
+			for i: int in range(_at, _at + done):
+				_samples[i] = clampf(_samples[i] * GAIN, -1.0, 1.0)
+			_at += done
+			if _at >= _samples.size():
+				_at = 0
+				_stage = Stage.ENCODE
+				var _sized: int = _data.resize(_samples.size() * 2)
+		Stage.ENCODE:
+			done = mini(SLICE_SAMPLES, _samples.size() - _at)
+			Pcm.encode(_samples, _data, _at, _at + done)
+			_at += done
+			if _at >= _samples.size():
+				_stream = Pcm.wav_of(_data, _samples.size(), _song.loops)
+				_stage = Stage.DONE
+		Stage.DONE:
+			pass
+	_work += done
+	return done
+
+
+func _slice_notes() -> int:
+	if not _busy and not _begin_note():
+		_stage = Stage.GAIN
+		return 0
+	if _made < _wave.size():
+		var count: int = mini(SLICE_SAMPLES, _wave.size() - _made)
+		if _instrument == Song.Instrument.DRUMS:
+			_drum_samples(_made, _made + count)
+		else:
+			_tone_samples(_made, _made + count)
+		_made += count
+		if _made >= _wave.size():
+			_waves[_key] = _wave
+		return count
+	var mixing: int = mini(SLICE_SAMPLES, _mix_count - _mixed)
+	for n: int in range(_mixed, _mixed + mixing):
+		_samples[_first + n] += _wave[n] * _volume
+	_mixed += mixing
+	if _mixed >= _mix_count:
+		_busy = false
+	return mixing
+
+
+## Start the next note; false once every channel is done.
+func _begin_note() -> bool:
+	while _channel < _song.channels.size() and _note >= _song.channels[_channel].notes.size():
 		_channel += 1
 		_note = 0
-		return
+	if _channel >= _song.channels.size():
+		return false
+	var channel: Song.Channel = _song.channels[_channel]
 	var note: Song.Note = channel.notes[_note]
 	_note += 1
-	var key: String = "%d:%d:%d" % [channel.instrument, note.pitch, note.length]
-	if not _waves.has(key):
+	_busy = true
+	_instrument = channel.instrument
+	_volume = channel.volume
+	_first = _sample_of(note.start)
+	_key = "%d:%d:%d" % [channel.instrument, note.pitch, note.length]
+	if _waves.has(_key):
+		_wave = _waves[_key]
+		_made = _wave.size()
+	else:
+		_wave = PackedFloat32Array()
+		_made = 0
+		_phase = 0.0
+		_low = 0.0
 		if channel.instrument == Song.Instrument.DRUMS:
-			_waves[key] = _drum_wave(note.pitch as Song.Drum)
+			_begin_drum(note.pitch as Song.Drum)
 		else:
-			_waves[key] = _tone_wave(channel.instrument, note.pitch, note.length)
-	_mix(_waves[key], _sample_of(note.start), channel.volume)
-
-
-## Add `wave` at `volume` into the song, from sample `first` (cut at the end).
-func _mix(wave: PackedFloat32Array, first: int, volume: float) -> void:
-	for n: int in mini(wave.size(), _samples.size() - first):
-		_samples[first + n] += wave[n] * volume
+			_hz = Song.hz_of(note.pitch)
+			_seconds = float(note.length) * _song.step_seconds()
+			var _sized: int = _wave.resize(_sample_of(note.length))
+	_mixed = 0
+	_mix_count = maxi(0, mini(_wave.size(), _samples.size() - _first))
+	return true
 
 
 func _sample_of(at_step: int) -> int:
 	return roundi(float(at_step) * _song.step_seconds() * _rate)
 
 
-## One note of `instrument`: MIDI `pitch`, `steps` long, at full volume.
-func _tone_wave(instrument: Song.Instrument, pitch: int, steps: int) -> PackedFloat32Array:
-	var seconds: float = float(steps) * _song.step_seconds()
-	var wave: PackedFloat32Array = PackedFloat32Array()
-	var _sized: int = wave.resize(_sample_of(steps))
-	var hz: float = Song.hz_of(pitch)
-	var duty: float = _duty(instrument)
-	var dt: float = 1.0 / _rate
-	var phase: float = 0.0
-	for n: int in wave.size():
-		var t: float = float(n) * dt
+## Samples [from, to) of the note: MIDI pitch `_hz`, `_seconds` long, at full volume.
+func _tone_samples(from: int, to: int) -> void:
+	var duty: float = _duty(_instrument)
+	for n: int in range(from, to):
+		var t: float = float(n) * _dt
 		var bend: float = 1.0
-		if instrument == Song.Instrument.LEAD and t > VIBRATO_DELAY:
+		if _instrument == Song.Instrument.LEAD and t > VIBRATO_DELAY:
 			bend += VIBRATO_DEPTH * sin(TAU * VIBRATO_RATE * (t - VIBRATO_DELAY))
-		phase += hz * bend * dt
-		if phase >= 1.0:
-			phase -= 1.0
+		_phase += _hz * bend * _dt
+		if _phase >= 1.0:
+			_phase -= 1.0
 		var value: float
-		if instrument == Song.Instrument.BASS:
-			value = 4.0 * absf(phase - 0.5) - 1.0
+		if _instrument == Song.Instrument.BASS:
+			value = 4.0 * absf(_phase - 0.5) - 1.0
 		else:
-			value = 1.0 if phase < duty else -1.0
-		wave[n] = value * _envelope(t, seconds)
-	return wave
+			value = 1.0 if _phase < duty else -1.0
+		_wave[n] = value * _envelope(t, _seconds)
 
 
-## One hit of `drum` at full volume.
-func _drum_wave(drum: Song.Drum) -> PackedFloat32Array:
-	var seconds: float = HAT_SECONDS
-	var decay: float = HAT_DECAY
+func _begin_drum(drum: Song.Drum) -> void:
+	_drum = drum
+	_seconds = HAT_SECONDS
+	_decay = HAT_DECAY
 	match drum:
 		Song.Drum.KICK:
-			seconds = KICK_SECONDS
-			decay = KICK_DECAY
+			_seconds = KICK_SECONDS
+			_decay = KICK_DECAY
 		Song.Drum.SNARE:
-			seconds = SNARE_SECONDS
-			decay = SNARE_DECAY
+			_seconds = SNARE_SECONDS
+			_decay = SNARE_DECAY
 		Song.Drum.OPEN_HAT:
-			seconds = OPEN_HAT_SECONDS
-			decay = OPEN_HAT_DECAY
+			_seconds = OPEN_HAT_SECONDS
+			_decay = OPEN_HAT_DECAY
 		Song.Drum.HAT:
 			pass
-	var wave: PackedFloat32Array = PackedFloat32Array()
-	var _sized: int = wave.resize(roundi(seconds * _rate))
-	var dt: float = 1.0 / _rate
-	var phase: float = 0.0
-	var low: float = 0.0
-	for n: int in wave.size():
-		var t: float = float(n) * dt
-		var env: float = exp(-decay * t) * minf(1.0, (seconds - t) / RELEASE)
+	var _sized: int = _wave.resize(roundi(_seconds * _rate))
+
+
+## Samples [from, to) of one hit of `_drum` at full volume.
+func _drum_samples(from: int, to: int) -> void:
+	for n: int in range(from, to):
+		var t: float = float(n) * _dt
+		var env: float = exp(-_decay * t) * minf(1.0, (_seconds - t) / RELEASE)
 		var white: float = _rng.randf_range(-1.0, 1.0)
-		low += (white - low) * NOISE_LOW_PASS
+		_low += (white - _low) * NOISE_LOW_PASS
 		var value: float
-		if drum == Song.Drum.KICK:
-			var hz: float = KICK_TO + (KICK_FROM - KICK_TO) * exp(-decay * t)
-			phase = fmod(phase + hz * dt, 1.0)
-			value = sin(TAU * phase)
-		elif drum == Song.Drum.SNARE:
-			phase = fmod(phase + SNARE_TONE * dt, 1.0)
-			value = 0.7 * low + 0.3 * sin(TAU * phase)
+		if _drum == Song.Drum.KICK:
+			var hz: float = KICK_TO + (KICK_FROM - KICK_TO) * exp(-_decay * t)
+			_phase = fmod(_phase + hz * _dt, 1.0)
+			value = sin(TAU * _phase)
+		elif _drum == Song.Drum.SNARE:
+			_phase = fmod(_phase + SNARE_TONE * _dt, 1.0)
+			value = 0.7 * _low + 0.3 * sin(TAU * _phase)
 		else:
-			value = white - low
-		wave[n] = value * env
-	return wave
+			value = white - _low
+		_wave[n] = value * env
 
 
 static func _duty(instrument: Song.Instrument) -> float:

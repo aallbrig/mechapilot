@@ -231,6 +231,33 @@ func test_sfx_bank_renders_every_cue_audibly_and_within_range() -> void:
 		var _repeatable: GdUnitAssert = assert_bool(streams[cue].data == again[cue].data).is_true()
 
 
+func test_sfx_render_in_bounded_background_slices() -> void:
+	var sfx: SfxDirector = SfxDirector.new()
+	var nothing_yet: bool = sfx.is_rendered()
+	# The Boot tap's start sound is wanted first; it renders on the spot.
+	var start: AudioStreamWAV = sfx.stream(SfxBank.Cue.UI_START)
+	var largest: int = 0
+	for cue: SfxBank.Cue in SfxBank.render_order():
+		var synth: SfxSynth = SfxBank.synth_for(cue)
+		while synth.stream() == null:
+			largest = maxi(largest, synth.slice())
+	var frames: int = 0
+	while not sfx.is_rendered():
+		sfx.render_for(0)
+		frames += 1
+	var expected: Dictionary[SfxBank.Cue, AudioStreamWAV] = SfxBank.render_all()
+	var same: bool = true
+	for cue: SfxBank.Cue in expected:
+		same = same and sfx.stream(cue).data == expected[cue].data
+	sfx.free()
+	var _starts_empty: GdUnitAssert = assert_bool(nothing_yet).is_false()
+	var start_same: bool = start.data == expected[SfxBank.Cue.UI_START].data
+	var _start_sound: GdUnitAssert = assert_bool(start_same).is_true()
+	var _sliced: GdUnitAssert = assert_int(largest).is_less_equal(SfxSynth.SLICE_SAMPLES)
+	var _spread: GdUnitAssert = assert_int(frames).is_greater(SfxBank.Cue.size())
+	var _identical: GdUnitAssert = assert_bool(same).is_true()
+
+
 func test_every_ui_cue_plays_on_the_ui_bus() -> void:
 	_press_key()
 	var _cleared: Array[StringName] = _rig.sfx.take_played_buses()
