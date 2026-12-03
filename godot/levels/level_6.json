@@ -152,7 +152,9 @@
     "id": "ascendant",
     "name": "Ascendant",
     "description": "A mothership: shield nodes, then bullet curtains, then its bare core.",
-    "threshold": 47000,
+    "threshold": 9000,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 720,
     "phases": [
       {

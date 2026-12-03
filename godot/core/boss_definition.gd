@@ -23,12 +23,21 @@ class Phase:
 	var attacks: Array[Attack] = []
 
 
+## The bounds of fill_seconds and fastest_seconds (as schemas/level.schema.json).
+const MIN_FILL_SECONDS: float = 30.0
+const MAX_FILL_SECONDS: float = 600.0
+const MIN_FASTEST_SECONDS: float = 10.0
+
 ## Stable id, shown name and the one-line Intel description.
 var id: StringName = &""
 var display_name: String = ""
 var description: String = ""
 ## Boss Gauge points that summon the boss.
 var threshold: int = 0
+## Seconds of Skirmish in which time alone fills the Boss Gauge (#142).
+var fill_seconds: float = 0.0
+## The shortest Skirmish however fast the player kills (#142).
+var fastest_seconds: float = 0.0
 ## Health pool.
 var health: int = 0
 ## Phases in order; the first starts at full health.
@@ -47,6 +56,14 @@ static func parse(data: Dictionary, reader: DataReader, path: String) -> BossDef
 	boss.display_name = reader.text(data, "name", path)
 	boss.description = reader.text(data, "description", path)
 	boss.threshold = reader.integer(data, "threshold", path, 1, LevelDefinition.MAX_POINTS)
+	boss.fill_seconds = reader.number(
+		data, "fill_seconds", path, MIN_FILL_SECONDS, MAX_FILL_SECONDS
+	)
+	boss.fastest_seconds = reader.number(
+		data, "fastest_seconds", path, MIN_FASTEST_SECONDS, MAX_FILL_SECONDS
+	)
+	if boss.fastest_seconds >= boss.fill_seconds:
+		reader.fail(path + ".fastest_seconds", "must be below fill_seconds")
 	boss.health = reader.integer(data, "health", path, 1, LevelDefinition.MAX_POINTS)
 	var phase_list: Array = reader.list(data, "phases", path)
 	var previous: float = INF

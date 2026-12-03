@@ -4,7 +4,7 @@
 # band in godot/tests/feel/bands.json and validates against its schema.
 
 # test_game_feel_refuses_ci: under CI (CI or GITHUB_ACTIONS set) both
-# `task game:feel` and the script (collect and alive modes) refuse before any
+# `task game:feel` and the script (collect, alive and human modes) refuse before any
 # Godot runs.
 test_game_feel_refuses_ci() {
   d="$(mktemp -d)"
@@ -15,7 +15,7 @@ test_game_feel_refuses_ci() {
     [ "${rc}" -ne 0 ] || return 1
     # task colours its own log lines, so this one is not anchored.
     grep -q 'game-feel: refusing to run under CI' "${d}/task.log" || return 1
-    for mode in collect alive; do
+    for mode in collect alive human; do
       rc=0
       env "${var}" scripts/game-feel "${mode}" "${d}/report.json" >"${d}/script.log" 2>&1 || rc=$?
       [ "${rc}" -eq 1 ] || return 1

@@ -8,7 +8,15 @@ extends RefCounted
 ## The Boss Gauge fills with the base points of shot kills earned during this
 ## Level's Skirmish (run.kill_counted: the score table, never the combo or
 ## the point-blank factor, #142), so playing well pays score, not a shorter
-## Level; at the Level's threshold the Boss Warning starts. Losing a
+## Level. Time fills it too (#142): every TIME_STEP_S of Skirmish adds the
+## share of the threshold that brings a gauge with no kills to full in the
+## boss's fill_seconds, so a player who struggles still meets the boss.
+## And kills fill it at most so fast that, with time's share, it never fills
+## in under the boss's fastest_seconds: kill points spend an intake allowance
+## that refills at that rate and holds INTAKE_BURST_S of it, so ordinary play
+## moves the gauge at once and only a rush is held back (the excess points
+## still pay score).
+## At the Level's threshold the Boss Warning starts. Losing a
 ## life keeps the gauge and the boss's health: only the mech respawns.
 ##
 ## Listens: flow.play_requested (new Run), flow.continue_requested (next Level),
@@ -27,6 +35,11 @@ extends RefCounted
 ## that Level, fresh, and announces it through the normal run.run_started and
 ## run.level_intro_started.
 
+## Seconds of Skirmish between two time steps of the Boss Gauge.
+const TIME_STEP_S: float = 0.5
+## Seconds of kill intake the allowance holds (it starts each Level full).
+const INTAKE_BURST_S: float = 5.0
+
 ## The phases from which Play starts a new Run.
 const RUN_START_PHASES: Array[GameState.Phase] = [
 	GameState.Phase.TITLE,
@@ -44,6 +57,9 @@ var _level: LevelDefinition = null
 var _start_index: int = 0
 var _run_active: bool = false
 var _gauge: int = 0
+var _time_left: float = 0.0
+var _time_points: float = 0.0
+var _intake: float = 0.0
 var _phase_left: float = 0.0
 var _respawn_left: float = 0.0
 var _game_over_left: float = 0.0
@@ -92,6 +108,9 @@ func tick(delta: float) -> void:
 			_phase_left -= delta
 			if _phase_left <= 0.0 and _machine.request(GameState.Phase.SKIRMISH):
 				_events.run.announce_level_intro_completed(_level.number)
+		GameState.Phase.SKIRMISH:
+			_intake = minf(_intake + _intake_rate() * delta, _intake_rate() * INTAKE_BURST_S)
+			_fill_with_time(delta)
 		GameState.Phase.BOSS_WARNING:
 			_phase_left -= delta
 			if _phase_left <= 0.0:
@@ -192,7 +211,31 @@ func _on_game_state_changed(from: GameState.Phase, to: GameState.Phase) -> void:
 func _on_kill_counted(_kind: EnemyKind.Kind, base_points: int) -> void:
 	if not _run_active or _machine.state() != GameState.Phase.SKIRMISH:
 		return
-	_raise_gauge(base_points)
+	var taken: int = mini(base_points, floori(_intake))
+	_intake -= taken
+	if taken > 0:
+		_raise_gauge(taken)
+
+
+## Kill points per second the gauge takes in at most: with time's share, the
+## rate that fills it in fastest_seconds.
+func _intake_rate() -> float:
+	var boss: BossDefinition = _level.boss
+	var rate: float = float(boss.threshold) / boss.fastest_seconds
+	return maxf(rate - float(boss.threshold) / boss.fill_seconds, 0.0)
+
+
+## Adds the gauge's time share every TIME_STEP_S of Skirmish.
+func _fill_with_time(delta: float) -> void:
+	_time_left -= delta
+	while _time_left <= 0.0 and _machine.state() == GameState.Phase.SKIRMISH:
+		_time_left += TIME_STEP_S
+		var boss: BossDefinition = _level.boss
+		_time_points += float(boss.threshold) * TIME_STEP_S / boss.fill_seconds
+		var whole: int = floori(_time_points)
+		_time_points -= whole
+		if whole > 0:
+			_raise_gauge(whole)
 
 
 func _raise_gauge(points: int) -> void:
@@ -241,6 +284,9 @@ func _clear_level(award_boss: bool) -> void:
 func _enter_level(index: int) -> void:
 	_level = _levels[index]
 	_gauge = 0
+	_time_left = TIME_STEP_S
+	_time_points = 0.0
+	_intake = _intake_rate() * INTAKE_BURST_S
 	_phase_left = _level.intro_duration
 	_boss_health.disarm()
 	if _ledger.is_down():

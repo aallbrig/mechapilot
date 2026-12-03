@@ -298,6 +298,20 @@ func test_hud_shows_combo_timer() -> void:
 	var _hidden: GdUnitAssert = assert_bool(hud.combo_timer_shown()).is_false()
 
 
+func test_hud_gauge_punches_on_every_kill() -> void:
+	# Each kill's sliver of the gauge is hard to see on its own (#142): the
+	# bar punches as well.
+	_h.reach_title()
+	TweenFx.reduced_motion = false
+	_h.bus.flow.announce_play_requested()
+	var hud: Hud = _h.screen(&"Hud") as Hud
+	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
+	var resting: float = hud.gauge_scale()
+	var _points: int = _h.run.kill(EnemyKind.Kind.FIGHTER)
+	var _rest: GdUnitAssert = assert_float(resting).is_equal_approx(1.0, 1e-6)
+	var _punched: GdUnitAssert = assert_float(hud.gauge_scale()).is_greater(1.0)
+
+
 func test_hud_gauge_hides_behind_level_intro_card() -> void:
 	_h.reach_title()
 	_h.bus.flow.announce_play_requested()

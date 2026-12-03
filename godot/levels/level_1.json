@@ -107,7 +107,9 @@
     "id": "albatross",
     "name": "Albatross",
     "description": "A slow gunship whose two turrets lob aimed, arcing shells.",
-    "threshold": 48000,
+    "threshold": 16000,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 150,
     "phases": [
       {

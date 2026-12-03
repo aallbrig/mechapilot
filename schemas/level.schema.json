@@ -503,6 +503,8 @@
         "name",
         "description",
         "threshold",
+        "fill_seconds",
+        "fastest_seconds",
         "health",
         "phases",
         "escorts"
@@ -521,6 +523,18 @@
           "description": "Boss Gauge points (earned in this Level) that summon the boss.",
           "type": "integer",
           "minimum": 1000
+        },
+        "fill_seconds": {
+          "description": "Seconds of Skirmish in which time alone fills the Boss Gauge, so a player who struggles to kill still meets the boss; kills fill it faster (#142).",
+          "type": "number",
+          "minimum": 30,
+          "maximum": 600
+        },
+        "fastest_seconds": {
+          "description": "The shortest Skirmish however fast the player kills (#142): kill points enter the Boss Gauge at most at the rate that, with time's share, fills it in this many seconds (with a short burst allowance). Below fill_seconds.",
+          "type": "number",
+          "minimum": 10,
+          "maximum": 600
         },
         "health": {
           "type": "integer",

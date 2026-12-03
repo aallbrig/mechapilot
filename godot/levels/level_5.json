@@ -128,7 +128,9 @@
     "id": "crimson_lancer",
     "name": "Crimson Lancer",
     "description": "A rival ace mech that dashes, fires spreads and charges with its lance.",
-    "threshold": 45000,
+    "threshold": 6500,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 540,
     "phases": [
       {

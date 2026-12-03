@@ -23,6 +23,11 @@ extends Node
 ## (FeelRun.keep_alive): the Autopilot never dodges, so this measures each
 ## Level's Skirmish and boss past its survival. Hits are still counted. It
 ## writes user://feel_alive_report.json and user://feel_alive_done.txt.
+##
+## With `human` as well (feel_human.tscn, `scripts/game-feel human`, #142) the
+## Autopilot flies at a human rate (FeelRun.human), the pace the
+## Skirmish-length bands are set for. It writes user://feel_human_report.json
+## and user://feel_human_done.txt.
 
 ## The seeds every Level is played with. Keep them when comparing two reports.
 const SEEDS: Array[int] = [8484, 1401, 2718, 3141, 5772]
@@ -37,6 +42,8 @@ const SETTLE_S: float = 0.05
 @export var repeat_seed: int = 0
 ## Play every Level with a mech that never loses Armor.
 @export var keep_alive: bool = false
+## Fly every Run at a human rate (with keep_alive).
+@export var human: bool = false
 
 
 func _ready() -> void:
@@ -66,6 +73,9 @@ func _collect() -> void:
 	elif repeat_level > 0:
 		_write(FileAccess.open("user://feel_repeat_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_repeat_done.txt", FileAccess.WRITE), summary)
+	elif human:
+		_write(FileAccess.open("user://feel_human_report.json", FileAccess.WRITE), text)
+		_write(FileAccess.open("user://feel_human_done.txt", FileAccess.WRITE), summary)
 	elif keep_alive:
 		_write(FileAccess.open("user://feel_alive_report.json", FileAccess.WRITE), text)
 		_write(FileAccess.open("user://feel_alive_done.txt", FileAccess.WRITE), summary)
@@ -84,6 +94,7 @@ func _write(file: FileAccess, text: String) -> void:
 
 func _play(level: int, seed_value: int) -> FeelMetrics:
 	var run: FeelRun = FeelRun.new(level, seed_value, FeelRun.LIMIT_S, keep_alive)
+	run.human = human
 	var view: SubViewportContainer = run.build()
 	add_child(view)
 	var metrics: FeelMetrics = await run.play()

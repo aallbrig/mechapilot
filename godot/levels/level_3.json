@@ -115,7 +115,9 @@
     "id": "hornet",
     "name": "Hornet",
     "description": "A fast twin-rotor gunship that fires five-way spreads and dashes.",
-    "threshold": 28000,
+    "threshold": 10000,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 300,
     "phases": [
       {

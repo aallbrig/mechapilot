@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 const NAMES: Array[String] = [
 	"Dawn Patrol", "Storm Front", "Sunset Strike", "Night Raid", "Stratosphere", "Edge of Orbit"
 ]
-const THRESHOLDS: Array[int] = [48000, 46000, 28000, 26000, 45000, 47000]
+const THRESHOLDS: Array[int] = [16000, 14000, 10000, 7500, 6500, 9000]
 const BOSSES: Array[StringName] = [
 	&"albatross", &"thunderhead", &"hornet", &"leviathan", &"crimson_lancer", &"ascendant"
 ]
@@ -60,7 +60,7 @@ func test_level_1_loads_parity_values() -> void:
 	)
 	var _death: GdUnitAssert = assert_float(level.game_over_delay).is_equal(2.0)
 	var _intro: GdUnitAssert = assert_float(level.intro_duration).is_equal(2.5)
-	var _threshold: GdUnitAssert = assert_int(level.boss.threshold).is_equal(48000)
+	var _threshold: GdUnitAssert = assert_int(level.boss.threshold).is_equal(16000)
 	# Fighters, and the Heavy's slow aimed shot to teach a threat (#142).
 	var _roster: GdUnitAssert = assert_array(_roster_ids(level.roster)).is_equal(
 		["fighter", "heavy"]
@@ -187,6 +187,11 @@ func test_level_parser_rejects_invalid_data() -> void:
 	var renumbered: Dictionary = _level_1_document()
 	renumbered["number"] = 2
 	cases.append(renumbered)
+	# The fastest Skirmish must be shorter than time alone takes (#142).
+	var no_rush: Dictionary = _level_1_document()
+	var no_rush_boss: Dictionary = no_rush["boss"]
+	no_rush_boss["fastest_seconds"] = no_rush_boss["fill_seconds"]
+	cases.append(no_rush)
 	var rejected: int = 0
 	for data: Dictionary in cases:
 		var errors: Array[String] = []

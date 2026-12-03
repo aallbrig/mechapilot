@@ -47,6 +47,10 @@ var time_factor: float = 1.0
 ## True: the Run ends at the Boss Warning, for tests that judge only the
 ## Skirmish (its outcome stays "playing"; the Skirmish metrics are final).
 var stop_at_warning: bool = false
+## True: the Autopilot flies at a human rate (Autopilot.human(), seeded with
+## the Run's seed), the pilot the Skirmish-length bands judge (#142). False:
+## the expert, which bounds how fast a Level can go.
+var human: bool = false
 ## The game build() made (null before build()).
 var main: Main = null
 ## The Autopilot flying the Run, only while play() runs (null otherwise): its
@@ -96,6 +100,8 @@ func play() -> FeelMetrics:
 	var recorder: FeelRecorder = FeelRecorder.new(Events, probe.camera(), level, roster_of(level))
 	recorder.metrics().rng_seed = rng_seed
 	pilot = Autopilot.new(main)
+	if human:
+		pilot.human(rng_seed)
 	main.add_child(pilot)
 	var flown: float = 0.0
 	while not recorder.is_finished() and pilot.flown < limit_s:

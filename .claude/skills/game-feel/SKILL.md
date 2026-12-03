@@ -12,7 +12,7 @@ Measure first, then judge. A **feel report** comes from seeded autopilot Runs of
 1. **Collect.** Run `task game:feel`. It plays every Level with several seeds and writes `build/feel/report.json`, which holds per-Level metrics and a verdict per band.
    - If the task does not exist yet, building it is the work: follow [COLLECTOR.md](COLLECTOR.md), deliver it through the merge gate, then come back.
    - Done when every Level has a report row for every metric in [BANDS.md](BANDS.md).
-   - The autopilot never dodges, so later Levels can end in Game Over before their Boss Warning and leave `skirmish_s` and `boss_fight_s` missing. For pacing, also run `task game:feel:alive` (the mech never loses Armor; hits are still counted) into `build/feel/alive-report.json`, and say which report each number comes from.
+   - The autopilot never dodges, so later Levels can end in Game Over before their Boss Warning and leave `skirmish_s` and `boss_fight_s` missing. For pacing, also run `task game:feel:alive` (the mech never loses Armor; hits are still counted) into `build/feel/alive-report.json`, and say which report each number comes from. The Skirmish-length and kill-rate bands describe a person: judge them from `task game:feel:human` (`build/feel/human-report.json`, the Autopilot at a human rate); the full-skill Autopilot is only the expert bound.
 2. **Compare.**
    - For a change under test, collect on `origin/main` and on the branch with the same seeds, and diff the two reports.
    - Otherwise, compare against the last report in the newest merged PR body that carries one.

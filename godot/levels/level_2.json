@@ -116,7 +116,9 @@
     "id": "thunderhead",
     "name": "Thunderhead",
     "description": "A heavy bomber that drops gravity-bomb carpets behind a tail gun.",
-    "threshold": 46000,
+    "threshold": 14000,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 240,
     "phases": [
       {

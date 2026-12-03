@@ -12,6 +12,8 @@ const SEED: int = 8484
 ## Engine time runs this many times faster than the wall clock.
 const TIME_FACTOR: float = 8.0
 const STATE_LIMIT: float = 30.0
+## Game seconds between the Fighter kills the repair-kit test reports (#142).
+const KILL_EVERY_S: float = 0.25
 ## How far from the player the charging Heavy is ordered (units).
 const CHARGE_RANGE: float = 12.0
 ## Physics ticks that span at least two rendered frames at TIME_FACTOR (the
@@ -216,6 +218,11 @@ func test_main_drops_repair_kits_in_the_sky() -> void:
 	# The whole chain, from reported facts only: the gauge fills from shot
 	# kills, the rules summon the boss, a reported hit defeats it, and the
 	# spawn director's rule (a boss always drops a Repair Kit) puts one in the sky.
+	# The juice's hit-stop drives the engine's time scale: keep the speed-up.
+	# The mech never loses Armor: nothing here dodges, and the gauge takes
+	# Level 1's fastest_seconds at least (#142).
+	_main.time_factor = TIME_FACTOR
+	_main.keep_alive = true
 	var runner: GdUnitSceneRunner = scene_runner(_main)
 	var _fast: GdUnitSceneRunner = runner.set_time_factor(TIME_FACTOR)
 	var clock: TickClock = TickClock.new()
@@ -223,17 +230,24 @@ func test_main_drops_repair_kits_in_the_sky() -> void:
 	Events.flow.announce_start_requested()
 	Events.flow.announce_play_requested()
 	await _reach(clock, GameState.Phase.SKIRMISH)
-	# Fighter kills reported, at most: Level 1's threshold in base points (the
-	# gauge ignores the combo, #142), and one more.
-	var threshold: int = LevelLibrary.all_levels()[0].boss.threshold
-	var fighter: int = RunRules.kill_points(EnemyKind.Kind.FIGHTER)
-	var kill_limit: int = ceili(float(threshold) / fighter) + 1
+	# A Fighter kill reported every KILL_EVERY_S, faster than the gauge takes
+	# kills in, until the Boss Warning; time alone would fill the gauge by
+	# fill_seconds.
+	var boss: BossDefinition = LevelLibrary.all_levels()[0].boss
+	var start: float = clock.elapsed
 	var kills: int = 0
-	while _phase == GameState.Phase.SKIRMISH and kills < kill_limit:
-		kills += 1
-		Events.enemy.announce_enemy_destroyed(
-			kills, EnemyKind.Kind.FIGHTER, Vector3.ZERO, DestroyCause.Cause.SHOT
-		)
+	var next_kill: float = start
+	while _phase == GameState.Phase.SKIRMISH and clock.elapsed - start < boss.fill_seconds:
+		if clock.elapsed >= next_kill:
+			next_kill += KILL_EVERY_S
+			kills += 1
+			Events.enemy.announce_enemy_destroyed(
+				kills, EnemyKind.Kind.FIGHTER, Vector3.ZERO, DestroyCause.Cause.SHOT
+			)
+		await clock.ticked
+	var _quick: GdUnitAssert = assert_float(clock.elapsed - start).is_less(
+		boss.fastest_seconds + 5.0
+	)
 	await _reach(clock, GameState.Phase.BOSS_FIGHT)
 	var kits_before: int = _stage().repair_kits().size()
 	var drops_before: int = _drops

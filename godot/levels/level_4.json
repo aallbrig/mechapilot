@@ -116,7 +116,9 @@
     "id": "leviathan",
     "name": "Leviathan",
     "description": "A carrier that launches drone waves; its core opens once the bays fall.",
-    "threshold": 26000,
+    "threshold": 7500,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 420,
     "phases": [
       {
