@@ -2,7 +2,8 @@ class_name SfxBank
 extends RefCounted
 ## Every sound effect of the game as synth data (#26, #73: SFX for every
 ## action), tuned from the LAN prototype's sfx.gd. Each cue is a list of
-## SynthVoice layers, rendered once into an AudioStreamWAV by render_all().
+## SynthVoice layers, rendered once into an AudioStreamWAV (SfxDirector does
+## it a slice at a time in the background, #198).
 ## All of it is original work made for this repository (CC0, godot/CREDITS.md).
 
 enum Cue {
@@ -70,13 +71,35 @@ const MAJOR_THIRD: float = 1.26
 const SEMITONE: float = 1.0594631
 
 
-## Render every cue.
+## Render every cue at once.
 static func render_all() -> Dictionary[Cue, AudioStreamWAV]:
 	var streams: Dictionary[Cue, AudioStreamWAV] = {}
-	for value: int in Cue.values():
-		var cue: Cue = value as Cue
-		streams[cue] = SfxSynth.render(voices_for(cue), NOISE_SEED + cue)
+	for cue: Cue in render_order():
+		streams[cue] = render(cue)
 	return streams
+
+
+## Render `cue` at once.
+static func render(cue: Cue) -> AudioStreamWAV:
+	return SfxSynth.render(voices_for(cue), NOISE_SEED + cue)
+
+
+## A renderer for `cue`, to render it a slice at a time.
+static func synth_for(cue: Cue) -> SfxSynth:
+	return SfxSynth.new(voices_for(cue), NOISE_SEED + cue)
+
+
+## Every cue, the screen sounds first: the Boot tap's start sound is the first
+## one a player can hear.
+static func render_order() -> Array[Cue]:
+	var order: Array[Cue] = [Cue.UI_START]
+	for cue: Cue in FOR_UI:
+		if not order.has(cue):
+			order.append(cue)
+	for value: int in Cue.values():
+		if not order.has(value as Cue):
+			order.append(value as Cue)
+	return order
 
 
 ## True when `cue` plays on the UI bus.

@@ -13,7 +13,13 @@ extends Node
 ## sees audio before the first user gesture. Explosion booms come from
 ## play_blast(), which feedback_rig.gd connects to the ExplosionPool, so the
 ## sound lands with each blast, the boss defeat chain included.
+##
+## The cues render in the background, a slice at a time within
+## FRAME_BUDGET_USEC per frame, the screen sounds first, so startup never
+## blocks the page (#198). A cue played before its turn renders on the spot.
 
+## Background render budget per frame (microseconds).
+const FRAME_BUDGET_USEC: int = 2000
 const SFX_VOICES: int = 12
 const UI_VOICES: int = 3
 ## Shots vary their pitch a little, so rapid fire never drones.
@@ -38,7 +44,9 @@ const BREAK_PITCH_PER_MEMBER: float = 0.06
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _clock: RealClock = RealClock.new()
-var _streams: Dictionary[SfxBank.Cue, AudioStreamWAV] = SfxBank.render_all()
+var _streams: Dictionary[SfxBank.Cue, AudioStreamWAV] = {}
+var _to_render: Array[SfxBank.Cue] = SfxBank.render_order()
+var _synth: SfxSynth = null
 var _sfx: Array[AudioStreamPlayer] = []
 var _ui: Array[AudioStreamPlayer] = []
 var _next_sfx: int = 0
@@ -62,7 +70,29 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
+	render_for(FRAME_BUDGET_USEC)
 	advance(_clock.step())
+
+
+## Render cues for up to `budget_usec` microseconds (at least one slice).
+func render_for(budget_usec: int) -> void:
+	var started: int = Time.get_ticks_usec()
+	while not _to_render.is_empty():
+		var cue: SfxBank.Cue = _to_render.front()
+		if _synth == null:
+			_synth = SfxBank.synth_for(cue)
+		var _done: int = _synth.slice()
+		if _synth.stream() != null:
+			_streams[cue] = _synth.stream()
+			_synth = null
+			_to_render.pop_front()
+		if Time.get_ticks_usec() - started >= budget_usec:
+			return
+
+
+## True once every cue has rendered.
+func is_rendered() -> bool:
+	return _to_render.is_empty()
 
 
 ## Subscribe to `bus` (the Events autoload, or a test bus).
@@ -112,11 +142,21 @@ func play(cue: SfxBank.Cue, pitch: float) -> void:
 	else:
 		player = _sfx[_next_sfx]
 		_next_sfx = (_next_sfx + 1) % SFX_VOICES
-	player.stream = _streams[cue]
+	player.stream = stream(cue)
 	player.pitch_scale = pitch
 	player.play()
 	_played.append(cue)
 	_played_buses.append(player.bus)
+
+
+## The stream of `cue`, rendered now if its turn has not come yet.
+func stream(cue: SfxBank.Cue) -> AudioStreamWAV:
+	if not _streams.has(cue):
+		if not _to_render.is_empty() and _to_render.front() == cue:
+			_synth = null
+		_to_render.erase(cue)
+		_streams[cue] = SfxBank.render(cue)
+	return _streams[cue]
 
 
 ## The boom of a blast `blast_size` times the base size (from ExplosionPool).
