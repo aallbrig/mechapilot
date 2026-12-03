@@ -1,7 +1,8 @@
 class_name ExplosionPool
 extends Node3D
 ## Every explosion in the sky, from a fixed pool (#9's fix: explosions are
-## pooled and released). Enemy kills blast in their kind's colour and size, the
+## pooled and released). Enemy kills blast in their kind's colour and size, a
+## Squadron leader's kill blasts LEADER_SCALE bigger than its kind, the
 ## player's death blasts big, and a boss kill sets off a chain of blasts around
 ## the boss before the last, biggest one (the defeat sequence). When the pool
 ## is spent, the oldest blast is reused. `detonated` reports each blast so the
@@ -22,6 +23,9 @@ const KIND_COLOR: Array[Color] = [
 	Color(1.0, 0.75, 0.2),
 	Color(1.0, 0.3, 0.25),
 ]
+## A Squadron leader's blast, as a multiple of its kind's size: bigger than any
+## plain kill, smaller than the boss's final blast.
+const LEADER_SCALE: float = 1.4
 const PLAYER_SIZE: float = 2.2
 const PLAYER_COLOR: Color = Color(1.0, 0.85, 0.5)
 ## The boss defeat chain: how many blasts, over how long (s), how far from the
@@ -39,6 +43,8 @@ var _idle: Array[Explosion] = []
 var _active: Array[Explosion] = []
 var _pending: Array[PendingBlast] = []
 var _flashes: bool = true
+## The enemy ids of Squadron leaders in play.
+var _leaders: Dictionary[int, bool] = {}
 
 
 class PendingBlast:
@@ -70,6 +76,9 @@ func bind(bus: EventBus) -> void:
 			"ExplosionPool",
 			[
 				bus.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
+				bus.enemy.squadron_member_spawned.connect(_on_squadron_member_spawned),
+				bus.enemy.enemy_left_play_sphere.connect(_on_enemy_left_play_sphere),
+				bus.run.level_intro_started.connect(_on_level_intro_started),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.profile.settings_changed.connect(_on_settings_changed),
@@ -154,10 +163,38 @@ func _on_finished(blast: Explosion) -> void:
 		_idle.append(blast)
 
 
+## The blast size of a `kind` kill: LEADER_SCALE bigger for a Squadron leader.
+static func enemy_size(kind: EnemyKind.Kind, leader: bool) -> float:
+	return KIND_SIZE[kind] * (LEADER_SCALE if leader else 1.0)
+
+
+## Squadron leaders in play that the pool knows of (for the tests).
+func leader_count() -> int:
+	return _leaders.size()
+
+
 func _on_enemy_destroyed(
-	_enemy_id: int, kind: EnemyKind.Kind, at: Vector3, _cause: DestroyCause.Cause
+	enemy_id: int, kind: EnemyKind.Kind, at: Vector3, _cause: DestroyCause.Cause
 ) -> void:
-	var _blast: Explosion = spawn(at, KIND_SIZE[kind], KIND_COLOR[kind])
+	var leader: bool = _leaders.erase(enemy_id)
+	var _blast: Explosion = spawn(at, enemy_size(kind, leader), KIND_COLOR[kind])
+
+
+func _on_squadron_member_spawned(
+	enemy_id: int, _squadron_id: int, _size: int, leader: bool
+) -> void:
+	if leader:
+		_leaders[enemy_id] = true
+
+
+func _on_enemy_left_play_sphere(enemy_id: int) -> void:
+	var _gone: bool = _leaders.erase(enemy_id)
+
+
+func _on_level_intro_started(
+	_level_number: int, _level_name: String, _objective: String, _duration: float
+) -> void:
+	_leaders.clear()
 
 
 func _on_player_destroyed(at: Vector3, _cause: DestroyCause.Cause) -> void:

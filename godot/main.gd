@@ -122,6 +122,8 @@ func _wire_feedback() -> void:
 	_check(_feedback.camera.trauma_requested.connect(rig.add_trauma) as Error)
 	_check(_feedback.camera.kick_requested.connect(rig.kick) as Error)
 	_check(_feedback.camera.fov_punch_requested.connect(rig.punch_fov) as Error)
+	# Before the stores restore, so the saved reduced motion reaches the haze.
+	_check(Events.profile.settings_changed.connect(_mech_feedback.on_settings_changed) as Error)
 
 
 func _store(slot: LocalDocumentStore.Slot) -> DocumentStore:

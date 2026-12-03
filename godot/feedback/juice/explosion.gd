@@ -1,8 +1,10 @@
 class_name Explosion
 extends Node3D
 ## One pooled explosion (#26), ported from the LAN prototype's feel: a white-hot
-## flash, a burst of sparks that cool to the blast colour, tumbling debris that
-## falls under gravity, and a shock ring. ExplosionPool owns it: play() starts
+## core flash bright enough to bloom through the Environment's glow
+## (explosion_core.gdshader), a burst of sparks that cool to the blast colour,
+## chunky embers that glow, drift and die fast, tumbling debris that falls under
+## gravity, and a shock ring. ExplosionPool owns it: play() starts
 ## it, advance() runs it, and it reports `finished` once, after LIFETIME.
 ## Everything is built once and reused. Unshaded and additive, so it is cheap
 ## in the Compatibility renderer.
@@ -26,6 +28,22 @@ const DEBRIS_SPEED: Vector2 = Vector2(5.0, 13.0)
 const DEBRIS_GRAVITY: Vector3 = Vector3(0.0, -18.0, 0.0)
 const DEBRIS_SPIN: float = 540.0
 const DEBRIS_COLOR: Color = Color(0.22, 0.2, 0.2)
+## Embers: chunky glowing bits, slower than the sparks and short-lived.
+const EMBER_COUNT: int = 14
+const EMBER_LIFETIME: float = 0.6
+const EMBER_SIZE: float = 0.3
+const EMBER_SPEED: Vector2 = Vector2(3.0, 10.0)
+const EMBER_DAMPING: Vector2 = Vector2(3.0, 6.0)
+const EMBER_SCALE: Vector2 = Vector2(0.7, 1.5)
+const EMBER_GRAVITY: Vector3 = Vector3(0.0, -6.0, 0.0)
+## Ember colour over life: white-hot, the blast's own hue, then a dark red ember.
+const EMBER_HOT: Color = Color(1.0, 0.95, 0.75)
+const EMBER_COOL: Color = Color(0.6, 0.08, 0.02, 0.0)
+const EMBER_RAMP_MID: float = 0.3
+const CORE_SHADER: Shader = preload("res://feedback/juice/explosion_core.gdshader")
+## The core flash's peak brightness: above the Environments' glow_hdr_threshold
+## (1.0), so it blooms.
+const CORE_INTENSITY: float = 3.0
 ## The flash: how long it lasts and how big it grows (units, before size).
 const FLASH_SECONDS: float = 0.18
 const FLASH_RADIUS: Vector2 = Vector2(0.6, 2.4)
@@ -40,9 +58,12 @@ const SPARK_TAIL_DARKEN: float = 0.3
 
 var _sparks: CPUParticles3D = CPUParticles3D.new()
 var _debris: CPUParticles3D = CPUParticles3D.new()
+var _embers: CPUParticles3D = CPUParticles3D.new()
 var _flash: MeshInstance3D = MeshInstance3D.new()
 var _ring: MeshInstance3D = MeshInstance3D.new()
-var _flash_material: StandardMaterial3D = _additive_material()
+var _flash_material: ShaderMaterial = ShaderMaterial.new()
+var _ember_ramp: Gradient = Gradient.new()
+var _core_fade: float = 0.0
 var _ring_material: StandardMaterial3D = _additive_material()
 var _ramp: Gradient = Gradient.new()
 var _age: float = 0.0
@@ -55,12 +76,13 @@ var _flashes: bool = true
 func _init() -> void:
 	_build_sparks()
 	_build_debris()
-	var sphere: SphereMesh = SphereMesh.new()
-	sphere.radius = 0.5
-	sphere.height = 1.0
-	sphere.radial_segments = 12
-	sphere.rings = 6
-	_flash.mesh = sphere
+	_build_embers()
+	var disc: QuadMesh = QuadMesh.new()
+	disc.size = Vector2.ONE
+	_flash.mesh = disc
+	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flash_material.shader = CORE_SHADER
+	_flash_material.set_shader_parameter("intensity", CORE_INTENSITY)
 	_flash.material_override = _flash_material
 	add_child(_flash)
 	var torus: TorusMesh = TorusMesh.new()
@@ -97,8 +119,15 @@ func play(at: Vector3, blast_size: float, color: Color, flashes: bool) -> void:
 	_debris.initial_velocity_max = DEBRIS_SPEED.y * blast_size
 	_debris.scale_amount_min = blast_size
 	_debris.scale_amount_max = blast_size * 1.6
+	_embers.initial_velocity_min = EMBER_SPEED.x * blast_size
+	_embers.initial_velocity_max = EMBER_SPEED.y * blast_size
+	_embers.scale_amount_min = EMBER_SCALE.x * blast_size
+	_embers.scale_amount_max = EMBER_SCALE.y * blast_size
+	_ember_ramp.colors = PackedColorArray([EMBER_HOT, color.lightened(0.2), EMBER_COOL])
+	_flash_material.set_shader_parameter("tint", color)
 	_sparks.restart()
 	_debris.restart()
+	_embers.restart()
 	_flash.visible = flashes
 	_ring.visible = flashes
 	_animate()
@@ -134,12 +163,25 @@ func flash_visible() -> bool:
 	return _flash.visible
 
 
+## How bright the core flash's centre is drawn now (0 when it is gone).
+func core_brightness() -> float:
+	if not _flash.visible:
+		return 0.0
+	return CORE_INTENSITY * _core_fade
+
+
+## The embers' emitter (for the tests).
+func embers() -> CPUParticles3D:
+	return _embers
+
+
 func _animate() -> void:
 	var flash_t: float = clampf(_age / FLASH_SECONDS, 0.0, 1.0)
 	_flash.visible = _flashes and flash_t < 1.0
 	var radius: float = lerpf(FLASH_RADIUS.x, FLASH_RADIUS.y, ease(flash_t, 0.4)) * _size
 	_flash.scale = Vector3.ONE * radius * 2.0
-	_flash_material.albedo_color = Color(1.0, 0.95, 0.85, 1.0 - flash_t)
+	_core_fade = 1.0 - flash_t
+	_flash_material.set_shader_parameter("fade", _core_fade)
 	var ring_t: float = clampf(_age / RING_SECONDS, 0.0, 1.0)
 	_ring.visible = _flashes and ring_t < 1.0
 	_ring.scale = Vector3.ONE * lerpf(RING_START, RING_RADIUS * _size, ease(ring_t, 0.2))
@@ -152,6 +194,7 @@ func _hide() -> void:
 	visible = false
 	_sparks.emitting = false
 	_debris.emitting = false
+	_embers.emitting = false
 
 
 func _build_sparks() -> void:
@@ -203,6 +246,32 @@ func _build_debris() -> void:
 	_debris.angular_velocity_max = DEBRIS_SPIN
 	_debris.color = DEBRIS_COLOR
 	add_child(_debris)
+
+
+func _build_embers() -> void:
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2.ONE * EMBER_SIZE
+	var material: StandardMaterial3D = _additive_material()
+	material.vertex_color_use_as_albedo = true
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = material
+	_embers.mesh = quad
+	_embers.amount = EMBER_COUNT
+	_embers.lifetime = EMBER_LIFETIME
+	_embers.one_shot = true
+	_embers.explosiveness = 1.0
+	_embers.emitting = false
+	_embers.local_coords = false
+	_embers.direction = Vector3.UP
+	_embers.spread = 180.0
+	_embers.gravity = EMBER_GRAVITY
+	_embers.damping_min = EMBER_DAMPING.x
+	_embers.damping_max = EMBER_DAMPING.y
+	_embers.scale_amount_curve = _fade_curve()
+	_ember_ramp.offsets = PackedFloat32Array([0.0, EMBER_RAMP_MID, 1.0])
+	_ember_ramp.colors = PackedColorArray([EMBER_HOT, EMBER_HOT, EMBER_COOL])
+	_embers.color_ramp = _ember_ramp
+	add_child(_embers)
 
 
 static func _fade_curve() -> Curve:

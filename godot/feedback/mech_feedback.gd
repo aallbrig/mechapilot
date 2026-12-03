@@ -2,9 +2,11 @@ class_name MechFeedback
 extends Node3D
 ## The player mech's motion juice: a layered flame on every thruster nozzle, a
 ## faint trail behind each red eye, the vapor cone with wingtip ribbons on
-## hard turns, and the Evade's afterimage (#107). It only reacts: main.gd hands
-## it the mech's mounts (plain Node3Ds) and connects the mech's motion_sampled
-## signal to on_motion() and its evaded signal to on_evaded().
+## hard turns, the Evade's afterimage (#107) and the heat haze behind the main
+## thrusters, which swells on an Evade. It only reacts: main.gd hands it the
+## mech's mounts (plain Node3Ds), connects the mech's motion_sampled signal to
+## on_motion() and its evaded signal to on_evaded(), and the bus's
+## settings_changed to on_settings_changed() (reduced motion turns the haze off).
 ## It lives in world space, so the vapor stays where the turn happened.
 
 ## Speed above which the eye trails streak (units/s).
@@ -14,12 +16,14 @@ var _flames: Array[ThrusterFlame] = []
 var _eye_trails: Array[CPUParticles3D] = []
 var _vapor: VaporCone = VaporCone.new()
 var _afterimage: EvadeAfterimage = EvadeAfterimage.new()
+var _haze: ThrusterHaze = ThrusterHaze.new()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	add_child(_vapor)
 	add_child(_afterimage)
+	add_child(_haze)
 
 
 ## Mount a flame on each nozzle (exhaust along its +Y) and a trail on each eye.
@@ -32,6 +36,7 @@ func attach(
 ) -> void:
 	for nozzle: Node3D in main_nozzles:
 		_add_flame(nozzle, main_size, true)
+	_haze.attach(main_nozzles)
 	for nozzle: Node3D in foot_nozzles:
 		_add_flame(nozzle, foot_size, false)
 	for eye: Node3D in eyes:
@@ -48,11 +53,18 @@ func on_motion(sample: MechMotionSample) -> void:
 		trail.emitting = streaking
 	_vapor.on_motion(sample)
 	_afterimage.on_motion(sample)
+	_haze.on_motion(sample)
 
 
-## The mech evaded: leave its afterimage along the burst.
+## The mech evaded: leave its afterimage along the burst, and swell the haze.
 func on_evaded() -> void:
 	_afterimage.start()
+	_haze.on_evaded()
+
+
+## The settings in effect: reduced motion turns the haze's distortion off.
+func on_settings_changed(settings: GameSettings) -> void:
+	_haze.set_enabled(JuiceSettings.flashes(settings))
 
 
 ## The mech broke apart: no flames, trails or vapor until it respawns.
@@ -63,6 +75,7 @@ func on_destroyed() -> void:
 		trail.emitting = false
 	_vapor.clear()
 	_afterimage.clear()
+	_haze.clear()
 
 
 func on_respawned() -> void:
@@ -84,6 +97,10 @@ func vapor() -> VaporCone:
 
 func afterimage() -> EvadeAfterimage:
 	return _afterimage
+
+
+func haze() -> ThrusterHaze:
+	return _haze
 
 
 func _add_flame(nozzle: Node3D, flame_size: float, main_engine: bool) -> void:

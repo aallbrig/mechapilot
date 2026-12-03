@@ -61,7 +61,7 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
 | `run_started` | `level_number: int` | `LevelProgression` | HUD, music |
-| `level_intro_started` | `level_number, level_name, objective, duration` | `LevelProgression` | Level Intro card, Level start transition; `SpawnDirector` (loads the Level) |
+| `level_intro_started` | `level_number, level_name, objective, duration` | `LevelProgression` | Level Intro card, Level start transition; `SpawnDirector` (loads the Level); explosions (forget leaders) |
 | `level_intro_completed` | `level_number` | `LevelProgression` | HUD, tutorial |
 | `boss_gauge_changed` | `points, threshold: int` | `LevelProgression` | HUD Boss Gauge, tutorial (25%) |
 | `level_cleared` | `tally: LevelTally` (bonus already scored) | `LevelProgression` | Level Clear and Victory tally; the Level Clear sting |
@@ -107,8 +107,8 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `enemy_spawned` | `enemy_id: int, kind: EnemyKind.Kind, position: Vector3` | enemy spawner (*reported*) | indicators; `SpawnDirector`, `IntelCodex` |
 | `enemy_hit` | `enemy_id: int, position: Vector3` | enemy (*reported*, player shots only) | hit juice; `RunLedger` (accuracy) |
 | `enemy_destroyed` | `enemy_id, kind, position, cause: DestroyCause.Cause` | enemy (*reported*) | explosions, hit-stop; `RunLedger`, `SpawnDirector` |
-| `enemy_left_play_sphere` | `enemy_id: int` | Play Sphere (*reported*) | indicators; `SpawnDirector`, `RunLedger` (spoils its Squadron) |
-| `squadron_member_spawned` | `enemy_id, squadron_id, size: int, leader: bool` | enemy field (*reported*, right after the member's `enemy_spawned`) | `RunLedger`; power-ups (#145) |
+| `enemy_left_play_sphere` | `enemy_id: int` | Play Sphere (*reported*) | indicators; `SpawnDirector`, `RunLedger` (spoils its Squadron); explosions (forget a leader) |
+| `squadron_member_spawned` | `enemy_id, squadron_id, size: int, leader: bool` | enemy field (*reported*, right after the member's `enemy_spawned`) | `RunLedger`; power-ups (#145); explosions (a leader blasts bigger) |
 | `kill_range_reported` | `enemy_id: int, distance: float` | enemy field (*reported*, just before a shot kill's `enemy_destroyed`) | `RunLedger` (point blank) |
 | `enemy_telegraph_started` | `enemy_id, kind, position` | enemy field (*reported*: an enemy's attack charge glow started; the attack fires when it ends) | the Developer console log; the feel collector (`untelegraphed_hits`, #140) |
 
@@ -136,7 +136,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 | `scoreboard_qualified` | `rank: int` | `Scoreboard` (on `run_ended`) | Game Over and Victory screens (ask for initials) |
 | `scoreboard_saved` | `entry: ScoreEntry, rank: int` | `Scoreboard` | Scoreboard screen |
 | `scoreboard_changed` | `entries: Array[ScoreEntry], highlight_rank: int` | `Scoreboard` (restore and save) | Scoreboard screen |
-| `settings_changed` | `settings: GameSettings` | `Settings` (restore, change, reset) | audio buses, juice, touch sticks, rumble, tutorial |
+| `settings_changed` | `settings: GameSettings` | `Settings` (restore, change, reset) | audio buses, juice (reduced motion: no core flash, no heat haze), touch sticks, rumble, tutorial |
 | `intel_unlocked` | `entry_id: StringName` | `IntelCodex` | "New Intel" toast |
 | `intel_changed` | `unlocked: Array[StringName]` | `IntelCodex` (restore) | Intel screen |
 | `intel_catalog_changed` | `entries: Array[IntelEntry]` | `IntelCodex` (restore) | Intel screen |

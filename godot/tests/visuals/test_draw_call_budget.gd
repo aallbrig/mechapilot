@@ -87,3 +87,39 @@ func _gameplay_world(sky_id: StringName) -> Node3D:
 		enemy.position = Vector3(float(i % 6) - 2.5, floorf(i / 6.0) - 2.5, 0.0) * SPACING
 		world.add_child(enemy)
 	return world
+
+
+## #108: with ENEMY_COUNT enemies and the player trailing at full speed, the
+## contrails add one draw call (one mesh) and the scene stays inside the budget.
+func test_contrails_stay_within_draw_budget() -> void:
+	var estimator: DrawCallEstimator = DrawCallEstimator.new()
+	var world: Node3D = _gameplay_world(SkyLibrary.ids()[0])
+	var bare: int = estimator.measure(world)
+	var trails: Contrails = Contrails.new()
+	world.add_child(trails)
+	var crafts: Array[Node3D] = []
+	for child: Node in world.get_children():
+		if child is EnemyVisual:
+			crafts.append(child as Node3D)
+	for frame: int in 30:
+		trails.begin(1.0 / 60.0)
+		for i: int in crafts.size():
+			var at: Vector3 = crafts[i].position + Vector3(float(frame) * 0.4, 0.0, 0.0)
+			var _fed: bool = trails.feed(i + 1, at, Contrails.KIND_COLOR[0], 0.2)
+		for tip: int in 4:
+			var _player: bool = trails.feed(
+				-1 - tip, Vector3(float(frame) * 0.4, float(tip), 0.0), Color.WHITE, 0.1
+			)
+		trails.finish()
+	var trailing: int = trails.live_count()
+	var draws: int = estimator.measure(world)
+	var problems: PackedStringArray = estimator.problems()
+	world.free()
+	var _all_trail: GdUnitAssert = assert_int(trailing).is_equal(ENEMY_COUNT + 4)
+	var _one_draw: GdUnitAssert = assert_int(draws - bare).is_equal(1)
+	var _clean: GdUnitAssert = assert_array(problems).is_empty()
+	var _under: GdUnitAssert = (
+		assert_int(draws)
+		. override_failure_message("%d draw calls (budget %d)" % [draws, BUDGET])
+		. is_less(BUDGET)
+	)
