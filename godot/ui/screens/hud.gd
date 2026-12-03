@@ -3,7 +3,9 @@ extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
 ## combo with its draining timer bar under the score (#144), the Boss Gauge
 ## and, in the Boss Fight, the boss's health bar, plus the first-flight
-## tutorial prompts (run.tutorial_prompt_*) with glyphs. The pause keys (Esc,
+## tutorial prompts (run.tutorial_prompt_*): a one-line verb with its glyph
+## just above the Boss Gauge, clear of where the player flies, and the Boss
+## Gauge's own prompt, which its label says itself (GAUGE_CALLOUT). The pause keys (Esc,
 ## P, Start) are routed by UiRoot. The one on-screen pause button is the touch
 ## controls' (game/input/touch_controls.gd, #25 and #84). Everything lets the
 ## pointer through to the game, so touches reach the sticks.
@@ -35,6 +37,13 @@ const COMBO_BAR_SIZE: Vector2 = Vector2(140.0, 6.0)
 ## Below this share of its window the combo timer turns hot, to say "kill now".
 const COMBO_LOW_SHARE: float = 0.3
 const COMBO_LOW_COLOR: Color = Color(1.0, 0.35, 0.3)
+## The Boss Gauge's label, and what it says while its tutorial prompt shows:
+## the gauge explains itself instead of a text box.
+const GAUGE_TITLE: String = "BOSS GAUGE"
+const GAUGE_CALLOUT: String = "FILL FOR BOSS"
+const GAUGE_CALLOUT_COLOR: Color = Color(1.0, 0.85, 0.3)
+const GAUGE_CALLOUT_PULSE: float = 0.08
+const GAUGE_CALLOUT_PERIOD: float = 0.6
 
 var _top_row: HBoxContainer
 var _armor_bar: ProgressBar
@@ -45,6 +54,8 @@ var _combo_bar: ProgressBar
 var _multiplier: int = 1
 var _gauge_row: Control
 var _gauge_bar: ProgressBar
+var _gauge_label: Label
+var _gauge_pulse: Tween
 var _boss_row: Control
 var _boss_name: Label
 var _boss_bar: ProgressBar
@@ -87,8 +98,9 @@ func _ready() -> void:
 	bottom_box.add_child(_tutorial)
 	# The Boss Gauge (#127) sits last, at the bottom centre between the thumb
 	# zones, so the top of the screen stays on the sky.
-	_gauge_row = _bar_row("BOSS GAUGE", &"GaugeBar", GAUGE_BAR_SIZE)
-	(_gauge_row.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gauge_row = _bar_row(GAUGE_TITLE, &"GaugeBar", GAUGE_BAR_SIZE)
+	_gauge_label = _gauge_row.get_child(0) as Label
+	_gauge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gauge_bar = _gauge_row.get_child(1) as ProgressBar
 	bottom_box.add_child(_gauge_row)
 	_reset()
@@ -166,6 +178,21 @@ func tutorial_text() -> String:
 	return _tutorial.text()
 
 
+## The tutorial prompt's line, in canvas coordinates.
+func tutorial_rect() -> Rect2:
+	return _tutorial.get_global_rect()
+
+
+## How opaque the tutorial prompt is now, 0 to 1 (its fade).
+func tutorial_opacity() -> float:
+	return _tutorial.opacity()
+
+
+## The Boss Gauge's label as shown (its callout while its prompt shows).
+func gauge_label_text() -> String:
+	return _gauge_label.text
+
+
 func _subscribe() -> void:
 	var _ok: bool = _require(
 		[
@@ -183,7 +210,7 @@ func _subscribe() -> void:
 			_bus.boss.boss_damaged.connect(_on_boss_damaged),
 			_bus.boss.boss_defeated.connect(_on_boss_defeated),
 			_bus.run.tutorial_prompt_shown.connect(_on_tutorial_prompt_shown),
-			_bus.run.tutorial_prompt_dismissed.connect(_tutorial.dismiss),
+			_bus.run.tutorial_prompt_dismissed.connect(_on_tutorial_prompt_dismissed),
 		]
 	)
 
@@ -194,7 +221,30 @@ func _on_device_changed() -> void:
 
 func _on_tutorial_prompt_shown(prompt: TutorialPrompt.Id) -> void:
 	cue(UiCue.Cue.POP)
-	_tutorial.show_prompt(prompt)
+	if prompt == TutorialPrompt.Id.BOSS_GAUGE:
+		_show_gauge_callout(true)
+	else:
+		_tutorial.show_prompt(prompt)
+
+
+func _on_tutorial_prompt_dismissed(prompt: TutorialPrompt.Id, completed: bool) -> void:
+	if prompt == TutorialPrompt.Id.BOSS_GAUGE:
+		_show_gauge_callout(false)
+	else:
+		_tutorial.dismiss(prompt, completed)
+
+
+## The Boss Gauge says what it is for on its own label, and pulses.
+func _show_gauge_callout(on: bool) -> void:
+	if _gauge_pulse != null:
+		_gauge_pulse.kill()
+		_gauge_pulse = null
+	_gauge_label.text = GAUGE_CALLOUT if on else GAUGE_TITLE
+	_gauge_label.self_modulate = GAUGE_CALLOUT_COLOR if on else Color.WHITE
+	if on:
+		_gauge_pulse = TweenFx.pulse(_gauge_bar, GAUGE_CALLOUT_PULSE, GAUGE_CALLOUT_PERIOD)
+	else:
+		TweenFx.scale_to(_gauge_bar, 1.0)
 
 
 func _request_pause() -> void:
@@ -202,6 +252,7 @@ func _request_pause() -> void:
 
 
 func _reset() -> void:
+	_show_gauge_callout(false)
 	_score.text = UiFormat.score(0)
 	_multiplier = 1
 	_combo.visible = false

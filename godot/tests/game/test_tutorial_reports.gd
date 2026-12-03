@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 ## The reports the first-flight tutorial (#75) needs from the player mech:
-## steering (the MOVE prompt) and shots that run out of life without a hit
-## (SHOTS_DROP). PlayerBusLink publishes them as Game Events.
+## steering (the MOVE prompt), and the mech's other reports such as shots that
+## run out of life without a hit. PlayerBusLink publishes them as Game Events.
 
 const TICK: float = 1.0 / 60.0
 
@@ -97,19 +97,19 @@ func test_tutorial_move_completes_when_steering_through_the_intro() -> void:
 	bus.flow.announce_game_state_changed(GameState.Phase.LEVEL_INTRO, GameState.Phase.SKIRMISH)
 	bus.run.announce_level_intro_completed(1)
 	var on_skirmish: int = coach.current()
-	for _i: int in 60:
+	var shown: Array[int] = []
+	for _i: int in ceili((TutorialCoach.AIM_GRACE + 0.1) / TICK):
 		mech.tick(TICK, steer)
 		coach.tick(TICK)
-	var after_a_second: int = coach.current()
+		if coach.current() != TutorialCoach.NONE and not shown.has(coach.current()):
+			shown.append(coach.current())
 	var move_done: bool = progress.is_done(TutorialPrompt.Id.MOVE)
 	link.free()
 	input.free()
 	mech.free()
 	bus.free()
-	var _skips_move: GdUnitAssert = assert_int(on_skirmish).is_equal(TutorialPrompt.Id.AIM_AND_FIRE)
-	var _still_aim: GdUnitAssert = assert_int(after_a_second).is_equal(
-		TutorialPrompt.Id.AIM_AND_FIRE
-	)
+	var _quiet: GdUnitAssert = assert_int(on_skirmish).is_equal(TutorialCoach.NONE)
+	var _skips_move: GdUnitAssert = assert_array(shown).is_equal([TutorialPrompt.Id.AIM_AND_FIRE])
 	var _done: GdUnitAssert = assert_bool(move_done).is_true()
 
 
@@ -126,6 +126,7 @@ func test_steering_outside_level_one_play_never_completes_move() -> void:
 	bus.flow.announce_game_state_changed(GameState.Phase.TITLE, GameState.Phase.LEVEL_INTRO)
 	bus.flow.announce_game_state_changed(GameState.Phase.LEVEL_INTRO, GameState.Phase.SKIRMISH)
 	bus.run.announce_level_intro_completed(1)
+	coach.tick(TutorialCoach.MOVE_GRACE)
 	var shown: int = coach.current()
 	bus.free()
 	var _move: GdUnitAssert = assert_int(shown).is_equal(TutorialPrompt.Id.MOVE)

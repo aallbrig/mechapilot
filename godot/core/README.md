@@ -22,7 +22,7 @@ Fixed tuning lives in `run_rules.gd` (`RunRules`); per-Level tuning lives in `le
 | `Settings` | The player's `GameSettings`, clamped, with per-field fallback to defaults. | `restore()`, `current()`, `apply(settings)`, `reset()` |
 | `IntelCodex` | Intel unlocks on first encounter in play (not in the Title's attract mode), and what the codex lists. | `static catalog(levels)`, `static entries_for(levels)`, `restore()`, `is_unlocked(id)`, `unlocked()`, `unlock(id) -> bool` |
 | `TutorialProgress` | Which first-flight prompts are done, and whether the first Run was flown. No events: `TutorialCoach` decides when prompts show. | `restore()`, `is_done(prompt)`, `mark_done(prompt) -> bool`, `is_complete()`, `is_first_run_done()`, `mark_first_run_done()`, `reset()` |
-| `TutorialCoach` | The first-flight tutorial (#75): in Level 1 of the first Run, each prompt shows once and leaves when its condition is met (move; 3 shots; a miss, then a hit; 25% Boss Gauge; a Repair Kit drop, then a pickup; the Boss Warning; the first hit taken, then an Evade), one at a time; the read-only ones leave after `HOLD_TIME` of play. Hints off hides them all. | `tick(delta)`, `current()`, `is_running()` |
+| `TutorialCoach` | The first-flight tutorial (#75): in Level 1 of the first Run, a few one-verb prompts each show once, only when needed, and leave when their condition is met (Move after `MOVE_GRACE` without steering, until a move; Aim and fire after `AIM_GRACE` without 3 shots, until 3 shots; Evade on the first hit taken, until an Evade; the Boss Gauge's own callout at 25%, until the Boss Warning). One at a time; a prompt whose condition is met first never shows; the read-only ones leave after `HOLD_TIME` of play; nothing shows from a death until the respawn's invulnerability ends. Hints off hides them all. | `tick(delta)`, `current()`, `is_running()` |
 | `EnemyRoster` | Each enemy kind's name, Intel description and hit points (#73 fixes Heavy 4 and Drone 1; the enemy nodes take theirs from here). | `static hit_points(kind)`, `static intel_entry(kind)` |
 | `DocumentStore` | The storage interface behind every store: one JSON-shaped `Dictionary`. `MemoryDocumentStore` (here) is for tests; `LocalDocumentStore` (`game/`) keeps one fixed `user://` file per slot. | `read_document() -> Dictionary`, `write_document(doc) -> bool` |
 | `RunRules` | The fixed tuning constants of #73 (and #144's graze and point-blank rules). | `static kill_points(kind)`, `static ranged_kill_points(kind, distance)`, `static is_point_blank(distance)`, `static damage_for(source, attack_damage)`, `static boss_points(level)`, `static squadron_bonus(member_points)` |
@@ -73,8 +73,8 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `combo_timer_changed` | `seconds_left, window: float` (on each refill, each tick while draining, and 0 at the reset) | `RunLedger` | HUD combo timer bar |
 | `graze_scored` | `points: int, position: Vector3` | `RunLedger` (on `graze_reported`, in timed play, not down or invulnerable) | graze spark, pop-up, tick SFX, light rumble |
 | `point_blank_scored` | `bonus: int, position: Vector3` (after its `kill_scored`, whose points include it) | `RunLedger` | spark, "POINT BLANK!" pop-up, SFX, rumble |
-| `tutorial_prompt_shown` | `prompt: TutorialPrompt.Id` | `TutorialCoach` | HUD tutorial banner |
-| `tutorial_prompt_dismissed` | `prompt: TutorialPrompt.Id, completed: bool` | `TutorialCoach` | HUD tutorial banner |
+| `tutorial_prompt_shown` | `prompt: TutorialPrompt.Id` | `TutorialCoach` | HUD tutorial banner (the Boss Gauge's prompt: the gauge's label) |
+| `tutorial_prompt_dismissed` | `prompt: TutorialPrompt.Id, completed: bool` | `TutorialCoach` | HUD tutorial banner (or the Boss Gauge label) |
 
 ### `Events.player`
 
@@ -84,16 +84,16 @@ Connect with `Events.<channel>.<event>.connect(...)`; emit only with `Events.<ch
 | `player_hit` | `source: DamageSource.Source, position: Vector3, attack_damage: int` (boss attacks only) | `CombatTarget.strike()` only (*reported*, through `PlayerTarget`: once per hit, refused while the mech's window is open) | `RunLedger` |
 | `armor_changed` | `armor, max_armor, delta: int` | `RunLedger` | HUD armor bar, hit flash, vignette, shake, rumble; `TutorialCoach` (a first hit offers the Evade prompt) |
 | `invulnerability_started` | `duration: float` | `RunLedger` | player mech (blink) |
-| `invulnerability_ended` | | `RunLedger` | player mech |
-| `player_destroyed` | `position: Vector3, cause: DestroyCause.Cause` | `RunLedger` (Armor 0) | death ragdoll, slow-mo; `SpawnDirector` (stops) |
+| `invulnerability_ended` | | `RunLedger` | player mech; `TutorialCoach` (prompts resume after a respawn) |
+| `player_destroyed` | `position: Vector3, cause: DestroyCause.Cause` | `RunLedger` (Armor 0) | death ragdoll, slow-mo; `SpawnDirector` (stops); `TutorialCoach` (puts the prompt away) |
 | `life_lost` | `lives_left: int` | `RunLedger` | HUD; `LevelProgression` (respawn or Game Over) |
 | `lives_changed` | `lives: int` | `RunLedger` | HUD |
 | `bonus_life_awarded` | `lives: int` | `RunLedger` | "1UP" juice, SFX |
-| `player_respawned` | | `LevelProgression` (after `RunRules.RESPAWN_DELAY`) | player mech (reset); `SpawnDirector` (resumes) |
-| `repair_kit_dropped` | `position: Vector3` | `SpawnDirector` | Repair Kit spawner, tutorial |
-| `repair_collected` | `position: Vector3` | Repair Kit (*reported*, `PlayerBusLink`) | `RunLedger` (+30 Armor), juice; `TutorialCoach` |
+| `player_respawned` | | `LevelProgression` (after `RunRules.RESPAWN_DELAY`) | player mech (reset); `SpawnDirector` (resumes); `TutorialCoach` |
+| `repair_kit_dropped` | `position: Vector3` | `SpawnDirector` | Repair Kit spawner |
+| `repair_collected` | `position: Vector3` | Repair Kit (*reported*, `PlayerBusLink`) | `RunLedger` (+30 Armor), juice |
 | `player_moved` | | player mech (*reported*: the pilot steered; once per Skirmish is enough) | `TutorialCoach` |
-| `shot_missed` | `position: Vector3` | player shot (*reported*: it expired without a hit) | `TutorialCoach` |
+| `shot_missed` | `position: Vector3` | player shot (*reported*: it expired without a hit) | nothing in the game since the first-flight shot-drop tip was cut (How to Play teaches it) |
 | `graze_reported` | `position: Vector3` | enemy field (*reported*, `GrazeWatch`: an enemy shot or body left the graze band around the live mech, or fizzled in it, without touching) | `RunLedger` |
 | `evade_started` | `position, direction: Vector3` | player mech (*reported*, `PlayerBusLink`: an Evade began, #107) | `RunLedger` (arms one Perfect Evade); whoosh SFX; `TutorialCoach` (the Evade prompt); the afterimage comes from the mech's own `evaded` signal (`MechFeedback`) |
 | `hit_evaded` | `source: DamageSource.Source, position: Vector3` | player mech (*reported*, `PlayerBusLink`: an Evade refused a hit that would have landed; once per source per Evade) | `RunLedger` |
@@ -118,7 +118,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
-| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner, music crossfade, tutorial |
+| `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner, music crossfade, tutorial (the Boss Gauge callout is done) |
 | `boss_summoned` | `boss_id: StringName, boss_name: String, max_health, phases: int` | `LevelProgression` | boss spawner, health bar; `IntelCodex` |
 | `boss_hit` | `damage: int, position: Vector3` | boss (*reported*) | `BossHealth`; `RunLedger` (accuracy) |
 | `boss_damaged` | `health, max_health: int` | `BossHealth` | boss health bar |
