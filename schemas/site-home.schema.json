@@ -4,7 +4,7 @@
   "title": "Marketing Site home page copy (site/data/home.yaml)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["hero", "features", "controls", "cta"],
+  "required": ["hero", "features", "gallery", "controls", "cta"],
   "$defs": {
     "text": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S" }
   },
@@ -42,6 +42,30 @@
               },
               "title": { "$ref": "#/$defs/text" },
               "text": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
+    "gallery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "intro", "shots"],
+      "properties": {
+        "heading": { "$ref": "#/$defs/text" },
+        "intro": { "$ref": "#/$defs/text" },
+        "shots": {
+          "description": "Stills recorded by task site:demo (scripts/site-demo/capture), in order",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["src", "alt"],
+            "properties": {
+              "src": { "type": "string", "pattern": "^media/shot-[1-6]\\.webp$" },
+              "alt": { "$ref": "#/$defs/text" }
             }
           }
         }

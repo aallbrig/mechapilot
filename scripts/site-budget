@@ -2,7 +2,8 @@
 # Enforce the Marketing Site's static budgets on built site directories (#30).
 # A fast, fail-closed pre-filter; scripts/site-observe then lets Chrome decide.
 #   - files: only allow-listed extensions (lower case); text files must be UTF-8
-#     without a BOM, NUL bytes or C0 controls other than TAB, LF, CR and FF
+#     without a BOM, NUL bytes or C0 controls other than TAB, LF, CR and FF;
+#     .webm and .mp4 files must carry their format's signature
 #   - CSS: all .css files together under 30 KiB, and no url(), image-set(),
 #     @import, @font-face, expression() or backslash escapes at all
 #   - no JavaScript: no .js/.mjs/.cjs/.wasm files; <script> only as a JSON-LD
@@ -63,6 +64,27 @@ text_rules() {
   if [ "${all}" != "${clean}" ]; then fail "$1: contains NUL or control characters"; fi
 }
 
+media_rules() {
+  # $1: a .webm or .mp4 file. It must start the way its format does (WebM: the
+  # EBML magic and a "webm" DocType; MP4: an "ftyp" box first), so nothing
+  # else, an HTML page say, ships under a video name.
+  case "$1" in
+    *.webm)
+      magic="$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')"
+      # The DocType element: ID 0x4282, size 4, "webm".
+      head64="$(head -c 64 "$1" | od -An -tx1 | tr -d ' \n')"
+      case "${magic}:${head64}" in
+        1a45dfa3:*4282847765626d*) ;;
+        *) fail "$1: not a WebM file" ;;
+      esac
+      ;;
+    *)
+      box="$(head -c 8 "$1" | tail -c 4)"
+      if [ "${box}" != ftyp ]; then fail "$1: not an MP4 file"; fi
+      ;;
+  esac
+}
+
 for dir in "$@"; do
   if [ ! -f "${dir}/index.html" ]; then
     fail "${dir}/index.html missing (run task site:build)"
@@ -76,6 +98,7 @@ for dir in "$@"; do
     case "${f##*/}" in
       *.html | *.css | *.svg | *.xml | *.txt | *.webmanifest | *.json) text_rules "${f}" ;;
       *.png | *.webp | *.avif | *.ico) ;;
+      *.webm | *.mp4) media_rules "${f}" ;;
       *) fail "${f}: file type not allowed in the site build" ;;
     esac
   done <"${work}/files"

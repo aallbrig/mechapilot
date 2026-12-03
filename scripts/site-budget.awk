@@ -65,7 +65,7 @@ function check_tag(tag,   a, v, t, ext) {
   }
 }
 BEGIN {
-  csp = "default-src \047none\047; style-src \047self\047; img-src \047self\047; manifest-src \047self\047; connect-src \047self\047; base-uri \047none\047; form-action \047none\047"
+  csp = "default-src \047none\047; style-src \047self\047; img-src \047self\047; media-src \047self\047; manifest-src \047self\047; connect-src \047self\047; base-uri \047none\047; form-action \047none\047"
   split("href src srcset imagesrcset poster data action formaction background cite longdesc manifest icon codebase archive classid xlink:href lowsrc dynsrc usemap", u, " ")
   for (k in u) urlattr[u[k]] = 1
   named["amp"] = "&"; named["lt"] = "<"; named["gt"] = ">"; named["quot"] = "\""; named["apos"] = "\047"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tests for scripts/site-budget against small fixture sites (removed after each test).
 
-budget_csp="default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+budget_csp="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
 
 budget_site() {
   d="$(mktemp -d)"
@@ -313,4 +313,32 @@ test_site_budget_rejects_entity_declaration() {
 
 test_site_budget_accepts_plain_sitemap() {
   printf '%s\n' '<?xml version="1.0" encoding="utf-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>' | expect_file 0 sitemap.xml
+}
+
+# Video (#184): .webm and .mp4 ship only with their format's signature.
+webm_head='\032\105\337\243\237\102\206\201\001\102\202\204webm\102\207\201\004'
+mp4_head='\000\000\000\040ftypisom\000\000\002\000'
+
+test_site_budget_accepts_webm_and_mp4() {
+  # shellcheck disable=SC2059 # the format is the fixture's escaped bytes
+  printf "${webm_head}" | expect_file 0 demo.webm || return 1
+  # shellcheck disable=SC2059
+  printf "${mp4_head}" | expect_file 0 demo.mp4
+}
+
+test_site_budget_rejects_html_named_webm() {
+  printf '<script>alert(1)</script>\n' | expect_file 1 demo.webm
+}
+
+test_site_budget_rejects_matroska_named_webm() {
+  printf '\032\105\337\243\237\102\202\210matroska' | expect_file 1 demo.webm
+}
+
+test_site_budget_rejects_html_named_mp4() {
+  printf '<html><script>alert(1)</script>\n' | expect_file 1 demo.mp4
+}
+
+test_site_budget_rejects_uppercase_video_extension() {
+  # shellcheck disable=SC2059
+  printf "${mp4_head}" | expect_file 1 demo.MP4
 }

@@ -405,6 +405,13 @@ tasks:
     cmds:
       - hugo server --source site
 
+  site:demo:
+    desc: "Record the Marketing Site's gameplay clip, poster, stills and social card from the real Web build (local only: needs a GPU, ffmpeg and cwebp)"
+    cmds:
+      - task: site:deps
+      - task: godot:export:web
+      - scripts/site-demo/capture build/web site
+
   # ---- LAN preview (#77): nginx in Docker Compose (compose.yaml) over HTTPS ----
   # /current/ (legacy site), /new/ (Marketing Site) and /new/game/ (Godot web
   # export or a placeholder). MECHAFIGHTER_LAN_PORT picks the port (default 8471).

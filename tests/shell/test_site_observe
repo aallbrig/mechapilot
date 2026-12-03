@@ -158,6 +158,18 @@ test_site_observe_rejects_data_url_in_xml() {
   expect_observe "${site}" 1 "request to another origin: data:image/png"
 }
 
+# #184: the hero's <video controls>. Chrome's own control icons are exempt by
+# hash; any other SVG data: image is still a finding.
+test_site_observe_accepts_native_video_controls() {
+  site="$(printf '%s' '<video controls width="16" height="9" preload="none"></video>' | observe_page)"
+  expect_observe "${site}" 0 ""
+}
+
+test_site_observe_rejects_svg_data_image_beside_video_controls() {
+  site="$(printf '%s' '<video controls width="16" height="9" preload="none"></video><img alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=">' | observe_page)"
+  expect_observe "${site}" 1 "request to another origin: data:image/svg+xml;base64,PHN2Zy"
+}
+
 # ---- Round 5: an incomplete observation must exit 2, never pass ----
 
 test_site_observe_fails_closed_when_renderer_crashes() {

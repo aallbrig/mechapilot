@@ -1,29 +1,42 @@
 # yaml-language-server: $schema=../../schemas/site-home.schema.json
 # Copy for the Marketing Site home page. Validated by schemas/site-home.schema.json.
 hero:
-  eyebrow: "Free arcade shooter · plays in your browser"
+  eyebrow: "Arcade mech shooter · plays in your browser"
   lead: >-
-    Pilot a mech through an endless sky where enemies come from every direction.
-    Twin-stick controls, one-hit kills and a score that only goes up while you stay alive.
+    Pilot a mech through a sky that attacks from every side. Six Levels, six bosses,
+    combos that reward nerve and a score that climbs for as long as you stay alive.
   play: "Play now"
   secondary: "How to play"
-  note: "No download, no account. Keyboard, gamepad or touch."
+  note: "Keyboard, gamepad or touch."
 
 features:
   heading: "Built for one more run"
   items:
     - icon: "radar"
-      title: "Dogfight in every direction"
-      text: "Like Time Pilot, the fight wraps all the way around you. Yellow indicators point at every enemy closing in, so nothing gets a free shot."
+      title: "Enemies from every direction"
+      text: "The fight wraps all the way around you. Arrows at the edge of the screen point at every enemy closing in, so nothing gets a free shot."
     - icon: "bolt"
-      title: "Arcade-pure combat"
-      text: "Ten shots a second that arc under gravity, so lead your targets and aim high. Easy to learn, hard to put down."
+      title: "Shots with weight"
+      text: "Ten shots a second that arc under gravity: lead your targets and aim high. When the sky fills with fire, Evade straight through it."
     - icon: "impact"
-      title: "Juicy by design"
-      text: "Hit-stop, screen shake, particles and punchy audio make every kill land."
+      title: "Risk pays"
+      text: >-
+        Chain kills before the combo timer runs out, graze enemy fire and finish fights point-blank for bigger scores.
+        Hit-stop, shake and punchy audio make every kill land.
     - icon: "trophy"
-      title: "Beat your Scoreboard"
-      text: "Sign your runs with three initials. Your Scoreboard is saved in your browser, ready for the next attempt."
+      title: "Six Levels, six bosses"
+      text: "Fly from Dawn Patrol to the Edge of Orbit. Fill the Boss Gauge to call each Level's boss, then sign your best runs on the Scoreboard."
+
+gallery:
+  heading: "Straight from the cockpit"
+  intro: "Every clip and screenshot here is recorded from the game itself, played in a browser."
+  shots:
+    - src: "media/shot-1.webp"
+      alt: "Mecha Fighter gameplay in Level 1, Dawn Patrol: the mech dogfighting enemy fighters"
+    - src: "media/shot-2.webp"
+      alt: "Mecha Fighter gameplay in Level 1, Dawn Patrol: gravity-arc shots and explosions"
+    - src: "media/shot-3.webp"
+      alt: "Mecha Fighter gameplay in Level 1, Dawn Patrol: the mech fighting through a crowded sky"
 
 controls:
   heading: "How to play"

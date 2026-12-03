@@ -1,7 +1,7 @@
 {
   "name": "Mecha Fighter",
   "short_name": "Mecha Fighter",
-  "description": "Time Pilot, reforged with mechs. A free arcade shooter you play in your browser.",
+  "description": "Dogfight the whole sky. An arcade mech shooter you play in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
