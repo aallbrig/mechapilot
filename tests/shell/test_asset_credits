@@ -1,10 +1,10 @@
 #!/bin/sh
 # Tests for scripts/checks/asset-credits (run by scripts/test-shell).
 
-# The only Licence cell original work may carry, and a real open licence that
-# only third-party rows may carry.
-PENDING="Not yet licensed (owner's decision pending)"
+# A real open licence that only third-party rows may carry, and a third-party
+# Source cell, which must link its upstream.
 OPEN_LICENCE='CC0 1.0'
+UPSTREAM='[Kenney](https://kenney.nl/assets)'
 
 # A throwaway project: project.godot, one asset and a CREDITS.md with the given
 # rows. Rows write "@" for a Markdown backtick, which keeps the fixtures readable.
@@ -14,7 +14,7 @@ credits_fixture() {
   mkdir -p "${d}/art"
   printf 'png' >"${d}/art/ship.png"
   {
-    printf '# Credits\n\n| Asset | Source | Licence |\n| --- | --- | --- |\n'
+    printf '# Credits\n\nCreated by Andrew Allbright.\n\n| Asset | Source | Licence |\n| --- | --- | --- |\n'
     printf '%s\n' "$@"
   } >"${d}/rows.md"
   tr '@' '\140' <"${d}/rows.md" >"${d}/CREDITS.md"
@@ -27,36 +27,36 @@ test_asset_credits_passes_on_the_repository() {
 }
 
 test_asset_credits_accepts_a_credited_asset() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |')"
   scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_accepts_a_directory_credit() {
-  d="$(credits_fixture '| @art/@ Art pack | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/@ Art pack | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_an_uncredited_asset() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf 'ogg' >"${d}/art/boom.OGG"
   ! scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_a_licence_outside_the_allowlist() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Somewhere | All rights reserved |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Somewhere](https://example.com) | Proprietary |')"
   ! scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_a_stale_credit() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |' '| @art/gone.png@ Gone | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |' '| @art/gone.png@ Gone | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   ! scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_paths_outside_the_project() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |' '| @../escape/@ Escape | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |' '| @../escape/@ Escape | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   mkdir -p "${d}/../escape"
   ! scripts/checks/asset-credits "${d}" || return 1
-  d="$(credits_fixture '| @/@ Everything | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @/@ Everything | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   ! scripts/checks/asset-credits "${d}"
 }
 
@@ -67,12 +67,12 @@ test_asset_credits_rejects_a_missing_credits_file() {
 }
 
 test_asset_credits_does_not_glob_credited_paths() {
-  d="$(credits_fixture '| @*@ Wildcard | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @*@ Wildcard | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   ! scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_ignores_vendored_addons_and_the_editor_cache() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   mkdir -p "${d}/addons/x" "${d}/.godot/imported"
   printf 'png' >"${d}/addons/x/icon.png"
   printf 'png' >"${d}/.godot/imported/ship.png"
@@ -80,7 +80,7 @@ test_asset_credits_ignores_vendored_addons_and_the_editor_cache() {
 }
 
 test_asset_credits_rejects_an_uncredited_video_or_binary_resource() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf 'ogv' >"${d}/art/intro.ogv"
   ! scripts/checks/asset-credits "${d}" || return 1
   rm "${d}/art/intro.ogv"
@@ -92,7 +92,7 @@ test_asset_credits_rejects_an_uncredited_video_or_binary_resource() {
 }
 
 test_asset_credits_rejects_media_embedded_in_a_text_resource() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf '[gd_resource type="AudioStreamWAV" format=3]\n\n[resource]\nformat = 1\n' >"${d}/art/boom.tres"
   ! scripts/checks/asset-credits "${d}" || return 1
   rm "${d}/art/boom.tres"
@@ -104,7 +104,7 @@ test_asset_credits_rejects_media_embedded_in_a_text_resource() {
 }
 
 test_asset_credits_accepts_credited_embedded_media_and_plain_resources() {
-  d="$(credits_fixture '| @art/@ Art pack | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/@ Art pack | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf '[gd_resource type="AudioStreamWAV" format=3]\n\n[resource]\nformat = 1\n' >"${d}/art/boom.tres"
   scripts/checks/asset-credits "${d}" || return 1
   printf '[gd_scene format=3]\n\n[node name="Sfx" type="AudioStreamPlayer"]\n' >"${d}/plain.tscn"
@@ -113,11 +113,11 @@ test_asset_credits_accepts_credited_embedded_media_and_plain_resources() {
 }
 
 test_asset_credits_rejects_a_new_asset_under_an_original_work_directory() {
-  d="$(credits_fixture "| @art/ship.png@ Ship | Original work made for this repository | ${PENDING} |")"
+  d="$(credits_fixture "| @art/ship.png@ Ship | Original work made for this repository | |")"
   scripts/checks/asset-credits "${d}" || return 1
   # A folder credit on an original-work row would also cover a third-party file
   # dropped into that folder later, so the row itself is rejected...
-  d="$(credits_fixture "| @art/@ Our art | Original work made for this repository | ${PENDING} |")"
+  d="$(credits_fixture "| @art/@ Our art | Original work made for this repository | |")"
   ! scripts/checks/asset-credits "${d}" || return 1
   # ...and so is the file it would have hidden.
   printf 'png' >"${d}/art/kenney-ship.png"
@@ -127,39 +127,78 @@ test_asset_credits_rejects_a_new_asset_under_an_original_work_directory() {
   *) return 1 ;;
   esac
   # A third-party pack may still be credited as a folder.
-  d="$(credits_fixture '| @art/@ Space pack | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/@ Space pack | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf 'png' >"${d}/art/kenney-ship.png"
   scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_an_open_licence_on_original_work() {
-  # With a path, without a path (original work that ships no file), and as a
-  # Markdown link: each claims a licence the owner never chose.
+  # The repository's own work claims no licence: with a path, without one
+  # (work that ships no file), as a Markdown link, as any text at all, with no
+  # trailing pipe, with the Source words spread by spaces or a non-breaking
+  # space, or with the licence moved into another cell.
+  nbsp="$(printf '\302\240')"
   for row in "| @art/ship.png@ Ship | Original work made for this repository | ${OPEN_LICENCE} |" \
     "| Title music | Original work made for this repository | ${OPEN_LICENCE} |" \
     "| Title music | Original work made for this repository | [MIT](https://opensource.org/license/mit) |" \
-    '| Title music | Original work made for this repository | |'; do
-    d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | MIT |' "${row}")"
-    out="$(scripts/checks/asset-credits "${d}" 2>&1)" && return 1
+    "| Title music | Original work made for this repository | Not yet licensed |" \
+    "| Title music | Original work made for this repository | ${OPEN_LICENCE}" \
+    "| Title | Original   work | ${OPEN_LICENCE} |" \
+    "| Title | Original${nbsp}work | ${OPEN_LICENCE} |" \
+    "| Title music (${OPEN_LICENCE}) | Original work made for this repository | |" \
+    "| Title music | Original work made for this repository, ${OPEN_LICENCE} | |"; do
+    d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | MIT |' "${row}")"
+    out="$(scripts/checks/asset-credits "${d}" 2>&1)" && {
+      printf 'passed: %s\n' "${row}"
+      return 1
+    }
     case "${out}" in
-    *"claimed for original work"*) ;;
+    *"claimed for the repository's own work"*) ;;
     *) return 1 ;;
     esac
   done
-  d="$(credits_fixture "| @art/ship.png@ Ship | Original work made for this repository | ${PENDING} |" \
-    "| Title music | Original work made for this repository | ${PENDING} |")"
+  d="$(credits_fixture '| @art/ship.png@ Ship | Original work made for this repository | |' \
+    '| Title music | Original work made for this repository | |')"
+  scripts/checks/asset-credits "${d}"
+}
+
+test_asset_credits_rejects_an_own_row_relabelled_as_third_party() {
+  # A row is third-party only when its Source links the upstream and names
+  # neither the creator nor this repository; anything else is own work, so
+  # rewording the Source cannot bring a licence back.
+  for source in 'Made for this repository by Andrew Allbright' 'Andrew Allbright' 'Kenney' \
+    '[Andrew Allbright](https://example.com/me)' '[Made in this repository](https://example.com)' \
+    '[Kenney, original](https://kenney.nl/assets)'; do
+    d="$(credits_fixture "| @art/ship.png@ Ship | ${source} | ${OPEN_LICENCE} |")"
+    if scripts/checks/asset-credits "${d}" >/dev/null 2>&1; then
+      printf 'passed: %s\n' "${source}"
+      return 1
+    fi
+  done
+  d="$(credits_fixture "| @art/ship.png@ Ship | ${UPSTREAM} | ${OPEN_LICENCE} |")"
   scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_requires_a_real_licence_on_third_party_rows() {
   # Third-party work keeps its real upstream licence...
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |')"
+  d="$(credits_fixture "| @art/ship.png@ Ship | ${UPSTREAM} | [${OPEN_LICENCE}](https://example.com/licence) |")"
   scripts/checks/asset-credits "${d}" || return 1
-  # ...and may not hide behind the pending wording or an empty cell.
-  d="$(credits_fixture "| @art/ship.png@ Ship | Kenney | ${PENDING} |")"
+  # ...and may not leave it out or name one outside the allowlist.
+  d="$(credits_fixture "| @art/ship.png@ Ship | ${UPSTREAM} | Not yet licensed |")"
   ! scripts/checks/asset-credits "${d}" || return 1
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | |')"
+  d="$(credits_fixture "| @art/ship.png@ Ship | ${UPSTREAM} | |")"
   ! scripts/checks/asset-credits "${d}"
+}
+
+test_asset_credits_rejects_a_credit_row_that_is_not_three_cells() {
+  for row in "| @art/ship.png@ Ship | ${UPSTREAM} | ${OPEN_LICENCE} | extra |" \
+    "| @art/ship.png@ Ship | ${UPSTREAM} |"; do
+    d="$(credits_fixture "${row}")"
+    if scripts/checks/asset-credits "${d}" >/dev/null 2>&1; then
+      printf 'passed: %s\n' "${row}"
+      return 1
+    fi
+  done
 }
 
 # Every file extension the pinned Godot editor can import or load, one per line.
@@ -188,7 +227,7 @@ test_asset_credits_covers_every_importable_extension() {
       return 1
     }
   done
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   # Text formats are reviewed as text (scenes and resources by the embedded-media
   # rule); every other loadable extension, plus the runtime-only video and
   # texture formats, must be an asset.
@@ -215,7 +254,7 @@ test_asset_credits_covers_every_importable_extension() {
 }
 
 test_asset_credits_rejects_an_svg_embedded_as_a_dpi_texture() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf '%s\n' '[gd_resource type="DPITexture" format=3]' '' '[resource]' \
     '_source = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"' >"${d}/art/logo.tres"
   out="$(scripts/checks/asset-credits "${d}" 2>&1)" && return 1
@@ -232,7 +271,7 @@ test_asset_credits_rejects_an_svg_embedded_as_a_dpi_texture() {
   *"art/logo.tscn: not credited"*) ;;
   *) return 1 ;;
   esac
-  d2="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |' '| @art/logo.tscn@ Logo | Kenney | CC0 1.0 |')"
+  d2="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |' '| @art/logo.tscn@ Logo | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   cp "${d}/art/logo.tscn" "${d2}/art/logo.tscn"
   scripts/checks/asset-credits "${d2}"
 }
@@ -280,7 +319,7 @@ test_asset_credits_classifies_every_media_class() {
     return 1
   }
   # Every media class embedded in a text resource is an asset.
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   for t in ${media}; do
     printf '[gd_resource type="%s" format=3]\n\n[resource]\n' "${t}" >"${d}/art/embedded-${t}.tres"
   done
@@ -352,7 +391,7 @@ test_asset_credits_rejects_embedded_media_in_any_formatting_godot_parses() {
       return 1
     }
   done
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   write_media_variants "${d}"
   out="$(scripts/checks/asset-credits "${d}" 2>&1)" && return 1
   missed=""
@@ -369,7 +408,7 @@ test_asset_credits_rejects_embedded_media_in_any_formatting_godot_parses() {
 }
 
 test_asset_credits_text_resources_fail_closed() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   # A class on neither allowlist (here array-carried animation data) needs a credit...
   printf '%s\n' '[gd_resource type="Animation" format=3]' '' '[resource]' 'length = 1.0' >"${d}/art/move.tres"
   # ...so does anything the scan cannot follow: a comment, an unknown tag, an
@@ -390,7 +429,7 @@ test_asset_credits_text_resources_fail_closed() {
     esac
   done
   # Plain resources and scenes, typed collections included, stay clear.
-  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | CC0 1.0 |')"
+  d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | CC0 1.0 |')"
   printf '%s\n' '[gd_scene format=3]' '' '[sub_resource type="BoxMesh" id="1"]' 'size = Vector3(1, 2, 3)' '' \
     '[node name="Rig" type="Node3D"]' 'names = Array[StringName]([&"A", &"B"])' \
     'colours = Dictionary[StringName, Color]({' '&"hull": Color(1, 0, 0, 1)' '})' >"${d}/art/rig.tscn"

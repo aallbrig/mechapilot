@@ -3,7 +3,7 @@ extends UiScreen
 ## Credits (#73): every asset and its licence, scrolling. The list is read from
 ## res://CREDITS.md, the same table the asset-credits check reads, so the
 ## screen can never drift from it (the Web export includes the file). Each
-## credit shows the asset's name, its author and its licence (file paths are
+## credit shows the asset's name, its author and any licence (file paths are
 ## for the asset-credits check, not for players). The full SIL Open Font
 ## Licence of each bundled font follows the list: the OFL requires it to ship
 ## with the font, and the Web export includes those files too. The list opens
@@ -47,7 +47,7 @@ func _ready() -> void:
 	for credit: PackedStringArray in _credits:
 		var entry: VBoxContainer = UiBuild.column(2)
 		entry.add_child(UiBuild.paragraph(credit[0], &"BodyLabel"))
-		entry.add_child(UiBuild.paragraph("%s  -  %s" % [credit[1], credit[2]], &"HintLabel"))
+		entry.add_child(UiBuild.paragraph(byline(credit), &"HintLabel"))
 		_list.add_child(entry)
 	_list.add_child(UiBuild.label("FONT LICENCES", &"ComboLabel"))
 	_licences = read_font_licences()
@@ -82,6 +82,14 @@ func opening() -> Array[Label]:
 ## Where the creator entry sits in the list (0: before every other entry).
 func opening_index() -> int:
 	return _opening.get_index() if _opening != null else -1
+
+
+## The line under a credit's name: its source, then its licence when the row
+## names one (a row with an empty Licence cell shows only its source).
+static func byline(credit: PackedStringArray) -> String:
+	if credit[2].is_empty():
+		return credit[1]
+	return "%s  -  %s" % [credit[1], credit[2]]
 
 
 ## The credits shown: [asset, source, licence] per row of CREDITS.md.

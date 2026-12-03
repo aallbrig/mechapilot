@@ -12,5 +12,6 @@ The game's assets are credited in [`godot/CREDITS.md`](godot/CREDITS.md), next t
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Hero illustration (`site/layouts/_partials/hero-art.html`), logo and favicon (`site/static/favicon.svg`, `site/art/icon-maskable.svg`), social card (`site/art/og-image.svg`) and the PNG/ICO renders of them in `site/static/` | Original work made for this repository | Not yet licensed (owner's decision pending) |
-| Fonts | None downloaded: the site uses the visitor's system fonts | n/a |
+| Hero illustration (`site/layouts/_partials/hero-art.html`), logo and favicon (`site/static/favicon.svg`, `site/art/icon-maskable.svg`), social card (`site/art/og-image.svg`) and the PNG/ICO renders of them in `site/static/` | Original work made for this repository |  |
+
+The site downloads no fonts: it uses the visitor's system fonts.

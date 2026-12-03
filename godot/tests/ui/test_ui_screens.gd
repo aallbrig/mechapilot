@@ -273,6 +273,25 @@ func test_credits_show_name_author_and_licence_text() -> void:
 	var _ofl_b: GdUnitAssert = assert_str(licences[1]).contains("Chakra Petch")
 
 
+func test_credits_show_no_licence_for_own_work() -> void:
+	_h.reach_title()
+	_h.ui.open(&"credits")
+	var screen: CreditsScreen = _h.screen(&"Credits") as CreditsScreen
+	var own: int = 0
+	var claimed: Array[String] = []
+	for credit: PackedStringArray in screen.credits():
+		if not credit[1].contains("this repository"):
+			continue
+		own += 1
+		if not credit[2].is_empty() or CreditsScreen.byline(credit) != credit[1]:
+			claimed.append(CreditsScreen.byline(credit))
+	var _some: GdUnitAssert = assert_int(own).is_greater(0)
+	var _none: GdUnitAssert = assert_array(claimed).is_empty()
+	var _third: GdUnitAssert = assert_str(CreditsScreen.byline(screen.credits()[0])).is_equal(
+		"The Orbitron Project Authors, via Google Fonts  -  OFL 1.1"
+	)
+
+
 func test_hud_shows_combo_timer() -> void:
 	_h.reach_title()
 	_h.bus.flow.announce_play_requested()

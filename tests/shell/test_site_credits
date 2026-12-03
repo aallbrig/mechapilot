@@ -30,8 +30,9 @@ test_site_credits_name_the_creator() {
   [ "${rc}" = 0 ] && [ "${pages}" = 2 ] && [ "${named}" = 2 ]
 }
 
-# The owner has not chosen a licence, so the footer claims none either way: a
-# plain copyright line, no "rights reserved" and no open licence for the site.
+# The footer claims nothing about the site's own work, either way: no copyright
+# line, no reserved rights and no licence. Its only licence words are the
+# pointer to the third-party credits.
 test_site_footer_claims_no_licence() {
   d="$(mktemp -d)"
   cp -R site "${d}/site"
@@ -45,11 +46,13 @@ test_site_footer_claims_no_licence() {
   fi
   rm -rf "${d}"
   [ "${rc}" = 0 ] || return 1
+  pointer='Third-party assets and their licenses are listed in'
   case "${footer}" in
-  *"2026 Andrew Allbright."*) ;;
+  *"${pointer}"*) ;;
   *) return 1 ;;
   esac
-  if printf '%s' "${footer}" | grep -q -i -E 'rights reserved|cc0|creative ?commons|public ?domain'; then
+  rest="$(printf '%s' "${footer}" | sed -e "s/${pointer}//")"
+  if printf '%s' "${rest}" | grep -q -i -E '©|&copy;|&#169;|copyright|right[s]|licen[cs]|(^|[^a-z])mit([^a-z]|$)|c[c][- ]?(0|zero|by)|creativ[e]|publi[c].?domain'; then
     return 1
   fi
 }
