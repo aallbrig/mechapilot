@@ -21,9 +21,17 @@
 # between them belongs to that shader. The check fails on any error line, on a
 # shader that does not load, and unless every shader on disk was framed exactly
 # once (nothing skipped). Each error is printed as <file>:<line>: <message>,
-# naming the include file when the error is in one. Shader code embedded in a
-# scene or resource (a Shader or ShaderInclude resource in a .tscn, .tres or
-# .escn) fails too, since it would escape this check.
+# naming the include file when the error is in one. Shader code anywhere else
+# (a Shader or ShaderInclude embedded in a .tscn, .tres or .escn, or any
+# VisualShader) fails too, since it would escape this check.
+#
+# What "compiles" means here: headless Godot runs the dummy rendering server,
+# so this is Godot's shading-language front end with the Compatibility
+# renderer's rules (built-ins, hints, render modes, features it lacks). It does
+# not generate GLSL ES or run a WebGL2 driver, so driver limits (sampler and
+# uniform counts, precision) are not checked; the e2e Web boot renders for real.
+# Global shader uniforms are not validated by the dummy server either; the
+# project's [shader_globals] section is copied so the copy matches the game.
 #
 # Usage: scripts/checks/shaders-compile [project-dir]   (default: godot)
 set -euf
@@ -48,8 +56,10 @@ box="${work}/box"
 log="${work}/log"
 mkdir -p "${copy}" "${box}"
 
-# Shaders and includes, project-relative, outside .godot/.
-(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.gdshader' -o -iname '*.gdshaderinc' \) -print) |
+# Shaders and includes, and their .uid files (so `uid://` includes resolve),
+# project-relative, outside .godot/.
+(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.gdshader' -o -iname '*.gdshaderinc' \
+  -o -iname '*.gdshader.uid' -o -iname '*.gdshaderinc.uid' \) -print) |
   sed 's|^\./||' | sort >"${work}/sources"
 grep -i '\.gdshader$' "${work}/sources" | sed 's|^|res://|' >"${work}/expected" || true
 while IFS= read -r f; do
@@ -61,8 +71,24 @@ while IFS= read -r f; do
 done <"${work}/sources"
 printf '%s\n' 'config_version=5' '' '[rendering]' '' 'renderer/rendering_method="gl_compatibility"' \
   'renderer/rendering_method.mobile="gl_compatibility"' >"${copy}/project.godot"
+# The project's global shader uniforms (its [shader_globals] section, data
+# only), so shaders that use them compile as they do in the game.
+awk '/^\[/ { on = ($0 == "[shader_globals]") } on' "${root_abs}/project.godot" >"${work}/globals"
+if [ -s "${work}/globals" ]; then
+  printf '\n' >>"${copy}/project.godot"
+  cat "${work}/globals" >>"${copy}/project.godot"
+fi
 cp "${checker}" "${copy}/shaders_compile_checker.gd"
 
+# An import pass over the copy builds its uid cache, so `uid://` includes
+# resolve. The copy holds no script, so it runs no project code either.
+rc=0
+GODOT_RUN_TIMEOUT="${timeout_secs}" "${here}/godot-run" "${box}" "${copy}" -- --import >"${log}" 2>&1 || rc=$?
+if [ "${rc}" -ne 0 ]; then
+  cat "${log}" >&2
+  printf 'shaders-compile: import of the shaders-only copy failed (exit %s)\n' "${rc}" >&2
+  exit 1
+fi
 rc=0
 GODOT_RUN_TIMEOUT="${timeout_secs}" "${here}/godot-run" "${box}" "${copy}" -- \
   --rendering-method gl_compatibility -s res://shaders_compile_checker.gd >"${log}" 2>&1 || rc=$?
@@ -125,13 +151,27 @@ awk -v root="${root}" -v framed="${work}/framed" '
 ' "${log}" >"${work}/report" || rc_awk=$?
 touch "${work}/framed"
 
-# Shader code kept inside a scene or resource would never reach this check, so
-# shaders and includes live in their own files.
-(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.tscn' -o -iname '*.tres' -o -iname '*.escn' \) -print) |
+# Shader code kept anywhere but a .gdshader or .gdshaderinc file would never
+# reach this check: a Shader or ShaderInclude resource saved in a scene or
+# resource, or a VisualShader (its Expression and Custom nodes hold raw shader
+# code, and Godot generates the rest). The game uses none, so they are
+# rejected: Shader, ShaderInclude, VisualShader and VisualShaderNode* resource
+# headers in any attribute order, and any mention of a VisualShader class in
+# GDScript (custom nodes, or one built at run time).
+(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.tscn' -o -iname '*.tres' -o -iname '*.escn' -o -iname '*.gd' \) -print) |
   sed 's|^\./||' | sort | while IFS= read -r f; do
-  if grep -Eq '^\[(sub_resource|gd_resource) type="(Shader|ShaderInclude)"' "${root_abs}/${f}"; then
-    printf 'shaders-compile: %s/%s: embedded shader code; move it to a .gdshader or .gdshaderinc file\n' "${root}" "${f}"
-  fi
+  case "${f}" in
+    *.[gG][dD])
+      if grep -Eq '(^|[^A-Za-z0-9_])VisualShader' "${root_abs}/${f}"; then
+        printf 'shaders-compile: %s/%s: uses a VisualShader class; write the shader as a .gdshader file\n' "${root}" "${f}"
+      fi
+      ;;
+    *)
+      if grep -Eq '^\[(sub_resource|gd_resource)( [^]]*)? type="(Shader|ShaderInclude|VisualShader[A-Za-z0-9_]*)"' "${root_abs}/${f}"; then
+        printf 'shaders-compile: %s/%s: embedded shader code or a VisualShader; move it to a .gdshader or .gdshaderinc file\n' "${root}" "${f}"
+      fi
+      ;;
+  esac
 done >>"${work}/report"
 
 status=0

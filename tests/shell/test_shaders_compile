@@ -140,3 +140,59 @@ test_shaders_compile_rejects_shader_code_embedded_in_a_scene() {
   *) return 1 ;;
   esac
 }
+
+test_shaders_compile_rejects_visual_shader_resources() {
+  shader_project
+  # The gate-bypass repro (#203): a VisualShader saved by Godot whose Expression
+  # node holds `c = nope;`. Godot fails to compile it at run time, so it must
+  # never pass as "no shaders here".
+  printf '%s\n' '[gd_resource type="VisualShader" format=3]' '' \
+    '[sub_resource type="VisualShaderNodeExpression" id="VisualShaderNodeExpression_arp7x"]' \
+    'expression = "c = nope;"' '' '[resource]' 'mode = 1' 'flags/light_only = false' \
+    'nodes/fragment/2/node = SubResource("VisualShaderNodeExpression_arp7x")' \
+    'nodes/fragment/2/position = Vector2(0, 0)' 'nodes/fragment/2/size = Vector2(0, 0)' \
+    'nodes/fragment/2/input_ports = ""' 'nodes/fragment/2/output_ports = "0,4,c;"' \
+    'nodes/fragment/2/expression = "c = nope;"' 'nodes/fragment/connections = PackedInt32Array(2, 0, 0, 0)' \
+    >"${d}/fx/vs.tres"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/vs.tres: embedded shader code or a VisualShader"*) ;;
+  *) return 1 ;;
+  esac
+  # The same inside a scene, with the attributes in another order.
+  rm "${d}/fx/vs.tres"
+  printf '%s\n' '[gd_scene format=3]' '' '[sub_resource id="VisualShader_x" type="VisualShader"]' \
+    '' '[node name="Root" type="Node2D"]' >"${d}/fx/vs.tscn"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/vs.tscn: embedded shader code or a VisualShader"*) ;;
+  *) return 1 ;;
+  esac
+  # A custom VisualShader node, or one built in GDScript.
+  rm "${d}/fx/vs.tscn"
+  printf '%s\n' 'extends VisualShaderNodeCustom' >"${d}/fx/node.gd"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/node.gd: uses a VisualShader class"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_accepts_uid_includes_and_global_uniforms() {
+  shader_project
+  printf '%s\n' 'config_version=5' '' '[shader_globals]' '' 'sky_tint={' '"type": "color",' \
+    '"value": Color(1, 0, 0, 1)' '}' >"${d}/project.godot"
+  printf '%s\n' 'vec3 helper() {' '	return vec3(1.0);' '}' >"${d}/fx/lib.gdshaderinc"
+  printf '%s\n' 'uid://bq7xk2m4n5p6r' >"${d}/fx/lib.gdshaderinc.uid"
+  printf '%s\n' 'shader_type canvas_item;' '' '#include "uid://bq7xk2m4n5p6r"' '' \
+    'global uniform vec4 sky_tint;' '' 'void fragment() {' '	COLOR = vec4(helper(), 1.0) * sky_tint;' '}' \
+    >"${d}/fx/uses.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" || {
+    printf '%s\n' "${out}"
+    return 1
+  }
+  case "${out}" in
+  *"shaders-compile: ok (2 shaders compile under the Compatibility renderer)"*) ;;
+  *) return 1 ;;
+  esac
+}
