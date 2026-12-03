@@ -16,7 +16,10 @@ extends RefCounted
 ## announced as one spawn order per member, the leader (slot 0) first, all at
 ## the same angle and distance (game/ lays them out in the formation), sharing
 ## an id that is unique within the director's life. It skips its turn when the
-## pool has no room for every member.
+## pool, or limit_max, has no room for every member.
+## Waves and squadrons add to the trickle's limit but never past limit_max
+## (#142): a wave stops, and a squadron skips its turn, when the sky holds
+## limit_max live enemies, so a slow killer never faces more than that.
 ## Boss Warning: nothing new spawns; the survivors stay. Boss Fight: escorts
 ## from the boss's roster, up to its limit. Spawning stops while the player is
 ## destroyed and resumes when it respawns. Nothing ever exceeds the pool size.
@@ -113,6 +116,8 @@ func _tick_skirmish(delta: float) -> void:
 		var size: int = tuning.wave_size_start + tuning.wave_size_growth * (_waves - 1)
 		var side: float = _rng.randf() * TAU
 		for _i: int in size:
+			if live_count() >= tuning.limit_max:
+				break
 			_request(
 				_level.roster,
 				side + _rng.randf_range(-tuning.wave_spread, tuning.wave_spread),
@@ -159,7 +164,8 @@ func _request(roster: Array[LevelDefinition.RosterEntry], angle: float, escort: 
 ## every member at one angle and distance, the leader first.
 func _launch_squadron() -> void:
 	var pattern: LevelDefinition.SquadronPattern = _pick_squadron()
-	if pattern == null or live_count() + pattern.size > _level.spawn.pool:
+	var room: int = mini(_level.spawn.pool, _level.spawn.limit_max)
+	if pattern == null or live_count() + pattern.size > room:
 		return
 	_last_squadron_id += 1
 	var angle: float = _rng.randf() * TAU

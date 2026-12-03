@@ -7,7 +7,10 @@ extends GdUnitTestSuite
 ## take hits at lies on the model.
 
 const BUDGET: int = 100
-## A full wave: the spec's worst case on screen at once (#73).
+## A full wave: the spec's worst case on screen at once (#73). The spawn
+## director never holds more than a Level's limit_max (or its boss's escort
+## limit) alive (#142), and this test checks every Level's cap fits in it, so
+## the budget is measured at or above the real cap.
 const WAVE: int = 30
 ## Where the wave sits around the player, so none leaves the Play Sphere.
 const RING: float = 20.0
@@ -203,6 +206,18 @@ func test_full_wave_with_boss_stays_within_draw_budget() -> void:
 		boss.free()
 		sky.free()
 	var _full_wave: GdUnitAssert = assert_int(wave.size()).is_equal(WAVE)
+	for level: LevelDefinition in _h.run.levels:
+		var cap: int = maxi(level.spawn.limit_max, level.boss.escort_limit)
+		var _within: GdUnitAssert = (
+			assert_int(cap)
+			. override_failure_message(
+				(
+					"Level %d holds up to %d alive, more than the %d measured"
+					% [level.number, cap, WAVE]
+				)
+			)
+			. is_less_equal(WAVE)
+		)
 	var _all_glowing: GdUnitAssert = assert_int(glows_shown).is_equal(WAVE)
 	var _volley: GdUnitAssert = assert_int(shells_drawn).is_equal(SHELLS)
 	var _every_level: GdUnitAssert = assert_int(measured).is_greater_equal(_h.run.levels.size())
