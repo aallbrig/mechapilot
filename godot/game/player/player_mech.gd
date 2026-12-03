@@ -127,7 +127,9 @@ func tick(delta: float, intent: PilotIntent) -> void:
 		return
 	_guard.tick(delta)
 	_model.visible = _guard.blink_visible(tuning.blink_rate, tuning.blink_hidden_share)
-	if _shield.is_up() and not _guard.is_active():
+	# Break early enough that the flare is over before the mech can be hurt
+	# (on a pale sky its white cells hide enemy bullets), with a tick to spare.
+	if _shield.is_up() and _guard.remaining() <= ShieldState.BREAK_TIME + delta:
 		_shield.break_now()
 	_shield.advance(delta)
 	if _flash_left > 0.0:

@@ -251,14 +251,11 @@ func test_respawn_shield_covers_the_invulnerability_window() -> void:
 	var refused: bool = not mech.take_hit(DamageSource.Source.ENEMY_BULLET, Vector3.LEFT)
 	var rippled: bool = mech.shield().life().ripple_age() == 0.0
 	var ticks: int = 0
+	var broke: bool = false
 	while mech.is_invulnerable() and ticks < 600:
 		mech.tick(STEP, PilotIntent.new())
+		broke = broke or mech.shield().is_breaking()
 		ticks += 1
-	var up_until: bool = mech.shield().is_up()
-	mech.tick(STEP, PilotIntent.new())
-	var breaking: bool = mech.shield().is_breaking()
-	for _i: int in 60:
-		mech.tick(STEP, PilotIntent.new())
 	var gone: bool = not mech.shield().visible
 	# A hit window (not a respawn) shows no shield.
 	var _landed: bool = mech.take_hit(DamageSource.Source.ENEMY_BULLET, Vector3.LEFT)
@@ -269,11 +266,32 @@ func test_respawn_shield_covers_the_invulnerability_window() -> void:
 	var _refused: GdUnitAssert = assert_bool(refused).is_true()
 	var _rippled: GdUnitAssert = assert_bool(rippled).is_true()
 	var _window: GdUnitAssert = assert_int(ticks).is_between(100, 140)
-	# Up for the whole window, breaking once it closes, then gone.
-	var _up_until: GdUnitAssert = assert_bool(up_until or breaking).is_true()
-	var _breaks: GdUnitAssert = assert_bool(breaking).is_true()
+	# It breaks inside the window and is gone by the time the window closes.
+	var _breaks: GdUnitAssert = assert_bool(broke).is_true()
 	var _gone: GdUnitAssert = assert_bool(gone).is_true()
 	var _hit_only: GdUnitAssert = assert_bool(no_shield_on_hit).is_true()
+
+
+## The break's flare hides enemy bullets on a pale sky (Dawn, Sunset), so it
+## must be over while the player still cannot be hurt: on the first tick the
+## player is vulnerable again, the shield has finished breaking.
+func test_respawn_shield_break_ends_before_vulnerability() -> void:
+	var mech: PlayerMech = PlayerMech.new()
+	mech.tuning = MechTuning.new()
+	add_child(mech)
+	mech.destroy()
+	mech.respawn(Vector3.ZERO)
+	var ticks: int = 0
+	var flare_while_vulnerable: int = 0
+	while ticks < 600:
+		mech.tick(STEP, PilotIntent.new())
+		ticks += 1
+		if not mech.is_invulnerable() and mech.shield().is_breaking():
+			flare_while_vulnerable += 1
+	var shown_after: bool = mech.shield().visible
+	mech.free()
+	var _no_flare: GdUnitAssert = assert_int(flare_while_vulnerable).is_equal(0)
+	var _hidden: GdUnitAssert = assert_bool(shown_after).is_false()
 
 
 func test_shield_raises_breaks_and_drops() -> void:
