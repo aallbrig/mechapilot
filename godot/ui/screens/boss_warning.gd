@@ -1,28 +1,19 @@
 class_name BossWarning
 extends UiScreen
 ## The Boss Warning (#73): a flashing "WARNING" banner with the boss's name
-## and a red edge vignette, over the HUD, for the warning's duration.
+## over the HUD, for the warning's duration. Its edge is the ScreenOverlay's
+## boss edge (#183), drawn under the screens so the HUD is never tinted.
 
 const FLASH_PERIOD: float = 0.5
 const FLASH_LOW_ALPHA: float = 0.25
-const VIGNETTE_COLOR: Color = Color(1.0, 0.05, 0.1, 0.55)
-const VIGNETTE_INNER: float = 0.55
 
 var _banner: Label
 var _boss_name: Label
-var _vignette: TextureRect
 var _flash: Tween
 var _duration: float = 0.0
 
 
 func _ready() -> void:
-	_vignette = TextureRect.new()
-	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vignette.stretch_mode = TextureRect.STRETCH_SCALE
-	_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_vignette.texture = _edge_texture()
-	add_child(_vignette)
 	var content: VBoxContainer = UiBuild.column(8)
 	UiBuild.centered(self).add_child(content)
 	_banner = UiBuild.label("WARNING", &"BannerLabel")
@@ -67,16 +58,3 @@ func _on_leave() -> void:
 		_flash.kill()
 		_flash = null
 	_banner.modulate.a = 1.0
-
-
-static func _edge_texture() -> GradientTexture2D:
-	var gradient: Gradient = Gradient.new()
-	gradient.set_color(0, Color(VIGNETTE_COLOR, 0.0))
-	gradient.set_offset(0, VIGNETTE_INNER)
-	gradient.set_color(1, VIGNETTE_COLOR)
-	var texture: GradientTexture2D = GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	return texture
