@@ -177,3 +177,140 @@ test_site_observe_fails_closed_when_load_never_fires() {
   out="$(SITE_OBSERVE_FAULT=hang SITE_OBSERVE_LOAD_TIMEOUT_MS=3000 observe_out "${site}")"
   case "${out}" in "2 "*"load event did not fire"*) ;; *) return 1 ;; esac
 }
+
+# ---- #179: an error while shutting down must never turn into a pass ----
+# Removing Chrome's profile once raced Chrome's still-running processes
+# (ENOTEMPTY). The error was swallowed during shutdown and Node exited 0, even
+# after printing a finding. SITE_OBSERVE_FAULT=profile makes that removal fail
+# every time, so these tests need no load to catch it.
+
+test_site_observe_fails_closed_when_profile_cleanup_fails() {
+  site="$(clean_site)"
+  expect_observe_fault profile "${site}" "could not remove the Chrome profile"
+}
+
+test_site_observe_keeps_finding_when_profile_cleanup_fails() {
+  site="$(printf '%s' '<script>document.title="x"</script>' | observe_page)"
+  expect_observe_fault profile "${site}" "script parsed" "could not remove the Chrome profile"
+}
+
+test_site_observe_fails_closed_when_load_and_cleanup_both_fail() {
+  site="$(clean_site)"
+  SITE_OBSERVE_LOAD_TIMEOUT_MS=3000 expect_observe_fault hang,profile "${site}" "load event did not fire" "could not remove the Chrome profile"
+}
+
+# $1: SITE_OBSERVE_FAULT, $2: site dir, then texts the output must contain.
+# The exit status must be 2.
+expect_observe_fault() {
+  fault="$1"
+  out="$(SITE_OBSERVE_FAULT="${fault}" observe_out "$2")"
+  shift 2
+  ok=1
+  case "${out}" in "2 "*) ;; *) ok=0 ;; esac
+  for text in "$@"; do
+    case "${out}" in *"${text}"*) ;; *) ok=0 ;; esac
+  done
+  if [ "${ok}" -eq 0 ]; then
+    printf 'expected exit 2 with "%s" (SITE_OBSERVE_FAULT=%s), got: %s\n' "$*" "${fault}" "${out}" >&2
+    return 1
+  fi
+}
+
+# ---- #117, #179: the verdict holds under CPU load ----
+
+# Start $1 CPU burners. Only their PIDs are ever killed (stop_burners), also
+# if the test exits early.
+start_burners() {
+  burners=""
+  n=0
+  while [ "${n}" -lt "$1" ]; do
+    yes >/dev/null &
+    burners="${burners} $!"
+    n=$((n + 1))
+  done
+  trap stop_burners EXIT
+}
+
+stop_burners() {
+  for pid in ${burners}; do
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+  done
+  burners=""
+}
+
+# Print a new site dir holding fixture $1:
+#   clean   a static page and image: exit 0
+#   script  an inline script: exit 1, "script parsed"
+#   nul     the NUL-before-script PoC (#117): exit 1, "script parsed"
+#   abrupt  the abrupt-comment PoC: exit 1, "script parsed"
+load_fixture() {
+  case "$1" in
+  clean) clean_site ;;
+  script) printf '%s' '<script>document.title="x"</script>' | observe_page ;;
+  nul) printf 'x\000<script>document.title="x"</script>' | observe_page ;;
+  abrupt) printf '%s' '<!--><script>document.title="x"</script><!-- x -->' | observe_page ;;
+  *) return 64 ;;
+  esac
+}
+
+# Print argument $1 of the arguments after it (1-based).
+nth_arg() {
+  shift "$1"
+  printf '%s' "$1"
+}
+
+# $1 burners, $2 runs, $3 runs at a time, then fixture names to cycle through.
+# Run site-observe under CPU load and judge every run on its own: its exit
+# status must match its log. A finding fixture exits 1 and prints "script
+# parsed"; a clean one exits 0 and prints no "site-observe:" line.
+observe_under_load() {
+  burn="$1"
+  runs="$2"
+  par="$3"
+  shift 3
+  results="$(mktemp -d)"
+  start_burners "${burn}"
+  i=0
+  while [ "${i}" -lt "${runs}" ]; do
+    batch=""
+    j=0
+    while [ "${j}" -lt "${par}" ] && [ "${i}" -lt "${runs}" ]; do
+      k=$((i % $# + 1))
+      fixture="$(nth_arg "${k}" "$@")"
+      site="$(load_fixture "${fixture}")"
+      observe_out "${site}" >"${results}/${i}.${fixture}" &
+      batch="${batch} $!"
+      i=$((i + 1))
+      j=$((j + 1))
+    done
+    for pid in ${batch}; do wait "${pid}" || true; done
+  done
+  stop_burners
+  seen=0
+  bad=0
+  for f in "${results}"/*; do
+    seen=$((seen + 1))
+    out="$(cat "${f}")"
+    case "${f##*.}:${out}" in
+    clean:"0 "*"site-observe:"*) ok=0 ;;
+    clean:"0 "*) ok=1 ;;
+    script:"1 "*"script parsed"* | nul:"1 "*"script parsed"* | abrupt:"1 "*"script parsed"*) ok=1 ;;
+    *) ok=0 ;;
+    esac
+    if [ "${ok}" -eq 0 ]; then
+      printf 'run %s: exit status does not match its log: %s\n' "${f##*/}" "${out}" >&2
+      bad=$((bad + 1))
+    fi
+  done
+  rm -rf "${results}"
+  [ "${seen}" -eq "${runs}" ] && [ "${bad}" -eq 0 ]
+}
+
+test_site_observe_verdict_matches_its_log_under_load() {
+  observe_under_load 8 20 8 script clean
+}
+
+test_site_observe_stable_under_load() {
+  observe_under_load 8 20 8 nul abrupt
+}

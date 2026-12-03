@@ -5,13 +5,20 @@
 // Usage: node scripts/site-observe.mjs <chrome-path> <site-root>...
 //
 // Exit status (fail closed):
-//   0  every document was fully observed (load fired, then the whole
+//   0  every document was fully observed (its own load fired, then the whole
 //      observation window passed) and none had a finding
 //   1  at least one document had a finding (and every document was observed)
 //   2  the check could not observe something: Chrome or a renderer crashed,
 //      a target detached, a load did not fire in time, a CDP call timed out,
-//      the CDP connection closed, the run exceeded its wall-clock limit, or
-//      any internal error. A broken observation never passes.
+//      the CDP connection closed, the run exceeded its wall-clock limit, the
+//      Chrome profile could not be removed, or any internal error, including
+//      one thrown while shutting down. A broken observation never passes.
+//
+// The exit status starts at 2 and can only be raised: 0 or 1 is set once
+// every document is observed, and nothing afterwards can lower it. A path
+// that ends the process without a verdict exits 2, never 0 (#179: an error
+// thrown while shutting down used to be swallowed, and Node then exited 0
+// after printing a finding).
 //
 // Chrome is driven over raw CDP (Node's built-in WebSocket); no automation
 // library runs anything inside the page. Each <site-root> is served on
@@ -33,12 +40,19 @@
 // Chrome's automatic /favicon.ico probe for documents that declare no icon
 // (standalone SVG/XML) is not a finding.
 //
+// The observation window opens on the load lifecycle event of the navigation
+// this script started (matched by its loaderId), never on a load event of the
+// tab's initial about:blank document.
+//
 // Test-only knobs (they can only make a run fail, never pass):
 //   SITE_OBSERVE_LOAD_TIMEOUT_MS  shorten the load timeout
-//   SITE_OBSERVE_FAULT=renderer|browser  crash the renderer / kill Chrome
-//                                        after the first document loads
-//   SITE_OBSERVE_FAULT=hang              hold every subresource request open
-//                                        forever, as a stuck server would
+//   SITE_OBSERVE_FAULT            a comma-separated list of:
+//     renderer|browser  crash the renderer / kill Chrome after the first
+//                       document loads
+//     hang              hold every subresource request open forever, as a
+//                       stuck server would
+//     profile           fail to remove the Chrome profile at shutdown, as
+//                       Chrome's still-running processes once did (ENOTEMPTY)
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { mkdtemp, readdir } from "node:fs/promises";
@@ -50,7 +64,7 @@ const SETTLE_MS = 2500;
 const LOAD_TIMEOUT_MS = Math.min(Number(process.env.SITE_OBSERVE_LOAD_TIMEOUT_MS) || 20000, 20000);
 const CDP_TIMEOUT_MS = 15000;
 const RUN_TIMEOUT_MS = 10 * 60 * 1000;
-const FAULT = process.env.SITE_OBSERVE_FAULT ?? "";
+const FAULTS = new Set((process.env.SITE_OBSERVE_FAULT ?? "").split(",").filter(Boolean));
 const DOC_EXTS = new Set([".html", ".svg", ".xml"]);
 // Chrome's XML tree viewer (third_party/blink/renderer/core/xml/xml_viewer.css)
 // draws its expand/collapse arrows with exactly these two data: URLs.
@@ -60,40 +74,98 @@ const XML_VIEWER_ICONS = new Set([
 ]);
 
 // ---- fail-closed process state ----
+// Until a verdict is reached, every way out of the process exits 2.
+process.exitCode = 2;
 const servers = new Set();
 let chrome = null;
-let shuttingDown = false;
+let shutdown = null; // set once the run has ended and cleanup has begun
+let verdict = -1; // the exit status decided so far; -1 while undecided
 
-function cleanup() {
-  if (shuttingDown) return;
-  shuttingDown = true;
+// Decide an exit status of at least `code`. A decided status is never lowered.
+function raise(code) {
+  verdict = Math.max(verdict, code);
+  process.exitCode = verdict;
+}
+
+// Kill Chrome and every helper process it started: Chrome leads its own
+// process group (see launchChrome).
+function killChrome() {
+  if (!chrome || chrome.proc.exitCode !== null || chrome.proc.signalCode !== null) return;
+  try {
+    process.kill(-chrome.proc.pid, "SIGKILL");
+  } catch {
+    chrome.proc.kill("SIGKILL");
+  }
+}
+
+// Close the servers, kill Chrome, wait for its exit event, then remove its
+// profile. Removing the profile before Chrome has exited raced its processes,
+// which still write into it (ENOTEMPTY). A profile that cannot be removed
+// fails the run.
+async function cleanup() {
   for (const s of servers) {
     s.closeAllConnections?.();
     s.close();
   }
   servers.clear();
-  if (chrome && chrome.proc.exitCode === null) chrome.proc.kill("SIGKILL");
-  if (chrome) rmSync(chrome.profile, { recursive: true, force: true });
+  if (!chrome) return;
+  killChrome();
+  await chrome.exited;
+  try {
+    if (FAULTS.has("profile")) throw new Error("ENOTEMPTY (SITE_OBSERVE_FAULT=profile)");
+    rmSync(chrome.profile, { recursive: true, force: true });
+  } catch (err) {
+    console.error(`site-observe: could not observe: could not remove the Chrome profile: ${err.message}`);
+    raise(2);
+  }
 }
 
-// Exit 2: something could not be observed.
+// End the run with at least exit status `code`. The first call shuts down;
+// a later call can only raise the status. The process exits with
+// process.exitCode once cleanup has finished, whatever cleanup does.
+function finish(code) {
+  raise(code);
+  if (shutdown) return;
+  shutdown = cleanup()
+    .catch((err) => {
+      console.error(`site-observe: could not observe: internal error while shutting down: ${err?.stack ?? err}`);
+      raise(2);
+    })
+    .finally(() => process.exit());
+}
+
+// Exit 2: something could not be observed. Once the run is shutting down,
+// Chrome exiting and the CDP connection closing are its own doing.
 function unobservable(reason) {
-  if (shuttingDown) return; // normal exit already in progress
+  if (shutdown) return;
   console.error(`site-observe: could not observe: ${reason}`);
-  cleanup();
-  process.exit(2);
+  finish(2);
 }
 
-process.on("uncaughtException", (err) => unobservable(`internal error: ${err?.stack ?? err}`));
-process.on("unhandledRejection", (err) => unobservable(`internal error: ${err?.stack ?? err}`));
-const runTimer = setTimeout(() => unobservable(`run exceeded ${RUN_TIMEOUT_MS} ms`), RUN_TIMEOUT_MS);
-if (typeof WebSocket !== "function") unobservable("this Node has no global WebSocket (needs the pinned Node 24)");
-
-const [chromePath, ...roots] = process.argv.slice(2);
-if (!chromePath || roots.length === 0) {
-  console.error("usage: site-observe.mjs <chrome-path> <site-root>...");
-  process.exit(64);
+// An internal error fails the run, even one thrown during shutdown.
+function internalError(err) {
+  if (shutdown && verdict === 2) return; // already failing closed
+  console.error(`site-observe: could not observe: internal error: ${err?.stack ?? err}`);
+  finish(2);
 }
+
+// Thrown out of the main flow when a document cannot be observed.
+class Unobservable extends Error {}
+
+process.on("uncaughtException", internalError);
+process.on("unhandledRejection", internalError);
+// Chrome is in its own process group, so a terminal's or a timeout wrapper's
+// group signal no longer reaches it: end the run (exit 2) and kill it here.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => unobservable(`interrupted by ${signal}`));
+}
+// Last resort on every exit path: never leave Chrome running.
+process.on("exit", killChrome);
+const runTimer = setTimeout(() => {
+  console.error(`site-observe: could not observe: run exceeded ${RUN_TIMEOUT_MS} ms`);
+  raise(2);
+  process.exit();
+}, RUN_TIMEOUT_MS);
 
 async function walk(dir) {
   const out = [];
@@ -111,7 +183,7 @@ function serve(root) {
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
 }
 
-async function launchChrome() {
+async function launchChrome(chromePath) {
   const profile = await mkdtemp(join(tmpdir(), "site-observe-"));
   const proc = spawn(
     chromePath,
@@ -128,9 +200,15 @@ async function launchChrome() {
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    // detached: Chrome leads a new process group, so killChrome reaches its
+    // helper processes too.
+    { stdio: ["ignore", "ignore", "pipe"], detached: true },
   );
-  chrome = { proc, profile };
+  const exited = new Promise((ok) => {
+    proc.once("exit", ok);
+    proc.once("error", ok);
+  });
+  chrome = { proc, profile, exited };
   proc.on("exit", (code, signal) => unobservable(`Chrome exited (code ${code}, signal ${signal})`));
   proc.on("error", (err) => unobservable(`Chrome failed to start: ${err.message}`));
   const wsUrl = await new Promise((ok) => {
@@ -204,8 +282,13 @@ async function observe(cdp, origin, url, isXml) {
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   const contexts = new Map(); // executionContextId -> auxData
-  let mainFrameId = "";
+  // The navigation this function starts, from Page.navigate's reply. Commit
+  // and load events can arrive before that reply, so both are recorded by
+  // loaderId and matched once the reply names it.
+  let navLoaderId = "";
   let loaded = false;
+  const committedLoaders = new Set();
+  const loadedLoaders = new Set();
   let resolveLoad = () => {};
   const loadFired = new Promise((ok) => {
     resolveLoad = ok;
@@ -223,8 +306,13 @@ async function observe(cdp, origin, url, isXml) {
       case "Inspector.detached":
         unobservable(`inspector detached: ${p.reason} (${url})`);
         break;
-      case "Page.loadEventFired":
-        resolveLoad();
+      case "Page.lifecycleEvent":
+        // Only the main frame's own load counts; a page target's main frame
+        // id is its target id.
+        if (p.name === "load" && p.frameId === targetId) {
+          loadedLoaders.add(p.loaderId);
+          if (navLoaderId && p.loaderId === navLoaderId) resolveLoad();
+        }
         break;
       case "Runtime.executionContextCreated":
         contexts.set(p.context.id, p.context.auxData ?? {});
@@ -263,7 +351,7 @@ async function observe(cdp, origin, url, isXml) {
         }
         break;
       case "Fetch.requestPaused": {
-        if (FAULT === "hang" && p.request.url !== url) break; // never answered
+        if (FAULTS.has("hang") && p.request.url !== url) break; // never answered
         const allowed = p.request.url.startsWith(origin + "/");
         const method = allowed ? "Fetch.continueRequest" : "Fetch.failRequest";
         const params = allowed ? { requestId: p.requestId } : { requestId: p.requestId, errorReason: "BlockedByClient" };
@@ -274,7 +362,7 @@ async function observe(cdp, origin, url, isXml) {
       case "Page.frameNavigated":
         if (!p.frame.parentId) {
           if (loaded) problems.push(`navigated away to ${p.frame.url}`);
-          mainFrameId = p.frame.id;
+          committedLoaders.add(p.frame.loaderId);
         }
         break;
       case "Page.frameRequestedNavigation":
@@ -286,28 +374,32 @@ async function observe(cdp, origin, url, isXml) {
     }
   };
   cdp.on(onEvent);
+  let loadTimer = null;
   try {
     for (const domain of ["Inspector", "Page", "Runtime", "Debugger", "Network", "Log"]) {
       await cdp.send(`${domain}.enable`, {}, sessionId);
     }
+    await cdp.send("Page.setLifecycleEventsEnabled", { enabled: true }, sessionId);
     await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     const nav = await cdp.send("Page.navigate", { url }, sessionId);
     if (nav.errorText) problems.push(`navigation failed: ${nav.errorText}`);
-    let loadTimer = null;
-    await Promise.race([
-      loadFired,
-      new Promise((ok) => {
-        loadTimer = setTimeout(() => unobservable(`load event did not fire within ${LOAD_TIMEOUT_MS} ms (${url})`), LOAD_TIMEOUT_MS);
-        loadFired.then(ok);
-      }),
-    ]);
-    clearTimeout(loadTimer);
+    if (!nav.loaderId) throw new Unobservable(`navigation started no document (${url})`);
+    navLoaderId = nav.loaderId;
+    if (loadedLoaders.has(navLoaderId)) resolveLoad();
+    await new Promise((ok, fail) => {
+      loadTimer = setTimeout(
+        () => fail(new Unobservable(`load event did not fire within ${LOAD_TIMEOUT_MS} ms (${url})`)),
+        LOAD_TIMEOUT_MS,
+      );
+      loadFired.then(ok);
+    });
     loaded = true;
-    if (FAULT === "renderer") await cdp.send("Page.crash", {}, sessionId).catch(() => {});
-    if (FAULT === "browser") chrome.proc.kill("SIGKILL");
+    if (FAULTS.has("renderer")) await cdp.send("Page.crash", {}, sessionId).catch(() => {});
+    if (FAULTS.has("browser")) chrome.proc.kill("SIGKILL");
     await new Promise((ok) => setTimeout(ok, SETTLE_MS));
-    if (!mainFrameId) unobservable(`document never committed (${url})`);
+    if (!committedLoaders.has(navLoaderId)) throw new Unobservable(`document never committed (${url})`);
   } finally {
+    clearTimeout(loadTimer);
     cdp.off(onEvent);
   }
   await cdp.send("Target.closeTarget", { targetId });
@@ -315,33 +407,44 @@ async function observe(cdp, origin, url, isXml) {
   return problems;
 }
 
-const wsUrl = await launchChrome();
-const cdp = connect(wsUrl);
-await cdp.opened;
-// Browser-level target events (crash, detach) arrive on the root session.
-await cdp.send("Target.setDiscoverTargets", { discover: true });
-let failed = 0;
-let observed = 0;
-for (const rootArg of roots) {
-  const root = resolve(rootArg);
-  const server = await serve(root);
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  for (const file of (await walk(root)).sort()) {
-    if (!DOC_EXTS.has(extname(file).toLowerCase())) continue;
-    const rel = relative(root, file).split(sep).map(encodeURIComponent).join("/");
-    const isXml = extname(file).toLowerCase() === ".xml";
-    const problems = await observe(cdp, origin, `${origin}/${rel}`, isXml);
-    observed += 1;
-    for (const p of problems) console.error(`site-observe: ${rootArg}/${relative(root, file)}: ${p}`);
-    if (problems.length > 0) failed += 1;
+async function main() {
+  const [chromePath, ...roots] = process.argv.slice(2);
+  if (!chromePath || roots.length === 0) {
+    console.error("usage: site-observe.mjs <chrome-path> <site-root>...");
+    process.exit(64);
   }
-  servers.delete(server);
-  server.closeAllConnections?.();
-  server.close();
+  if (typeof WebSocket !== "function") throw new Unobservable("this Node has no global WebSocket (needs the pinned Node 24)");
+  const wsUrl = await launchChrome(chromePath);
+  const cdp = connect(wsUrl);
+  await cdp.opened;
+  // Browser-level target events (crash, detach) arrive on the root session.
+  await cdp.send("Target.setDiscoverTargets", { discover: true });
+  let failed = 0;
+  let observed = 0;
+  for (const rootArg of roots) {
+    const root = resolve(rootArg);
+    const server = await serve(root);
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    for (const file of (await walk(root)).sort()) {
+      if (!DOC_EXTS.has(extname(file).toLowerCase())) continue;
+      const rel = relative(root, file).split(sep).map(encodeURIComponent).join("/");
+      const isXml = extname(file).toLowerCase() === ".xml";
+      const problems = await observe(cdp, origin, `${origin}/${rel}`, isXml);
+      observed += 1;
+      for (const p of problems) console.error(`site-observe: ${rootArg}/${relative(root, file)}: ${p}`);
+      if (problems.length > 0) failed += 1;
+    }
+    servers.delete(server);
+    server.closeAllConnections?.();
+    server.close();
+  }
+  clearTimeout(runTimer);
+  if (observed === 0) throw new Unobservable("no documents found");
+  console.log(`site-observe: ${observed} documents fully observed in Chrome, ${failed} with findings`);
+  finish(failed > 0 ? 1 : 0);
 }
-clearTimeout(runTimer);
-if (observed === 0) unobservable("no documents found");
-console.log(`site-observe: ${observed} documents fully observed in Chrome, ${failed} with findings`);
-const code = failed > 0 ? 1 : 0;
-cleanup();
-process.exit(code);
+
+main().catch((err) => {
+  if (err instanceof Unobservable) unobservable(err.message);
+  else internalError(err);
+});
