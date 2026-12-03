@@ -34,4 +34,4 @@ The site shows only what the game really looks like. Every clip and still on it 
 - Rerun it after any visible change to the game: art, HUD, effects, skies, Levels or the Title.
 - Never commit media that did not come from `task site:demo`. Never raise a byte budget in `scripts/site-demo/capture` to make a take fit: shorten `CLIP_SECONDS` instead.
 - The hero video is click-to-play with native controls. html-validate's `no-autoplay` rule (accessibility) forbids autoplay; keep it that way.
-- New media files need a row in `CREDITS.md`. The license on the owner's work is the owner's decision: ask, don't choose one.
+- New media files need a row in `CREDITS.md` with a blank License cell: the owner has not chosen a license for their own work, and only the owner may.
