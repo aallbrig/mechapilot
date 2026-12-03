@@ -1,0 +1,179 @@
+#!/bin/sh
+# Tests for scripts/site-health (tests/e2e/site-health.mjs): each builds a
+# small site in a temp dir, crawls it in headless Chromium and asserts the exit
+# status and the problem reported. Nothing leaves the loopback interface:
+# "example.invalid" is never contacted (external links are skipped, or the
+# URL is the build's own canonical base and is checked against the local copy).
+
+# A healthy site in a fresh temp dir (set as d): a home page whose structured
+# data names the game, a Play link and an anchor link, a sitemap, and a game
+# page with a canvas. $1 is extra home-page body markup.
+healthy_site() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  mkdir -p "${d}/game"
+  cat >"${d}/index.html" <<EOF
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>t</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","potentialAction":{"@type":"PlayAction","target":"game/"}}</script>
+</head><body><h1 id="top-of-page">Hi</h1>
+<a href="game/">Play</a> <a href="#top-of-page">Up</a>
+${1:-}
+</body></html>
+EOF
+  printf '%s\n' '<?xml version="1.0" encoding="utf-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>./</loc></url></urlset>' >"${d}/sitemap.xml"
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body><canvas width="8" height="8"></canvas></body></html>' >"${d}/game/index.html"
+}
+
+# health [args...]: run site-health with CI unset; sets rc and out.
+health() {
+  rc=0
+  out="$(CI='' scripts/site-health "$@" 2>&1)" || rc=$?
+}
+
+# expect <rc> <text>: the last run exited <rc> and printed <text>.
+expect() {
+  if [ "${rc}" -eq "$1" ]; then
+    case "${out}" in *"$2"*) return 0 ;; *) ;; esac
+  fi
+  printf 'expected exit %s with "%s", got %s:\n%s\n' "$1" "$2" "${rc}" "${out}" >&2
+  return 1
+}
+
+test_site_health_passes_a_healthy_site() {
+  healthy_site
+  health "${d}"
+  expect 0 "1 game page(s) booted" || return 1
+  expect 0 "healthy"
+}
+
+test_site_health_reports_a_broken_internal_link() {
+  healthy_site '<a href="missing/">Gone</a>'
+  health "${d}"
+  expect 1 "missing/ (HTTP 404)"
+}
+
+test_site_health_reports_a_missing_anchor() {
+  healthy_site '<a href="#nowhere">Nowhere</a>'
+  health "${d}"
+  expect 1 "broken anchor:"
+}
+
+test_site_health_reports_a_console_error() {
+  healthy_site '<script>console.error("boom")</script>'
+  health "${d}"
+  expect 1 "console error: boom"
+}
+
+test_site_health_reports_a_failed_request() {
+  healthy_site '<img alt="" src="missing.png">'
+  health "${d}"
+  expect 1 "HTTP 404: http://127.0.0.1:"
+}
+
+test_site_health_crawls_pages_listed_only_in_the_sitemap() {
+  healthy_site
+  mkdir -p "${d}/hidden"
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>h</title></head><body><script>console.error("hidden boom")</script></body></html>' >"${d}/hidden/index.html"
+  printf '%s\n' '<?xml version="1.0" encoding="utf-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>./</loc></url><url><loc>./hidden/</loc></url></urlset>' >"${d}/sitemap.xml"
+  health "${d}"
+  expect 1 "console error: hidden boom"
+}
+
+test_site_health_reports_a_missing_sitemap() {
+  healthy_site
+  rm "${d}/sitemap.xml"
+  health "${d}"
+  expect 1 "sitemap.xml (HTTP 404)"
+}
+
+test_site_health_requires_a_play_link() {
+  healthy_site
+  sed 's|<a href="game/">Play</a>||' "${d}/index.html" >"${d}/x" && mv "${d}/x" "${d}/index.html"
+  health "${d}"
+  expect 1 "no Play link"
+}
+
+test_site_health_requires_a_game() {
+  healthy_site
+  sed 's|"potentialAction":{"@type":"PlayAction","target":"game/"}|"name":"x"|' "${d}/index.html" >"${d}/x" && mv "${d}/x" "${d}/index.html"
+  health "${d}"
+  expect 1 "no game"
+}
+
+test_site_health_requires_the_game_canvas() {
+  healthy_site
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body>no canvas</body></html>' >"${d}/game/index.html"
+  health "${d}"
+  expect 1 "the game canvas did not appear"
+}
+
+test_site_health_reports_a_game_console_error() {
+  healthy_site
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body><canvas width="8" height="8"></canvas><script>setTimeout(() => console.error("game boom"), 1000)</script></body></html>' >"${d}/game/index.html"
+  health "${d}"
+  expect 1 "console error: game boom"
+}
+
+test_site_health_reports_a_missing_game() {
+  healthy_site
+  rm -r "${d}/game"
+  health "${d}"
+  expect 1 "no game here: run task godot:export:web"
+}
+
+test_site_health_serves_a_tree_at_its_mount() {
+  healthy_site
+  health --mount /mechapilot/ "${d}"
+  expect 0 "/mechapilot/" || return 1
+  expect 0 "healthy"
+}
+
+test_site_health_checks_canonical_urls_against_the_build() {
+  healthy_site '<link rel="canonical" href="https://example.invalid/site/"><img alt="" src="https://example.invalid/site/gone.png">'
+  health "${d}"
+  expect 1 "gone.png (HTTP 404)"
+}
+
+test_site_health_skips_external_links_by_default() {
+  healthy_site '<a href="https://example.invalid/elsewhere">Elsewhere</a>'
+  health "${d}"
+  expect 0 "1 external links skipped (no --external)"
+}
+
+test_site_health_reports_an_unreachable_external_link() {
+  healthy_site '<a href="http://127.0.0.1:9/">Down</a>'
+  health --external "${d}"
+  expect 1 "broken link: http://127.0.0.1:9/"
+}
+
+test_site_health_refuses_remote_targets_under_ci() {
+  rc=0
+  CI=true scripts/site-health https://example.invalid/ >/dev/null 2>&1 || rc=$?
+  [ "${rc}" -eq 3 ] || return 1
+  healthy_site
+  rc=0
+  CI=true scripts/site-health --external "${d}" >/dev/null 2>&1 || rc=$?
+  [ "${rc}" -eq 3 ]
+}
+
+test_site_health_fails_when_the_base_is_unreachable() {
+  health http://127.0.0.1:9/
+  expect 2 "could not run"
+}
+
+# The development environment (hugo server) serves build/web at /game/, so
+# the dev server's Play links open the game: built from a copy of site/ next
+# to a stand-in export, then crawled.
+test_site_dev_server_serves_the_game_at_the_play_link() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+  cp -R site "${d}/site"
+  rm -rf "${d}/site/public" "${d}/site/resources"
+  mkdir -p "${d}/build/web"
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body><canvas id="canvas" width="8" height="8"></canvas></body></html>' >"${d}/build/web/index.html"
+  hugo build --source "${d}/site" --environment development --quiet || return 1
+  [ -f "${d}/build/site/development/game/index.html" ] || return 1
+  health "${d}/build/site/development"
+  expect 0 "1 game page(s) booted" || return 1
+  expect 0 "healthy"
+}

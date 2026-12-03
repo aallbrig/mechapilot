@@ -5,7 +5,7 @@ description: Measured evaluation of one web page (a local build, the QA Environm
 
 # Website evaluation
 
-Measure first, then judge. `scripts/website-eval/collect` runs the pinned tools against one page and `scripts/website-eval/score` turns their output into verdicts with the fixed thresholds in `scripts/website-eval/rules.jq`. Your assessment explains the report; every number and verdict you write comes from it.
+Measure first, then judge. `scripts/website-eval/collect` runs the pinned tools against one page and `scripts/website-eval/score` turns their output into verdicts with the fixed thresholds in `scripts/website-eval/rules.jq`. Your assessment explains the report; every number and verdict you write comes from it. For "is anything broken?" (console errors, failed requests, broken links, a Play link that does not boot) across every page, use the `site-health` skill.
 
 ## Steps
 
