@@ -112,11 +112,11 @@ void fragment() {
 	body = mix(body, at_luminance(accent, target), rim);
 	// Glowing parts glow less on a dark enemy, so its silhouette stays dark.
 	float glow = (1.0 - COLOR.a) * (dark ? 0.3 : 1.0);
-	vec3 shown = mix(to_srgb(body), COLOR.rgb * glow_energy, glow);
+	ALBEDO = mix(to_srgb(body), COLOR.rgb * glow_energy, glow);
 	// The rim's glow: only a light enemy's, which is already brighter than its sky.
-	shown += dark ? vec3(0.0) : to_srgb(at_luminance(accent, target)) * rim * rim_glow;
-	shown = mix(shown, burn_color * burn_energy, burn);
-	ALBEDO = mix(shown, vec3(1.0), fx_flash_amount());
+	ALBEDO += dark ? vec3(0.0) : to_srgb(at_luminance(accent, target)) * rim * rim_glow;
+	ALBEDO = mix(ALBEDO, burn_color * burn_energy, burn);
+	ALBEDO = mix(ALBEDO, vec3(1.0), fx_flash_amount());
 	// Drawn with the transparent objects, after the screen copy it reads.
 	ALPHA = 1.0;
 }
