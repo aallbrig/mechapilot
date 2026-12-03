@@ -130,11 +130,16 @@ func advance(delta: float, target_position: Vector3, target_velocity: Vector3) -
 	_place()
 
 
-## Add screen shake (0..1); it decays on its own. `roll` also rolls the view.
+## Add screen shake (0..1); it decays on its own. `roll` also rolls the view,
+## and rolling trauma (hits, deaths, boss beats) adds up. Trauma without roll
+## (kills, a squadron wiped out) only raises the shake to `amount`, so a kill
+## streak shakes no more than one kill (#174).
 func add_trauma(amount: float, roll: bool) -> void:
-	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 	if roll:
+		_trauma = clampf(_trauma + amount, 0.0, 1.0)
 		_roll_trauma = clampf(_roll_trauma + amount, 0.0, 1.0)
+	else:
+		_trauma = clampf(maxf(_trauma, amount), 0.0, 1.0)
 
 
 ## Narrow the FOV by `degrees` for a moment.

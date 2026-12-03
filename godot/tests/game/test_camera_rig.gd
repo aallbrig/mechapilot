@@ -191,3 +191,41 @@ func test_shake_scales_with_view_height() -> void:
 	var _same_share: GdUnitAssert = assert_array(different).is_empty()
 	var _shakes: GdUnitAssert = assert_float(peak).is_greater(0.0)
 	var _bounded: GdUnitAssert = assert_float(peak).is_less_equal(CameraRig.SHAKE_VIEW_SHARE)
+
+
+## The rig's shake shares (shake_view_share) over `frames` ticks after `hits`
+## trauma requests of `amount`, all in the same frame.
+func _shares_after(amount: float, roll: bool, hits: int, frames: int) -> Array[float]:
+	var rig: CameraRig = CameraRig.new()
+	add_child(rig)
+	rig.set_view_aspect(1280.0 / 720.0)
+	rig.snap_to(Vector3.ZERO)
+	for _i: int in hits:
+		rig.add_trauma(amount, roll)
+	var shares: Array[float] = []
+	for _i: int in frames:
+		rig.advance(TICK, Vector3.ZERO, Vector3.ZERO)
+		shares.append(rig.shake_view_share())
+	rig.free()
+	return shares
+
+
+## #174: a kill streak shakes no more than one kill. Trauma without roll (kills,
+## a squadron wiped out) raises the shake to its level instead of adding to it,
+## so the fixed kill shake cannot grow into a combo shake through stacking. Hits,
+## deaths and boss beats (with roll) still add up.
+func test_kill_shake_does_not_stack() -> void:
+	var one_kill: Array[float] = _shares_after(CameraJuice.KILL_TRAUMA, false, 1, 20)
+	var streak: Array[float] = _shares_after(CameraJuice.KILL_TRAUMA, false, 5, 20)
+	var one_hit: Array[float] = _shares_after(CameraJuice.HIT_TRAUMA, true, 1, 20)
+	var two_hits: Array[float] = _shares_after(CameraJuice.HIT_TRAUMA, true, 2, 20)
+	var _streak_is_one_kill: GdUnitAssert = assert_array(streak).is_equal(one_kill)
+	var _shakes: GdUnitAssert = assert_float(_peak(one_kill)).is_greater(0.0)
+	var _hits_add: GdUnitAssert = assert_float(_peak(two_hits)).is_greater(_peak(one_hit) * 1.5)
+
+
+func _peak(shares: Array[float]) -> float:
+	var peak: float = 0.0
+	for share: float in shares:
+		peak = maxf(peak, share)
+	return peak
