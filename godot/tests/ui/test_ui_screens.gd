@@ -167,11 +167,10 @@ func test_screen_effects_setting_is_stored_and_shown() -> void:
 	_h.ui.open(&"settings")
 	var screen: SettingsScreen = _h.screen(&"Settings") as SettingsScreen
 	var effects: HSlider = screen.controls()[&"effects"] as HSlider
-	var label: Label = effects.get_parent().get_child(effects.get_index() - 1) as Label
-	var full_text: String = label.text
+	var full_text: String = screen.effects_text()
 	effects.value = GameSettings.SCREEN_EFFECTS_LOW
 	var stored: int = _h.settings.current().screen_effects
-	var low_text: String = label.text
+	var low_text: String = screen.effects_text()
 	var reloaded: Settings = Settings.new(_h.bus, _h.settings_store)
 	reloaded.restore()
 	var restored: int = reloaded.current().screen_effects

@@ -60,14 +60,13 @@ func _ready() -> void:
 		GameSettings.MAX_TOUCH_STICK_OPACITY,
 		OPACITY_STEP
 	)
-	_effects = _slider(
-		sliders,
-		EFFECTS_TEXT % EFFECTS_NAMES[GameSettings.SCREEN_EFFECTS_FULL],
-		GameSettings.SCREEN_EFFECTS_OFF,
-		GameSettings.SCREEN_EFFECTS_FULL,
-		1.0
+	_effects_label = UiBuild.label(
+		EFFECTS_TEXT % EFFECTS_NAMES[GameSettings.SCREEN_EFFECTS_FULL], &"HintLabel"
 	)
-	_effects_label = sliders.get_child(sliders.get_child_count() - 2) as Label
+	sliders.add_child(_effects_label)
+	_effects = _slider(
+		sliders, "", GameSettings.SCREEN_EFFECTS_OFF, GameSettings.SCREEN_EFFECTS_FULL, 1.0
+	)
 	_shake = _toggle(toggles, "Screen shake")
 	_reduced_motion = _toggle(toggles, "Reduced motion")
 	_hints = _toggle(toggles, "Tutorial hints")
@@ -109,6 +108,11 @@ func _fit() -> void:
 ## How many columns the controls use now.
 func column_count() -> int:
 	return _columns.columns
+
+
+## The Screen effects slider's label, e.g. "Screen effects: Full".
+func effects_text() -> String:
+	return _effects_label.text
 
 
 func handle_cancel() -> bool:
@@ -177,8 +181,10 @@ func _on_reset() -> void:
 	_bus.profile.announce_settings_reset_requested()
 
 
+## A slider under a `text` label (none when `text` is empty).
 func _slider(parent: Control, text: String, low: float, high: float, step: float) -> HSlider:
-	parent.add_child(UiBuild.label(text, &"HintLabel"))
+	if not text.is_empty():
+		parent.add_child(UiBuild.label(text, &"HintLabel"))
 	var slider: HSlider = HSlider.new()
 	slider.min_value = low
 	slider.max_value = high
