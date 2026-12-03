@@ -4,6 +4,9 @@ extends GdUnitTestSuite
 
 const STEP: float = 1.0 / 60.0
 const SEED: int = 7331
+## Seconds between waves in the tests that time the trickle and the waves
+## apart: over twice what the trickle takes to fill Level 1's live limit.
+const WAVE_GAP: float = 40.0
 
 var _bus: EventBus
 var _levels: Array[LevelDefinition] = []
@@ -12,6 +15,8 @@ var _orders: Array[SpawnOrder] = []
 var _squadron_orders: Array[SpawnOrder] = []
 var _drops: int = 0
 var _next_id: int = 1
+## Ids of the enemies spawned and not yet destroyed, oldest first.
+var _live: Array[int] = []
 
 
 func before_test() -> void:
@@ -19,6 +24,7 @@ func before_test() -> void:
 	_levels = LevelLibrary.all_levels()
 	_orders.clear()
 	_squadron_orders.clear()
+	_live.clear()
 	_drops = 0
 	var subscribed: Array[int] = [
 		_bus.enemy.spawn_requested.connect(_on_spawn_requested),
@@ -37,6 +43,7 @@ func _on_spawn_requested(order: SpawnOrder) -> void:
 		_squadron_orders.append(order)
 	# Like game/: every requested enemy enters play and is reported.
 	_bus.enemy.announce_enemy_spawned(_next_id, order.kind, Vector3.ZERO)
+	_live.append(_next_id)
 	_next_id += 1
 
 
@@ -61,6 +68,18 @@ func _advance(director: SpawnDirector, seconds: float) -> void:
 		left -= STEP
 
 
+## Level 1's spawn tuning with waves far enough apart (WAVE_GAP) for the
+## trickle to fill the live limit first, and one Squadron only after it has:
+## Level 1's own sky fills from the trickle, waves and Squadrons at once
+## (#142), and these tests time each alone.
+func _slow_waves() -> LevelDefinition.SpawnTuning:
+	var level: LevelDefinition = _levels[0]
+	level.spawn.wave_interval = WAVE_GAP
+	level.squadron_first_delay = WAVE_GAP * 0.5
+	level.squadron_interval = WAVE_GAP * 10.0
+	return level.spawn
+
+
 ## Orders made so far that are not Squadron members.
 func _lone_orders() -> int:
 	return _orders.size() - _squadron_orders.size()
@@ -68,9 +87,11 @@ func _lone_orders() -> int:
 
 ## Destroys the oldest live enemy by a shot.
 func _kill_one(kind: EnemyKind.Kind = EnemyKind.Kind.FIGHTER) -> void:
-	_bus.enemy.announce_enemy_destroyed(
-		_next_id - _orders.size(), kind, Vector3.ZERO, DestroyCause.Cause.SHOT
-	)
+	if _live.is_empty():
+		return
+	var oldest: int = _live[0]
+	_live.remove_at(0)
+	_bus.enemy.announce_enemy_destroyed(oldest, kind, Vector3.ZERO, DestroyCause.Cause.SHOT)
 
 
 ## A scripted Skirmish: spawn, kill, spawn more. Returns every order made.
@@ -126,8 +147,8 @@ func test_spawn_director_limit_ramps_with_kills() -> void:
 
 
 func test_spawn_director_respects_live_limit() -> void:
+	var tuning: LevelDefinition.SpawnTuning = _slow_waves()
 	var director: SpawnDirector = _director(1)
-	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval - 1.0)
 	# A Squadron arrived meanwhile: its members count as live and hold the trickle back.
 	var squadron: int = _squadron_orders.size()
@@ -140,8 +161,10 @@ func test_spawn_director_respects_live_limit() -> void:
 
 
 func test_spawn_director_sends_waves_on_interval() -> void:
+	var tuning: LevelDefinition.SpawnTuning = _slow_waves()
+	# Room for both waves on top of the trickle and a Squadron.
+	tuning.limit_max = tuning.pool
 	var director: SpawnDirector = _director(1)
-	var tuning: LevelDefinition.SpawnTuning = _levels[0].spawn
 	_advance(director, tuning.wave_interval + STEP)
 	var first_wave: int = _lone_orders() - floori(tuning.limit_start)
 	_advance(director, tuning.wave_interval)
@@ -150,6 +173,30 @@ func test_spawn_director_sends_waves_on_interval() -> void:
 	var _grows: GdUnitAssert = assert_int(second_wave).is_equal(
 		tuning.wave_size_start + tuning.wave_size_growth
 	)
+
+
+func test_spawn_director_never_exceeds_limit_max_without_kills() -> void:
+	# No kill ever lands (a struggling player): the trickle, waves and
+	# Squadrons together still never hold more than limit_max alive (#142).
+	for level: LevelDefinition in _levels:
+		_orders.clear()
+		_squadron_orders.clear()
+		var director: SpawnDirector = _director(level.number)
+		var most: int = 0
+		for _second: int in 180:
+			_advance(director, 1.0)
+			most = maxi(most, director.live_count())
+		var _capped: GdUnitAssert = (
+			assert_int(most)
+			. override_failure_message(
+				(
+					"Level %d held %d alive, over limit_max %d"
+					% [level.number, most, level.spawn.limit_max]
+				)
+			)
+			. is_less_equal(level.spawn.limit_max)
+		)
+		var _filled: GdUnitAssert = assert_int(most).is_equal(level.spawn.limit_max)
 
 
 func test_spawn_director_picks_only_unlocked_roster_kinds() -> void:

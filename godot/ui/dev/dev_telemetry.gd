@@ -292,6 +292,7 @@ func _log_run(c: EventBus.RunChannel) -> Array[int]:
 		c.boss_gauge_changed.connect(_on_two.bind("run.boss_gauge_changed")),
 		c.level_cleared.connect(_on_one.bind("run.level_cleared")),
 		c.run_ended.connect(_on_one.bind("run.run_ended")),
+		c.kill_counted.connect(_on_two.bind("run.kill_counted")),
 		c.kill_scored.connect(_on_three.bind("run.kill_scored")),
 		c.score_changed.connect(_on_two.bind("run.score_changed")),
 		c.combo_changed.connect(_on_one.bind("run.combo_changed")),

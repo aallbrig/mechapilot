@@ -62,25 +62,25 @@
     "spawn_distance": 25,
     "spawn_distance_jitter": 4,
     "pool": 50,
-    "limit_start": 3.0,
-    "limit_per_kill": 0.38,
+    "limit_start": 6.0,
+    "limit_per_kill": 0.05,
     "limit_max": 13,
     "delay_min": 0.1,
     "delay_max": 0.65,
-    "buffer_start": 0.9,
+    "buffer_start": 0.45,
     "buffer_per_kill": 0.08,
     "buffer_min": 0.0,
     "aggression_start": 0.3,
     "aggression_per_kill": 0.025,
     "aggression_max": 0.8,
-    "wave_interval": 12,
+    "wave_interval": 10,
     "wave_size_start": 4,
-    "wave_size_growth": 3,
+    "wave_size_growth": 1,
     "wave_spread": 0.5
   },
   "squadrons": {
-    "first_delay": 5,
-    "interval": 14,
+    "first_delay": 0,
+    "interval": 12,
     "patterns": [
       {
         "kind": "fighter",
@@ -115,7 +115,9 @@
     "id": "hornet",
     "name": "Hornet",
     "description": "A fast twin-rotor gunship that fires five-way spreads and dashes.",
-    "threshold": 8000,
+    "threshold": 10000,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 300,
     "phases": [
       {

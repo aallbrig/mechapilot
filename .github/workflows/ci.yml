@@ -45,6 +45,7 @@ jobs:
         include:
           - part: static
           - part: godot
+          - part: captures
           - part: web
           - part: shell
             shard: 1/5
@@ -124,10 +125,12 @@ jobs:
 
       # A private display and software OpenGL for the readability captures'
       # re-render (#135): scripts/godot-capture-readability starts Xvfb inside
-      # the bubblewrap sandbox and Godot draws with Mesa's llvmpipe. The godot
-      # part re-renders the captures; a shell test replays a forged capture.
+      # the bubblewrap sandbox and Godot draws with Mesa's llvmpipe. The
+      # captures part re-renders the captures (#142: its own part, so the
+      # godot part's feel Runs fit its timeout); a shell test replays a forged
+      # capture.
       - name: Install Xvfb and Mesa
-        if: matrix.part == 'godot' || matrix.part == 'shell'
+        if: matrix.part == 'captures' || matrix.part == 'shell'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends xvfb xauth \

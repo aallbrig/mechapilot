@@ -51,6 +51,8 @@ func _advance(director: SpawnDirector, seconds: float) -> void:
 
 func test_squadrons_arrive_on_the_level_schedule_as_one_formation() -> void:
 	var level: LevelDefinition = _levels[0]
+	# Room for every Squadron: this times the schedule, not the cap (#142).
+	level.spawn.limit_max = level.spawn.pool
 	var director: SpawnDirector = _director(1)
 	_advance(director, level.squadron_first_delay - 0.1)
 	var before_first: int = _orders.size()

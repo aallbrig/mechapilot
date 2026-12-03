@@ -62,6 +62,13 @@ func kill(kind: EnemyKind.Kind) -> int:
 	return ledger.score() - before
 
 
+## Stops time filling any Level's Boss Gauge (#142), for tests that count
+## only what kills put in it.
+func kills_only() -> void:
+	for level: LevelDefinition in levels:
+		level.boss.fill_seconds = INF
+
+
 ## From a fresh harness: start the Run and sit in Level 1's Skirmish.
 func reach_skirmish() -> void:
 	start_run()

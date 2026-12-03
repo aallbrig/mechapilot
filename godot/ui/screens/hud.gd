@@ -1,7 +1,8 @@
 class_name Hud
 extends UiScreen
 ## The in-play HUD (#73): Armor bar, lives icons, score with a punch, the
-## combo with its draining timer bar under the score (#144), the Boss Gauge
+## combo with its draining timer bar under the score (#144), the Boss Gauge (its
+## bar punches on every kill, #142)
 ## and, in the Boss Fight, the boss's health bar, plus the first-flight
 ## tutorial prompts (run.tutorial_prompt_*) with glyphs. The pause keys (Esc,
 ## P, Start) are routed by UiRoot. The one on-screen pause button is the touch
@@ -29,6 +30,9 @@ const ONE_UP_POP: float = 0.1
 const ONE_UP_HOLD: float = 0.8
 const ONE_UP_FADE: float = 0.4
 const GAUGE_FULL_PUNCH: float = 0.2
+## Every kill that counts toward the Boss Gauge gives its bar a small punch
+## (#142), so each kill reads as progress even where it adds only a sliver.
+const GAUGE_KILL_PUNCH: float = 0.08
 ## The combo timer's bar (#144): thin, right-aligned under the combo, so it sits
 ## in the top row beside the score and clear of the pause button's room.
 const COMBO_BAR_SIZE: Vector2 = Vector2(140.0, 6.0)
@@ -140,6 +144,11 @@ func armor_row_rect() -> Rect2:
 	return _top_row.get_global_rect()
 
 
+## The Boss Gauge bar's scale (above 1 while a punch plays).
+func gauge_scale() -> float:
+	return _gauge_bar.scale.x
+
+
 ## Boss Gauge fill, 0 to 1.
 func gauge_ratio() -> float:
 	return _gauge_bar.ratio if _gauge_row.visible else 0.0
@@ -176,6 +185,7 @@ func _subscribe() -> void:
 			_bus.run.combo_changed.connect(_on_combo_changed),
 			_bus.run.combo_timer_changed.connect(_on_combo_timer_changed),
 			_bus.run.boss_gauge_changed.connect(_on_boss_gauge_changed),
+			_bus.run.kill_counted.connect(_on_kill_counted),
 			_bus.player.armor_changed.connect(_on_armor_changed),
 			_bus.player.lives_changed.connect(_on_lives_changed),
 			_bus.player.bonus_life_awarded.connect(_on_bonus_life_awarded),
@@ -267,6 +277,11 @@ func _on_boss_gauge_changed(points: int, threshold: int) -> void:
 	_tween_bar(_gauge_bar, points)
 	if points >= threshold and threshold > 0:
 		TweenFx.punch(_gauge_bar, GAUGE_FULL_PUNCH)
+
+
+func _on_kill_counted(_kind: EnemyKind.Kind, _base_points: int) -> void:
+	if _gauge_row.visible:
+		TweenFx.punch(_gauge_bar, GAUGE_KILL_PUNCH)
 
 
 func _on_armor_changed(armor: int, max_armor: int, delta: int) -> void:

@@ -12,6 +12,7 @@ extends RefCounted
 ##
 ## In a GdUnit suite (the pacing tests of #142):
 ##   var run: FeelRun = FeelRun.new(1, 8484)
+##   run.time_factor = FeelRun.TIME_FACTOR
 ##   _view = run.build()  # freed in after_test: scene_runner does not free it
 ##   var runner: GdUnitSceneRunner = scene_runner(_view)
 ##   var _fast: GdUnitSceneRunner = runner.set_time_factor(FeelRun.TIME_FACTOR)
@@ -36,14 +37,39 @@ const VIEW_SIZE: Vector2i = Vector2i(1280, 720)
 var level: int = 1
 var rng_seed: int = 0
 var limit_s: float = LIMIT_S
+## True: the mech never loses Armor (Main.keep_alive), so the Run measures the
+## Level's pacing past the Autopilot's survival: it never dodges (#142).
+var keep_alive: bool = false
+## The GdUnit time factor the Run is played under (TIME_FACTOR in a suite, 1.0
+## under scripts/game-feel): the juice drives the engine's time scale, so the
+## game multiplies it by this (Main.time_factor) to keep the speed-up.
+var time_factor: float = 1.0
+## True: the Run ends at the Boss Warning, for tests that judge only the
+## Skirmish (its outcome stays "playing"; the Skirmish metrics are final).
+var stop_at_warning: bool = false
+## True: the Autopilot flies at a human rate (Autopilot.human(), seeded with
+## the Run's seed), the pilot the Skirmish-length bands judge (#142). False:
+## the expert, which bounds how fast a Level can go.
+var human: bool = false
 ## The game build() made (null before build()).
 var main: Main = null
+## The Autopilot flying the Run, only while play() runs (null otherwise): its
+## `flown` is the Run's game time, for tests that time their own events.
+var pilot: Autopilot = null
 
 
-func _init(level_number: int, seed_value: int, limit: float = LIMIT_S) -> void:
+func _init(
+	level_number: int,
+	seed_value: int,
+	limit: float = LIMIT_S,
+	alive: bool = false,
+	until_warning: bool = false
+) -> void:
 	level = level_number
 	rng_seed = seed_value
 	limit_s = limit
+	keep_alive = alive
+	stop_at_warning = until_warning
 
 
 ## The game for this Run in its VIEW_SIZE view, not yet in the tree: in-memory
@@ -55,6 +81,8 @@ func build() -> SubViewportContainer:
 	main.rng_seed = rng_seed
 	main.start_level = level
 	main.fixed_frames = true
+	main.keep_alive = keep_alive
+	main.time_factor = time_factor
 	var view: SubViewport = SubViewport.new()
 	view.size = VIEW_SIZE
 	view.add_child(main)
@@ -71,19 +99,25 @@ func play() -> FeelMetrics:
 	var probe: FeelProbe = FeelProbe.new(main)
 	var recorder: FeelRecorder = FeelRecorder.new(Events, probe.camera(), level, roster_of(level))
 	recorder.metrics().rng_seed = rng_seed
-	var pilot: Autopilot = Autopilot.new(main)
+	pilot = Autopilot.new(main)
+	if human:
+		pilot.human(rng_seed)
 	main.add_child(pilot)
 	var flown: float = 0.0
 	while not recorder.is_finished() and pilot.flown < limit_s:
+		if stop_at_warning and recorder.has_warned():
+			break
 		await pilot.ticked
 		recorder.sample(pilot.flown - flown, probe.frame())
 		flown = pilot.flown
 	var metrics: FeelMetrics = recorder.metrics()
-	if not recorder.is_finished():
+	if not recorder.is_finished() and not (stop_at_warning and recorder.has_warned()):
 		metrics.outcome = FeelMetrics.OUTCOME_TIMEOUT
 	# Freed after its own tick has returned, never from inside it.
-	pilot.queue_free()
-	await pilot.tree_exited
+	var flying: Autopilot = pilot
+	pilot = null
+	flying.queue_free()
+	await flying.tree_exited
 	return metrics
 
 

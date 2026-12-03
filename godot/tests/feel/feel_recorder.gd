@@ -138,6 +138,11 @@ func is_finished() -> bool:
 	return _stage == Stage.DONE
 
 
+## True once the target Level's Boss Warning has started (its Skirmish is over).
+func has_warned() -> bool:
+	return _warning_at >= 0.0
+
+
 ## True from the target Level's Skirmish on.
 func has_started() -> bool:
 	return _stage != Stage.WAITING

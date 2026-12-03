@@ -4,7 +4,8 @@
 # band in godot/tests/feel/bands.json and validates against its schema.
 
 # test_game_feel_refuses_ci: under CI (CI or GITHUB_ACTIONS set) both
-# `task game:feel` and the script refuse before any Godot runs.
+# `task game:feel` and the script (collect, alive and human modes) refuse before any
+# Godot runs.
 test_game_feel_refuses_ci() {
   d="$(mktemp -d)"
   trap 'rm -rf "${d}"' EXIT
@@ -14,12 +15,14 @@ test_game_feel_refuses_ci() {
     [ "${rc}" -ne 0 ] || return 1
     # task colours its own log lines, so this one is not anchored.
     grep -q 'game-feel: refusing to run under CI' "${d}/task.log" || return 1
-    rc=0
-    env "${var}" scripts/game-feel collect "${d}/report.json" >"${d}/script.log" 2>&1 || rc=$?
-    [ "${rc}" -eq 1 ] || return 1
-    grep -q '^game-feel: refusing to run under CI' "${d}/script.log" || return 1
-    [ ! -e "${d}/report.json" ] || return 1
-    ! grep -q 'godot-run' "${d}/script.log" || return 1
+    for mode in collect alive human; do
+      rc=0
+      env "${var}" scripts/game-feel "${mode}" "${d}/report.json" >"${d}/script.log" 2>&1 || rc=$?
+      [ "${rc}" -eq 1 ] || return 1
+      grep -q '^game-feel: refusing to run under CI' "${d}/script.log" || return 1
+      [ ! -e "${d}/report.json" ] || return 1
+      ! grep -q 'godot-run' "${d}/script.log" || return 1
+    done
   done
 }
 

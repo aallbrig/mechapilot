@@ -37,6 +37,18 @@ var fixed_frames: bool = false
 ## True: attach the touch controls as on a touch screen, whatever the display
 ## reports (a headless test has none). Tests set it before the scene enters the tree.
 var touch_screen: bool = false
+## True: the player's mech never loses Armor (the ledger's developer
+## invulnerability, so every Run is dev-assisted). Only for pacing tests and
+## the feel collector's `alive` mode (#142): the Autopilot never dodges, so
+## its survival is not what they measure. Hits still land and are counted.
+## Tests set it before the scene enters the tree.
+var keep_alive: bool = false
+## How many times faster than real time a test runs the engine (GdUnit's
+## scene-runner time factor), or 1.0 for players. The hit-stop and slow-mo
+## juice drives Engine.time_scale, so it multiplies its scale by this one
+## (TimeScaleDirector.engine_factor); without it every kill would put the
+## engine back to real time. Tests set it before the scene enters the tree.
+var time_factor: float = 1.0
 
 var _machine: GameStateMachine
 var _ledger: RunLedger
@@ -72,6 +84,8 @@ func _ready() -> void:
 		rng.randomize()
 	_machine = GameStateMachine.new(Events)
 	_ledger = RunLedger.new(Events)
+	if keep_alive:
+		var _invulnerable: bool = _ledger.toggle_dev_invulnerability()
 	_progression = LevelProgression.new(Events, _machine, _ledger, BossHealth.new(Events), levels)
 	if start_level != 1 and not _progression.set_start_level(start_level):
 		push_error("mechapilot: no Level %d to start at" % start_level)
@@ -121,6 +135,7 @@ func _wire_feedback() -> void:
 	# Movie Maker and the feel collector run at a fixed FPS: hit-stop and
 	# slow-mo count frames.
 	_feedback.time.fixed_frames = fixed_frames or Engine.get_write_movie_path() != ""
+	_feedback.time.engine_factor = time_factor
 	_feedback.drive_engine()
 	_check(_run.field().enemy_telegraphed.connect(_feedback.sfx.play_charge) as Error)
 	_check(_run.field().squadron_broke.connect(_feedback.sfx.play_squadron_break) as Error)

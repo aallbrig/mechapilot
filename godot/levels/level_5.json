@@ -67,12 +67,12 @@
     "spawn_distance": 25,
     "spawn_distance_jitter": 4,
     "pool": 50,
-    "limit_start": 4.0,
-    "limit_per_kill": 0.42,
+    "limit_start": 7.0,
+    "limit_per_kill": 0.05,
     "limit_max": 15,
     "delay_min": 0.1,
     "delay_max": 0.55,
-    "buffer_start": 0.7,
+    "buffer_start": 0.35,
     "buffer_per_kill": 0.08,
     "buffer_min": 0.0,
     "aggression_start": 0.4,
@@ -80,12 +80,12 @@
     "aggression_max": 0.9,
     "wave_interval": 10,
     "wave_size_start": 5,
-    "wave_size_growth": 3,
+    "wave_size_growth": 1,
     "wave_spread": 0.5
   },
   "squadrons": {
-    "first_delay": 4,
-    "interval": 12,
+    "first_delay": 0,
+    "interval": 11,
     "patterns": [
       {
         "kind": "drone",
@@ -128,7 +128,9 @@
     "id": "crimson_lancer",
     "name": "Crimson Lancer",
     "description": "A rival ace mech that dashes, fires spreads and charges with its lance.",
-    "threshold": 12000,
+    "threshold": 6500,
+    "fill_seconds": 150,
+    "fastest_seconds": 48,
     "health": 540,
     "phases": [
       {
