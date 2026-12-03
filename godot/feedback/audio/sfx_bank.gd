@@ -3,7 +3,7 @@ extends RefCounted
 ## Every sound effect of the game as synth data (#26, #73: SFX for every
 ## action), tuned from the LAN prototype's sfx.gd. Each cue is a list of
 ## SynthVoice layers, rendered once into an AudioStreamWAV by render_all().
-## All of it is original work made for this repository (CC0, godot/CREDITS.md).
+## All of it is original work made for this repository (credited in godot/CREDITS.md).
 
 enum Cue {
 	SHOT,

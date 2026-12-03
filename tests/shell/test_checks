@@ -48,6 +48,78 @@ test_test_results_clean_rejects_planted_files() {
   : >"${d}/shell.xml"
   scripts/checks/test-results-clean "${d}" || return 1
   : >"${d}/godot.xml"
-  if [ -f godot/project.godot ]; then rm "${d}/godot.xml"; : >"${d}/acceptance.tsv"; fi
+  if [ -f godot/project.godot ]; then
+    rm "${d}/godot.xml"
+    : >"${d}/acceptance.tsv"
+  fi
   ! scripts/checks/test-results-clean "${d}"
+}
+
+# The original-work-licence check reads these from files a test writes, so no
+# line of this source pairs work made here with an open licence itself.
+OWL_OPEN='CC0 1.0'
+OWL_PD='public domain'
+OWL_DASHED='CC-0'
+OWL_WORDS='Commons Zero'
+OWL_RESERVED="All right""s reserved."
+OWL_UPSTREAM='[Kenney](https://kenney.nl/assets)'
+OWL_ENTITY='CC&#48; 1.0'
+OWL_FULLWIDTH="$(printf '\357\274\243\357\274\243\357\274\220')"
+OWL_ZW="$(printf 'C\342\200\213C0')"
+
+test_original_work_licence_passes_on_the_repository() {
+  scripts/checks/original-work-licence
+}
+
+test_original_work_licence_rejects_an_open_licence_on_original_work() {
+  d="$(mktemp -d)"
+  nbsp="$(printf '\302\240')"
+  # Credit rows (any licence text, no trailing pipe, spread or non-breaking
+  # spaces, a reworded Source with no upstream link, a malformed row), a
+  # one-line footer, a comment wrapped over two lines, prose in several
+  # spellings, and reserved rights anywhere.
+  printf '| Logo | Original work made for this repository | %s |\n' "${OWL_OPEN}" >"${d}/a.CREDITS.md"
+  printf '| Logo | Original work made for this repository | Not yet licensed |\n' >"${d}/b.CREDITS.md"
+  printf '| Logo | Original work made for this repository | %s\n' "${OWL_OPEN}" >"${d}/c.CREDITS.md"
+  printf '| Logo | Original   work | %s |\n' "${OWL_OPEN}" >"${d}/d.CREDITS.md"
+  printf '| Logo | Original%swork | %s |\n' "${nbsp}" "${OWL_OPEN}" >"${d}/e.CREDITS.md"
+  printf '| Logo | Made for this repository by Andrew Allbright | %s |\n' "${OWL_OPEN}" >"${d}/f.CREDITS.md"
+  printf '| Logo (%s) | Original work made for this repository | |\n' "${OWL_OPEN}" >"${d}/g.CREDITS.md"
+  printf '| Logo | %s | %s | extra |\n' "${OWL_UPSTREAM}" "${OWL_OPEN}" >"${d}/h.CREDITS.md"
+  printf '<p>The artwork is original SVG under %s.</p>\n' "${OWL_OPEN}" >"${d}/footer.html"
+  printf '## The music is original work made for this\n## repository (%s).\n' "${OWL_OPEN}" >"${d}/song.gd"
+  printf 'Original art, dedicated to the %s.\n' "${OWL_PD}" >"${d}/a.md"
+  printf 'Original artwork: %s.\n' "${OWL_DASHED}" >"${d}/b.md"
+  printf 'Original artwork, Creative-%s.\n' "${OWL_WORDS}" >"${d}/c.md"
+  printf 'Original artwork, Creative%s%s.\n' "${nbsp}" "${OWL_WORDS}" >"${d}/d.md"
+  printf 'Made for this repository; %s.\n' "${OWL_OPEN}" >"${d}/e.md"
+  printf '%s\n' "${OWL_RESERVED}" >"${d}/f.md"
+  printf '<p>Original artwork, %s.</p>\n' "${OWL_ENTITY}" >"${d}/g.md"
+  printf 'Original artwork, %s.\n' "${OWL_FULLWIDTH}" >"${d}/h.md"
+  printf 'Original artwork, %s.\n' "${OWL_ZW}" >"${d}/i.md"
+  printf '%s\n' "All&#32;right&#1""15; reserved." >"${d}/j.md"
+  for f in a b c d e f g h; do
+    mkdir -p "${d}/${f}"
+    mv "${d}/${f}.CREDITS.md" "${d}/${f}/CREDITS.md"
+  done
+  for f in a/CREDITS.md b/CREDITS.md c/CREDITS.md d/CREDITS.md e/CREDITS.md f/CREDITS.md \
+    g/CREDITS.md h/CREDITS.md footer.html song.gd a.md b.md c.md d.md e.md f.md g.md h.md i.md j.md; do
+    if scripts/checks/original-work-licence "${d}/${f}" 2>/dev/null; then
+      printf '%s passed\n' "${f}"
+      return 1
+    fi
+  done
+}
+
+test_original_work_licence_keeps_real_third_party_licences() {
+  d="$(mktemp -d)"
+  {
+    printf 'Created by Andrew Allbright.\n\n| Asset | Source | License |\n| --- | --- | --- |\n'
+    printf '| Space pack, %s release | %s | [%s](https://example.com/licence) |\n' original "${OWL_UPSTREAM}" "${OWL_OPEN}"
+    printf '| Logo | Original work made for this repository | |\n'
+  } >"${d}/CREDITS.md"
+  scripts/checks/original-work-licence "${d}/CREDITS.md" || return 1
+  # Work made here leaves the Licence cell empty.
+  printf '| Logo | Original work made for this repository | MIT |\n' >"${d}/CREDITS.md"
+  ! scripts/checks/original-work-licence "${d}/CREDITS.md" 2>/dev/null
 }

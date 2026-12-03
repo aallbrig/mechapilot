@@ -1,0 +1,103 @@
+#!/bin/sh
+# The repository's own work claims no licence and no reserved rights. Fails when:
+#   - a credit table row in a file named CREDITS.md does not parse as three
+#     cells, or is the repository's own work (see scripts/lib-credit-rows.awk:
+#     a row is third-party only when its Source links the upstream) and has
+#     any Licence text or names an open licence term in another cell;
+#   - any other line names an open licence term (see term() below: the
+#     Creative Commons names, in any spacing or hyphenation, and the
+#     public-domain dedication) next to a word for work made here (see
+#     own()), on the same line or the line before it, so a comment, footer or
+#     doc wrapped over two lines counts;
+#   - any line anywhere reserves rights (the owner has made no such claim).
+# Third-party credit rows keep their real upstream licences, so a row that
+# links its upstream is never flagged. Every file is judged as a reader sees
+# it: character references decoded, NFKC-normalised (fullwidth letters become
+# plain ones), zero-width characters dropped and every space a space.
+# Binary files are skipped. Patterns are written with a bracketed letter so
+# this file never matches itself.
+# Args: none (all tracked files) or paths.
+set -eu
+LC_ALL=C
+export LC_ALL
+here="$(dirname "$0")"
+# shellcheck source=../lib-paths
+. "${here}/../lib-paths"
+
+list="$(mktemp)"
+candidates="$(mktemp)"
+rows="$(mktemp)"
+trap 'rm -f "${list}" "${candidates}" "${rows}"' EXIT
+check_paths "$@" >"${list}"
+
+# Only text files that mention a licence term, reserved rights or own work, or
+# that hold a character reference or any non-ASCII byte (which normalising
+# could turn into one).
+while IFS= read -r f; do
+  if [ -f "${f}" ]; then printf '%s\n' "${f}"; fi
+done <"${list}" | tr '\n' '\0' |
+  xargs -0 grep -I -l -i -E "c[c][- ]?(0|zero|by)|creativ[e]|publi[c].?domain|right[s]|origina[l]|thi[s] repository|&#?[a-z0-9]+;|$(printf '[\200-\377]')" >"${candidates}" || true
+
+# Judge every candidate as a reader sees it: one normalised copy of each
+# (scripts/normalize-text.mjs: entities decoded, NFKC, zero-width dropped).
+mirror="$(mktemp -d)"
+trap 'rm -rf "${list}" "${candidates}" "${rows}" "${mirror}"' EXIT
+if ! node "${here}/../normalize-text.mjs" "${candidates}" "${mirror}"; then
+  printf 'original-work-licence: could not normalise the files (needs node)\n' >&2
+  exit 2
+fi
+
+status=0
+index=0
+while IFS= read -r f; do
+  index=$((index + 1))
+  n="${mirror}/${index}"
+  if [ ! -f "${n}" ]; then
+    printf 'original-work-licence: %s: could not be read as text\n' "${f}" >&2
+    status=1
+    continue
+  fi
+  case "${f}" in
+    CREDITS.md | */CREDITS.md)
+      awk -f "${here}/../lib-credit-rows.awk" "${n}" >"${rows}"
+      while IFS='|' read -r kind line origin licence _paths claim; do
+        if [ "${kind}" = BAD ]; then
+          printf 'original-work-licence: %s:%s: %s\n' "${f}" "${line}" "${origin}" >&2
+          status=1
+        elif [ "${origin}" = own ] && { [ -n "${licence}" ] || [ "${claim}" = yes ]; }; then
+          printf 'original-work-licence: %s:%s: a licence is claimed for the repository'"'"'s own work; leave its Licence cell empty\n' "${f}" "${line}" >&2
+          status=1
+        fi
+      done <"${rows}"
+      ;;
+    *) ;;
+  esac
+  credits=0
+  case "${f}" in CREDITS.md | */CREDITS.md) credits=1 ;; *) ;; esac
+  awk -v file="${f}" -v credits="${credits}" '
+    function term(s) {
+      s = tolower(s)
+      return s ~ /(^|[^a-z0-9])cc[- ]?(0|zero)([^a-z0-9]|$)/ || s ~ /(^|[^a-z0-9])cc[- ]?by([^a-z0-9]|$)/ ||
+        s ~ /creative[- ]?commons/ || s ~ /public[- ]?domain/
+    }
+    function own(s) { s = tolower(s); return s ~ /original/ || s ~ /this repository/ }
+    BEGIN { prev = ""; bad = 0 }
+    {
+      line = $0
+      gsub(/[[:space:]]+/, " ", line)
+      if (tolower(line) ~ /right[s] reserved/) {
+        printf "original-work-licence: %s:%d: reserves rights; the owner has made no such claim\n", file, FNR > "/dev/stderr"
+        bad = 1
+      }
+      # Credit rows were judged above, cell by cell.
+      if (credits && line ~ /^ ?\|/) { prev = ""; next }
+      if ((term(line) && (own(line) || own(prev))) || (own(line) && term(prev))) {
+        printf "original-work-licence: %s:%d: an open licence is declared for the repository'"'"'s own work\n", file, FNR > "/dev/stderr"
+        bad = 1
+      }
+      prev = line
+    }
+    END { exit bad }
+  ' "${n}" || status=1
+done <"${candidates}"
+exit "${status}"

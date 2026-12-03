@@ -17,15 +17,25 @@
 #            only, references to other resources that are checked on their own,
 #            runtime-only or abstract); tests/shell/test_asset_credits asks the
 #            pinned Godot for the classes, so a new one fails until classified.
-#   credit   a table row in <project>/CREDITS.md whose first cell holds one or
-#            more backticked project-relative paths (a file, or a directory
-#            ending in "/" that covers everything below it) and whose last cell
-#            names an allowed licence (optionally as a Markdown link)
+#   credit   a table row in <project>/CREDITS.md, parsed by
+#            scripts/lib-credit-rows.awk (after scripts/normalize-text.mjs)
+#            exactly as the Credits screen parses it: Asset (zero or more backticked project-relative paths, a file
+#            or a directory ending in "/" that covers everything below it),
+#            Source and Licence (optionally as a Markdown link)
 #
-# Fails when an asset has no credit, a credit names a licence outside the
-# allowlist, a credited path does not exist (a stale credit), a credited path
-# is absolute or climbs out of the project (".."), or a row whose Source says
-# "Original work" credits a directory. Folder credits are for third-party packs
+# A row is third-party only when its Source links the upstream (an http(s)
+# Markdown link) and neither names the file's "Created by" creator or this
+# repository nor links the owner's account, repositories, raw content or Pages
+# site; every other row is the repository's own work. An external upstream
+# link is taken on its word. Own work claims no
+# licence: its Licence cell is empty and no other cell names an open licence.
+# A third-party row names a real licence from the allowlist.
+#
+# Fails when an asset has no credit, a row is not three cells, a third-party
+# credit names a licence outside the allowlist, an own-work credit has any
+# licence text, a credited path does not exist (a stale credit), a credited path
+# is absolute or climbs out of the project (".."), or an own-work row credits a
+# directory. Folder credits are for third-party packs
 # only: an original-work folder credit would silently cover any third-party
 # file added to that folder later, so original work is credited file by file
 # (or, when it ships no asset files, with no paths at all).
@@ -255,41 +265,38 @@ if [ -s "${work}/control-bytes" ]; then
   done <"${work}/control-bytes"
 fi
 
-# Credit rows: "<paths>\t<licence>\t<origin>", one row per line. The licence is
-# the last cell, with a Markdown link reduced to its text; origin is "original"
-# when the Source cell (second to last) says "Original work", else "third-party".
+# Credit rows, from the shared parser: "ROW|<line>|<origin>|<licence>|<paths>|<claim>"
+# or "BAD|<line>|<reason>" ("|" cannot occur inside a cell, and unlike a tab it
+# keeps an empty field).
 : >"${work}/rows"
 if [ -f "${credits}" ]; then
-  awk -F'|' '
-    /^[[:space:]]*\|/ {
-      first = $2
-      last = $(NF - 1)
-      source = tolower($(NF - 2))
-      origin = (source ~ /original work/) ? "original" : "third-party"
-      if (first !~ /`/) next
-      gsub(/^[[:space:]]+|[[:space:]]+$/, "", last)
-      if (last ~ /^\[[^]]*\]\([^)]*\)$/) { sub(/^\[/, "", last); sub(/\]\(.*$/, "", last) }
-      paths = ""
-      rest = first
-      while (match(rest, /`[^`]*`/)) {
-        p = substr(rest, RSTART + 1, RLENGTH - 2)
-        paths = paths (paths == "" ? "" : " ") p
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-      printf "%s\t%s\t%s\n", paths, last, origin
-    }
-  ' "${credits}" >"${work}/rows"
+  # Read as a reader sees it (entities decoded, NFKC), so no spelling hides a
+  # licence from the parser.
+  if ! node "$(dirname "$0")/../normalize-text.mjs" <"${credits}" >"${work}/credits-normalized"; then
+    printf 'asset-credits: could not normalise %s (needs node)\n' "${credits}" >&2
+    exit 2
+  fi
+  awk -f "$(dirname "$0")/../lib-credit-rows.awk" "${work}/credits-normalized" >"${work}/rows"
 elif [ -s "${work}/assets" ]; then
   fail "${credits} is missing, but the project has assets"
 fi
 
 : >"${work}/credited"
-tab="$(printf '\t')"
-while IFS="${tab}" read -r paths licence origin; do
-  case "${licence}" in
-    'CC0 1.0' | 'CC BY 3.0' | 'CC BY 4.0' | 'OFL 1.1' | 'MIT' | 'Apache 2.0') ;;
-    *) fail "${paths}: licence \"${licence}\" is not in the allowlist" ;;
-  esac
+while IFS="|" read -r kind line origin licence paths claim; do
+  if [ "${kind}" = BAD ]; then
+    fail "CREDITS.md:${line}: ${origin}"
+    continue
+  fi
+  if [ "${origin}" = own ]; then
+    if [ -n "${licence}" ] || [ "${claim}" = yes ]; then
+      fail "CREDITS.md:${line}: a licence is claimed for the repository's own work; leave its Licence cell empty (a third-party row must link its upstream source)"
+    fi
+  else
+    case "${licence}" in
+      'CC0 1.0' | 'CC BY 3.0' | 'CC BY 4.0' | 'OFL 1.1' | 'MIT' | 'Apache 2.0') ;;
+      *) fail "CREDITS.md:${line}: licence \"${licence}\" is not in the allowlist" ;;
+    esac
+  fi
   for p in ${paths}; do
     case "${p}" in
       /* | ../* | */../* | .. | */..)
@@ -299,8 +306,8 @@ while IFS="${tab}" read -r paths licence origin; do
       *) ;;
     esac
     case "${origin}:${p}" in
-      original:*/)
-        fail "${p}: original-work rows credit files, not directories (a folder credit would cover later third-party files)"
+      own:*/)
+        fail "${p}: own-work rows credit files, not directories (a folder credit would cover later third-party files)"
         continue
         ;;
       *) ;;
