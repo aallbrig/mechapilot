@@ -5,8 +5,8 @@ extends RefCounted
 ## segments: a glyph (drawn as a key cap) followed by the words it explains.
 ## Glyphs are plain words, so they never depend on icon art or font coverage.
 
-## The chip on a tutorial tip that has no control to show.
-const TIP: String = "TIP"
+## The most words a tutorial prompt may use, glyphs aside: a verb, not a tip.
+const PROMPT_MAX_WORDS: int = 3
 
 
 ## One glyph and what it does, e.g. ("Enter", "select").
@@ -123,25 +123,35 @@ static func every_control(device: InputDevice.Kind) -> Array[Segment]:
 	return segments
 
 
-## A first-flight tutorial prompt for this device.
+## A first-flight tutorial prompt for this device: the control, then the verb
+## (at most PROMPT_MAX_WORDS words). The Boss Gauge's prompt has no control:
+## the HUD shows it on the gauge's own label.
 static func tutorial(prompt: TutorialPrompt.Id, device: InputDevice.Kind) -> Array[Segment]:
 	match prompt:
 		TutorialPrompt.Id.MOVE:
-			return [Segment.new(move(device), "move")]
+			return [Segment.new(move(device), "Move")]
 		TutorialPrompt.Id.AIM_AND_FIRE:
-			return aim_and_fire(device)
-		TutorialPrompt.Id.SHOTS_DROP:
-			return [Segment.new(TIP, "Shots drop, so aim above distant targets")]
-		TutorialPrompt.Id.BOSS_GAUGE:
-			return [Segment.new(TIP, "Fill the Boss Gauge to summon the boss")]
-		TutorialPrompt.Id.REPAIR_KITS:
-			return [Segment.new(TIP, "Grab repair kits: fly through them for +30 Armor")]
+			return aim_and_fire_prompt(device)
 		TutorialPrompt.Id.EVADE:
-			return [
-				Segment.new(evade(device), "evade through attacks: a last-moment dodge is Perfect")
-			]
+			if device == InputDevice.Kind.TOUCH:
+				return [Segment.new(evade(device), "Tap to dodge")]
+			return [Segment.new(evade(device), "Evade")]
 		_:
-			return [Segment.new(TIP, "Boss incoming: watch for glowing attacks")]
+			return []
+
+
+## The first-flight "Aim & fire" prompt: the one control that does both, or
+## the two when aiming and firing are apart (mouse).
+static func aim_and_fire_prompt(device: InputDevice.Kind) -> Array[Segment]:
+	match device:
+		InputDevice.Kind.GAMEPAD:
+			return [Segment.new("Right stick", "Aim & fire")]
+		InputDevice.Kind.TOUCH:
+			return [Segment.new("Hold right", "Aim & fire")]
+		InputDevice.Kind.KEYBOARD_MOUSE:
+			return [Segment.new("Mouse", "Aim"), Segment.new("Click", "Fire")]
+		_:
+			return [Segment.new("Arrows", "Aim & fire")]
 
 
 ## The "press to continue" prompt.

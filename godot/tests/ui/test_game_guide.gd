@@ -172,8 +172,8 @@ func test_tutorial_prompt_shows_on_hud_with_device_glyphs() -> void:
 	_h.bus.flow.announce_input_device_changed(InputDevice.Kind.GAMEPAD)
 	var gamepad: String = hud.tutorial_text()
 	_h.bus.run.announce_tutorial_prompt_dismissed(TutorialPrompt.Id.MOVE, true)
-	var _keys: GdUnitAssert = assert_str(keyboard).is_equal("[WASD] move")
-	var _pad: GdUnitAssert = assert_str(gamepad).is_equal("[Left stick] move")
+	var _keys: GdUnitAssert = assert_str(keyboard).is_equal("[WASD] Move")
+	var _pad: GdUnitAssert = assert_str(gamepad).is_equal("[Left stick] Move")
 	var _gone: GdUnitAssert = assert_str(hud.tutorial_text()).is_empty()
 
 
@@ -281,7 +281,7 @@ func test_guide_screens_fit_phone_portrait_to_4k() -> void:
 			intel.choose(1)
 		h.ui.close_top()
 		h.bus.flow.announce_play_requested()
-		h.bus.run.announce_tutorial_prompt_shown(TutorialPrompt.Id.SHOTS_DROP)
+		h.bus.run.announce_tutorial_prompt_shown(TutorialPrompt.Id.AIM_AND_FIRE)
 		await await_idle_frame()
 		await await_idle_frame()
 		overflow.append_array(_outside(h.screen(&"Hud"), bounds, "%s hud" % screen_size))
