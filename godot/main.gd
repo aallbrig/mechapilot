@@ -11,9 +11,16 @@ extends Node
 ## The screens (ui/) and the Title's attract mode (game/attract) are composed in
 ## main.tscn and hear only the Events bus; every UI sound plays through the
 ## FeedbackRig (flow.ui_cue_requested).
-## The boot marker lets the web smoke test see the bus round trip in the browser.
+## The boot marker lets the web smoke test see the bus round trip in the browser;
+## the ready marker tells it the Boot screen has been drawn and the page answers
+## input (#198).
 
 const BOOT_OK_MARKER: String = "mechapilot: boot ok"
+const READY_MARKER: String = "mechapilot: ready for input"
+## Frames run after boot before the ready marker. The engine makes its 3D
+## render buffers and compiles the first frame's shaders over the first few
+## frames, and the browser may block on them; past this many, frames flow.
+const READY_FRAMES: int = 8
 
 ## True: every persisted store is kept in memory instead of user://. Tests
 ## that play the whole game set it before the scene enters the tree, so a
@@ -46,6 +53,7 @@ var _intel: IntelCodex
 var _tutorial: TutorialProgress
 var _coach: TutorialCoach
 var _dev: DevCommands
+var _frames_to_ready: int = READY_FRAMES
 
 @onready var _ui: UiRoot = $Ui/UiRoot
 @onready var _stage: FlightStage = $FlightStage
@@ -101,6 +109,13 @@ func _ready() -> void:
 		print(BOOT_OK_MARKER)
 	else:
 		push_error("mechapilot: the Boot screen did not receive game_state_changed")
+
+
+func _process(_delta: float) -> void:
+	if _frames_to_ready > 0:
+		_frames_to_ready -= 1
+		if _frames_to_ready == 0:
+			print(READY_MARKER)
 
 
 func _physics_process(delta: float) -> void:

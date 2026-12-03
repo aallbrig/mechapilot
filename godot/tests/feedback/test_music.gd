@@ -5,9 +5,11 @@ extends GdUnitTestSuite
 
 const STEP: float = 1.0 / 60.0
 const STAND_IN_FRAMES: int = 2205
-## Rendering every song must stay well inside this on a CI runner (ms). A
-## desktop takes a few hundred; the web build renders in the background.
-const RENDER_BUDGET_MS: int = 4000
+## Rendering every song may take at most this many samples of work
+## (synthesized, mixed, gained and encoded; SongRenderer.work_done()). A count of
+## work, not the wall clock, so a busy machine cannot fail it (#170) and a costlier
+## renderer always does.
+const RENDER_WORK_BUDGET: int = 8_000_000
 
 var _bus: EventBus
 var _library: MusicLibrary
@@ -57,7 +59,6 @@ func _playing() -> Array[AudioStream]:
 
 
 func test_every_song_parses_and_renders_a_seamless_loop() -> void:
-	var started: int = Time.get_ticks_msec()
 	for value: int in SongBook.Track.values():
 		var track: SongBook.Track = value as SongBook.Track
 		var errors: Array[String] = []
@@ -76,8 +77,20 @@ func test_every_song_parses_and_renders_a_seamless_loop() -> void:
 		var _loops_as_asked: GdUnitAssert = assert_bool(looping).is_equal(song.loops)
 		if song.loops:
 			var _whole_loop: GdUnitAssert = assert_int(wav.loop_end).is_equal(samples.size())
-	var elapsed: int = Time.get_ticks_msec() - started
-	var _fast_enough: GdUnitAssert = assert_int(elapsed).is_less(RENDER_BUDGET_MS)
+
+
+func test_music_render_budget_is_load_independent() -> void:
+	var work: int = 0
+	var largest: int = 0
+	for value: int in SongBook.Track.values():
+		var errors: Array[String] = []
+		var song: Song = SongBook.song(value as SongBook.Track, errors)
+		var renderer: SongRenderer = SongRenderer.new(song, value)
+		while renderer.stream() == null:
+			largest = maxi(largest, renderer.slice())
+		work += renderer.work_done()
+	var _sliced: GdUnitAssert = assert_int(largest).is_less_equal(SongRenderer.SLICE_SAMPLES)
+	var _cheap: GdUnitAssert = assert_int(work).is_less_equal(RENDER_WORK_BUDGET)
 
 
 func test_loops_are_long_enough_not_to_drone() -> void:
@@ -188,7 +201,9 @@ func test_music_waits_for_the_unlock_and_its_render() -> void:
 	var locked: Array[AudioStream] = _playing()
 	_music.unlock()
 	var unrendered: Array[AudioStream] = _playing()
-	_library.render_for(MusicLibrary.FRAME_BUDGET_USEC * 1000)
+	# One slice at a time until the title theme is done: no wall clock (#170).
+	while _library.track_stream(SongBook.Track.TITLE) == null:
+		_library.render_for(0)
 	var _silent_locked: GdUnitAssert = assert_array(locked).is_empty()
 	var _silent_unrendered: GdUnitAssert = assert_array(unrendered).is_empty()
 	var _title_starts: GdUnitAssert = assert_array(_playing()).contains_exactly(
