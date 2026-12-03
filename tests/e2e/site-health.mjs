@@ -10,15 +10,17 @@
 //               default, so a run never depends on third-party sites
 //
 // Starting from the base URL and the sitemap, every page under the base path
-// is loaded in Chromium. A page has a problem on:
+// is loaded in Chromium and observed until its network is idle, plus 2 s. A
+// page has a problem on:
 //   - any console error or uncaught page error
 //   - any response with status >= 400, or a failed request, while it loads
 //   - a link (a, link, img, source, video, script, srcset, og:image and the
 //     URLs in structured data) on the site's origin that answers >= 400 or
 //     cannot be fetched
 //   - a link whose #fragment names no element on its target page
-// The game is the target of the home page's schema.org PlayAction, and the
-// home page must link it (the Play link). The game page is loaded in Chromium
+// The game is the target of the home page's schema.org PlayAction. It must
+// not be a page of the site itself, the home page must link it with a visible
+// anchor, and every visible anchor labelled "Play ..." must go to it. The game page is loaded in Chromium
 // too, given time to boot: its canvas must appear and it must log no console
 // error. With --external, links to other origins that answer >= 400 or fail
 // at the network level (after one retry) are problems; timeouts are listed
@@ -34,7 +36,10 @@ import { serveStatic } from "../../scripts/serve-static.mjs";
 
 const MAX_PAGES = 500;
 const PAGE_TIMEOUT_MS = 30_000;
-const PAGE_SETTLE_MS = 500;
+// After load: wait for the network to go idle (at most IDLE_TIMEOUT_MS), then
+// keep observing for SETTLE_TAIL_MS, so late errors and late requests count.
+const IDLE_TIMEOUT_MS = 10_000;
+const SETTLE_TAIL_MS = 2_000;
 const GAME_CANVAS_TIMEOUT_MS = 60_000;
 const GAME_SETTLE_MS = 5_000;
 const EXTERNAL_TIMEOUT_MS = 15_000;
@@ -134,7 +139,13 @@ function addLink(raw, from) {
     return;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return; // mailto:, data:, ...
-  const fragment = decodeURIComponent(url.hash.slice(1));
+  let fragment;
+  try {
+    fragment = decodeURIComponent(url.hash.slice(1));
+  } catch {
+    problem(from, `unparseable link: ${raw} (bad percent-escape in the fragment)`);
+    return;
+  }
   url.hash = "";
   if (!links.has(url.href)) links.set(url.href, { from: new Set(), fragments: new Map() });
   const entry = links.get(url.href);
@@ -143,6 +154,11 @@ function addLink(raw, from) {
     if (!entry.fragments.has(fragment)) entry.fragments.set(fragment, new Set());
     entry.fragments.get(fragment).add(from);
   }
+}
+
+async function settle(page) {
+  await page.waitForLoadState("networkidle", { timeout: IDLE_TIMEOUT_MS }).catch(() => {});
+  await page.waitForTimeout(SETTLE_TAIL_MS);
 }
 
 // Open `url` in a fresh page, recording console errors, page errors and
@@ -177,7 +193,7 @@ async function visit(url, label, ready) {
 // Everything a page links to or loads by URL, its element ids, its game links
 // and its canonical URL.
 function extract() {
-  const out = { refs: [], ids: [], game: [], anchors: [], badJson: [], canonical: "" };
+  const out = { refs: [], ids: [], game: [], anchors: [], playAnchors: [], badJson: [], canonical: "" };
   const add = (v) => v && out.refs.push(v);
   for (const el of document.querySelectorAll("a[href], area[href]")) add(el.href);
   for (const el of document.querySelectorAll("link[href]")) {
@@ -219,7 +235,15 @@ function extract() {
       out.badJson.push(el.textContent.slice(0, 80));
     }
   }
-  out.anchors = [...document.querySelectorAll("a[href]")].map((a) => a.href);
+  // Visible anchors only: a hidden link to the game is not a Play link.
+  const visible = (a) =>
+    a.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && a.getClientRects().length > 0 && a.offsetWidth > 0 && a.offsetHeight > 0;
+  for (const a of document.querySelectorAll("a[href]")) {
+    if (!visible(a)) continue;
+    out.anchors.push(a.href);
+    // An anchor labelled "Play ..." (not "How to play") must open the game.
+    if (/^play\b/i.test(a.textContent.trim())) out.playAnchors.push(a.href);
+  }
   return out;
 }
 
@@ -242,6 +266,7 @@ const enqueue = (url) => {
   }
 };
 let homeAnchors = [];
+let homePlayAnchors = [];
 while (queue.length > 0) {
   if (pageIds.size >= MAX_PAGES) couldNotRun(`more than ${MAX_PAGES} pages under ${base.href}`);
   const url = queue.shift();
@@ -257,13 +282,14 @@ while (queue.length > 0) {
   }
   if (url !== base.href && !type.includes("text/html")) continue;
   const found = await visit(url, url, async (page) => {
-    await page.waitForTimeout(PAGE_SETTLE_MS);
+    await settle(page);
     return page.evaluate(extract);
   });
   if (!found) continue;
   pageIds.set(url, new Set(found.ids));
   if (url === base.href) {
     homeAnchors = found.anchors.map((a) => withoutHash(rebase(a)));
+    homePlayAnchors = found.playAnchors.map((a) => withoutHash(rebase(a)));
     if (found.canonical) canonicalBase = found.canonical.endsWith("/") ? found.canonical : `${found.canonical}/`;
     // The sitemap's locations are absolute under the canonical base.
     const sitemap = `${base.href}sitemap.xml`;
@@ -294,7 +320,12 @@ if (!pageIds.has(base.href)) couldNotRun(`the home page ${base.href} did not loa
 // the home page must link it (the Play link).
 if (gameLinks.size === 0) problem(base.href, "no game: the home page's structured data has no PlayAction target");
 for (const game of gameLinks) {
-  if (!homeAnchors.includes(game)) problem(base.href, `no Play link: the home page has no link to the game ${game}`);
+  if (!homeAnchors.includes(game)) problem(base.href, `no Play link: the home page has no visible link to the game ${game}`);
+  // The game is its own page: not the home page, nor any other crawled page.
+  if (game === base.href || pageIds.has(game)) problem(base.href, `the game ${game} is a page of the site itself, not the game`);
+}
+for (const play of new Set(homePlayAnchors)) {
+  if (!gameLinks.has(play)) problem(base.href, `a Play link goes to ${play}, not to the game`);
 }
 
 // ---- 3. check every link ----
@@ -302,10 +333,13 @@ let checkedInternal = 0;
 let checkedExternal = 0;
 let skippedExternal = 0;
 async function status(url) {
-  // HEAD first; some servers refuse HEAD, so a failed HEAD is retried as GET.
-  let res = await context.request.fetch(url, { method: "HEAD", timeout: EXTERNAL_TIMEOUT_MS, maxRedirects: 10 });
-  if (res.status() >= 400) res = await context.request.get(url, { timeout: EXTERNAL_TIMEOUT_MS, maxRedirects: 10 });
-  return res.status();
+  // HEAD first; some servers refuse or mishandle HEAD, so a HEAD that fails
+  // (>= 400, or an error) is retried as GET.
+  const head = await context.request
+    .fetch(url, { method: "HEAD", timeout: EXTERNAL_TIMEOUT_MS, maxRedirects: 10 })
+    .catch(() => null);
+  if (head && head.status() < 400) return head.status();
+  return (await context.request.get(url, { timeout: EXTERNAL_TIMEOUT_MS, maxRedirects: 10 })).status();
 }
 for (const [url, { from, fragments }] of links) {
   const internal = sameOrigin(url);

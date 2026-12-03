@@ -36,10 +36,18 @@ const TYPES = {
  */
 export function serveStatic(dir, port = 0, headers = {}, mount = "/") {
   const root = resolve(dir);
-  if (!/^\/([A-Za-z0-9._-]+\/)*$/.test(mount)) throw new Error(`mount must look like /a/b/, not ${mount}`);
+  const segments = mount.split("/").slice(1, -1);
+  if (!/^\/([A-Za-z0-9._-]+\/)*$/.test(mount) || segments.some((seg) => seg === "." || seg === "..")) {
+    throw new Error(`mount must look like /a/b/ (no . or .. segments), not ${mount}`);
+  }
   const server = createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url ?? "/", "http://x").pathname;
+      // The mount without its trailing slash redirects, as Pages does.
+      if (mount !== "/" && pathname === mount.slice(0, -1)) {
+        res.writeHead(301, { Location: mount }).end();
+        return;
+      }
       if (!pathname.startsWith(mount)) {
         res.writeHead(404).end("not found");
         return;

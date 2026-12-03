@@ -172,8 +172,100 @@ test_site_dev_server_serves_the_game_at_the_play_link() {
   mkdir -p "${d}/build/web"
   printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body><canvas id="canvas" width="8" height="8"></canvas></body></html>' >"${d}/build/web/index.html"
   hugo build --source "${d}/site" --environment development --quiet || return 1
-  [ -f "${d}/build/site/development/game/index.html" ] || return 1
-  health "${d}/build/site/development"
+  [ -f "${d}/build/site-dev/game/index.html" ] || return 1
+  health "${d}/build/site-dev"
   expect 0 "1 game page(s) booted" || return 1
   expect 0 "healthy"
+}
+
+# task site:build starts by deleting its output; a running hugo server (the
+# dev session's) must keep serving through that. Reproduces the PR #210 review:
+# a copy of site/ is served by hugo server, site:build's own rm commands run
+# next to it, and the pages and the game must still answer 200.
+test_site_build_leaves_the_dev_server_output_alone() {
+  d="$(mktemp -d)"
+  pid=""
+  trap 'if [ -n "${pid}" ]; then kill "${pid}" 2>/dev/null; fi; rm -rf "${d}"' EXIT
+  cp -R site "${d}/site"
+  rm -rf "${d}/site/public" "${d}/site/resources"
+  mkdir -p "${d}/build/web"
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>g</title></head><body><canvas width="8" height="8"></canvas></body></html>' >"${d}/build/web/index.html"
+  port="$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')" || return 1
+  hugo server --source "${d}/site" --bind 127.0.0.1 --port "${port}" --disableLiveReload >"${d}/hugo.log" 2>&1 &
+  pid=$!
+  n=0
+  until curl -fs -o /dev/null "http://127.0.0.1:${port}/"; do
+    n=$((n + 1))
+    [ "${n}" -lt 60 ] || {
+      cat "${d}/hugo.log"
+      return 1
+    }
+    sleep 0.5
+  done
+  cleanup="$(yq -r '.tasks["site:build"].cmds[] | select(tag == "!!str") | select(test("^rm "))' Taskfile.yml)"
+  [ -n "${cleanup}" ] || return 1
+  (cd "${d}" && eval "${cleanup}") || return 1
+  for path in "" game/; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/${path}")"
+    [ "${code}" = 200 ] || {
+      printf '/%s answered %s after the site:build cleanup\n' "${path}" "${code}"
+      return 1
+    }
+  done
+}
+
+test_site_health_reports_an_unparseable_fragment() {
+  healthy_site '<a href="#%E0%A4%A">Bad</a>'
+  health "${d}"
+  expect 1 "bad percent-escape in the fragment"
+}
+
+# Round 1 gate-bypass PoC: a visible Play link to a page that is not the game,
+# with only a hidden link to the real game.
+test_site_health_rejects_a_play_link_that_is_not_the_game() {
+  healthy_site '<a href="soon/">Play now</a>'
+  mkdir -p "${d}/soon"
+  printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>s</title></head><body>Coming soon</body></html>' >"${d}/soon/index.html"
+  sed 's|<a href="game/">Play</a>|<a href="game/" hidden>x</a>|' "${d}/index.html" >"${d}/x" && mv "${d}/x" "${d}/index.html"
+  health "${d}"
+  expect 1 "a Play link goes to http://127.0.0.1:" || return 1
+  expect 1 "no Play link: the home page has no visible link to the game"
+}
+
+# Round 1 gate-bypass PoC: the PlayAction names the home page, which has a canvas.
+test_site_health_rejects_a_game_that_is_the_home_page() {
+  healthy_site '<canvas width="8" height="8"></canvas><a href="./">Home</a>'
+  sed 's|"target":"game/"|"target":"./"|' "${d}/index.html" >"${d}/x" && mv "${d}/x" "${d}/index.html"
+  health "${d}"
+  expect 1 "is a page of the site itself, not the game"
+}
+
+test_site_health_reports_a_late_console_error() {
+  healthy_site '<script>setTimeout(() => console.error("late boom"), 1500)</script>'
+  health "${d}"
+  expect 1 "console error: late boom"
+}
+
+# The Pages mount without its trailing slash redirects, as Pages does, and a
+# mount with . or .. segments is refused.
+test_serve_static_redirects_the_mount_without_its_slash() {
+  healthy_site
+  out="$(node --input-type=module -e '
+    import { serveStatic } from "./scripts/serve-static.mjs";
+    const { server, url } = await serveStatic(process.argv[1], 0, {}, "/mechapilot/");
+    const res = await fetch(url.replace(/\/$/, ""), { redirect: "manual" });
+    console.log(res.status, res.headers.get("location"));
+    let bad = 0;
+    for (const mount of ["/../", "/a/../", "/./"]) {
+      try { await serveStatic(process.argv[1], 0, {}, mount); bad += 1; } catch { /* refused */ }
+    }
+    console.log("accepted-bad", bad);
+    server.close();
+    process.exit(0);
+  ' "${d}")" || return 1
+  [ "${out}" = "301 /mechapilot/
+accepted-bad 0" ] || {
+    printf '%s\n' "${out}"
+    return 1
+  }
 }

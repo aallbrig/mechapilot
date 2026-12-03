@@ -1,6 +1,6 @@
 # Threat model: Marketing Site measurement
 
-Covers `scripts/site-budget`, `scripts/site-observe`, `scripts/site-no-overrides` and the html-validate, lychee and Lighthouse configs. The attacker is a page change that ships script or third-party loads while every site check stays green.
+Covers `scripts/site-budget`, `scripts/site-observe`, `scripts/site-health`, `scripts/site-no-overrides` and the html-validate, lychee and Lighthouse configs. The attacker is a page change that ships script or third-party loads, or a Play link that does not open a working game, while every site check stays green.
 
 | ID | Attack class | Description | Found | Status | Mitigation | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,3 +22,5 @@ Covers `scripts/site-budget`, `scripts/site-observe`, `scripts/site-no-overrides
 | SI-16 | Observer hangs on browser death | A dead browser left promises pending forever. | [#47](https://github.com/aallbrig/mechapilot/pull/47) | mitigated | Socket close and process exit reject pending calls and exit 2. | `test:test_site_observe_fails_closed_when_browser_dies` |
 | SI-17 | Auto-read ignore files | `.lycheeignore` and `.htmlvalidateignore` are read automatically and silence findings. | [#47](https://github.com/aallbrig/mechapilot/pull/47) | mitigated | They are refused anywhere in the tree. | `test:test_site_no_overrides_rejects_lycheeignore` |
 | SI-18 | Test-only fault switches | A test-only environment switch can turn a finding into a pass when set by config. | [#47](https://github.com/aallbrig/mechapilot/pull/47) | open | Planned: harden or remove test-only overrides. | #60 |
+| SI-19 | Play link not the game | A visible Play link went to a page without the game, while a hidden link to the game satisfied the Play-link check. | [#210](https://github.com/aallbrig/mechapilot/pull/210) | mitigated | Only visible anchors count, and every visible anchor labelled Play must go to the PlayAction target. | `test:test_site_health_rejects_a_play_link_that_is_not_the_game` |
+| SI-20 | Self-targeting game | A PlayAction naming the home page, which held a canvas, was booted as the game. | [#210](https://github.com/aallbrig/mechapilot/pull/210) | mitigated | A game URL that is the home page or any crawled page is a finding. | `test:test_site_health_rejects_a_game_that_is_the_home_page` |

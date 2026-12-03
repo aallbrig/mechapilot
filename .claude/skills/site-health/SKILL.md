@@ -30,6 +30,6 @@ One crawler, `scripts/site-health` (rules in `tests/e2e/site-health.mjs`), run t
 
 ## Gotchas
 
-- The game is the target of the home page's schema.org `PlayAction`, and the home page must link to it. On `hugo server` the game is `build/web`, served at `/game/` by `site/config/development/hugo.toml`. "no game here" means you need `task godot:export:web` and then a restart of the server.
+- The game is the target of the home page's schema.org `PlayAction`. It must not be a page of the site itself, the home page must link to it visibly, and every visible "Play ..." link must go to it. On `hugo server` the game is `build/web`, served at `/game/` by `site/config/development/hugo.toml` (output in `build/site-dev/`, which `task site:build` leaves alone). "no game here" means you need `task godot:export:web` and then a restart of the server.
 - URLs under the page's canonical URL are checked against the target. A local build therefore checks its own absolute links (sitemap, `og:image`) without the network.
 - Production's game lives on another origin, so it is booted only with `--external`.
