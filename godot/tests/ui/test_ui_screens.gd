@@ -162,6 +162,31 @@ func test_settings_screen_round_trips_the_store() -> void:
 	)
 
 
+func test_screen_effects_setting_is_stored_and_shown() -> void:
+	_h.reach_title()
+	_h.ui.open(&"settings")
+	var screen: SettingsScreen = _h.screen(&"Settings") as SettingsScreen
+	var effects: HSlider = screen.controls()[&"effects"] as HSlider
+	var label: Label = effects.get_parent().get_child(effects.get_index() - 1) as Label
+	var full_text: String = label.text
+	effects.value = GameSettings.SCREEN_EFFECTS_LOW
+	var stored: int = _h.settings.current().screen_effects
+	var low_text: String = label.text
+	var reloaded: Settings = Settings.new(_h.bus, _h.settings_store)
+	reloaded.restore()
+	var restored: int = reloaded.current().screen_effects
+	var wild: GameSettings = GameSettings.new()
+	wild.screen_effects = 9
+	_h.settings.apply(wild)
+	var _default_full: GdUnitAssert = assert_str(full_text).is_equal("Screen effects: Full")
+	var _stored: GdUnitAssert = assert_int(stored).is_equal(GameSettings.SCREEN_EFFECTS_LOW)
+	var _shown: GdUnitAssert = assert_str(low_text).is_equal("Screen effects: Low")
+	var _restored: GdUnitAssert = assert_int(restored).is_equal(GameSettings.SCREEN_EFFECTS_LOW)
+	var _clamped: GdUnitAssert = assert_int(_h.settings.current().screen_effects).is_equal(
+		GameSettings.SCREEN_EFFECTS_FULL
+	)
+
+
 func test_scoreboard_shows_top_10_with_level_and_time() -> void:
 	for i: int in 12:
 		var _rank: int = _h.scoreboard.submit(ScoreEntry.new("ABC", 1000 * (i + 1), 3, 125.0))

@@ -13,6 +13,7 @@ extends Node3D
 ##   sparks      GrazeSparks        a spark per graze and point-blank kill (#144)
 ##   overlay     ScreenOverlay      damage vignette, warning edge, desaturate
 ##   transition  ScreenTransition   Level start, Level Clear, boss intro and Game Over wipes
+##   post        ScreenPost         shockwaves, aberration, speed lines, low-Armor edge
 ##   rumble      RumbleDirector     gamepad rumble
 ##   unlock      AudioUnlock        no audio before the first user gesture
 ##   buses       AudioBuses         Master, Music, SFX and UI volumes from Settings
@@ -28,6 +29,7 @@ var muzzle: MuzzleFlashes = MuzzleFlashes.new()
 var sparks: GrazeSparks = GrazeSparks.new()
 var overlay: ScreenOverlay = ScreenOverlay.new()
 var transition: ScreenTransition = ScreenTransition.new()
+var post: ScreenPost = ScreenPost.new()
 var rumble: RumbleDirector = RumbleDirector.new()
 var unlock: AudioUnlock = AudioUnlock.new()
 var buses: AudioBuses = AudioBuses.new()
@@ -46,6 +48,7 @@ func _init() -> void:
 		sparks,
 		overlay,
 		transition,
+		post,
 		rumble,
 		unlock,
 		buses,
@@ -66,6 +69,7 @@ func bind(bus: EventBus) -> void:
 	sparks.bind(bus)
 	overlay.bind(bus)
 	transition.bind(bus)
+	post.bind(bus)
 	rumble.bind(bus)
 	unlock.bind(bus)
 	buses.bind(bus)

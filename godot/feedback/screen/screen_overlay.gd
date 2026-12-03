@@ -3,7 +3,8 @@ extends CanvasLayer
 ## Full-screen juice drawn over the sky and under the screens (#26, #73):
 ##
 ##   damage vignette   a red edge that flares on every hit, stronger for
-##                     bigger hits, then fades; a steady glow while Armor is low
+##                     bigger hits, then fades (low Armor is ScreenPost's dark
+##                     heartbeat edge, #191, so red means a hit only)
 ##   boss warning      a red edge that pulses for the Boss Warning
 ##   desaturate        the world drains to grey when the mech is destroyed and
 ##                     comes back on respawn, a new Run or the Title
@@ -22,15 +23,12 @@ const DAMAGE_BASE: float = 0.35
 const DAMAGE_PER_POINT: float = 0.02
 ## How fast a hit's flare fades (intensity per second).
 const DAMAGE_FADE: float = 1.6
-## Armor at or below this share of the maximum glows the edge.
-const LOW_ARMOR_SHARE: float = 0.3
-const LOW_ARMOR_LEVEL: float = 0.35
 const WARNING_LEVEL: float = 0.8
 ## The Perfect Evade flash: its peak and how fast it fades (per second).
 const EVADE_FLASH_LEVEL: float = 0.85
 const EVADE_FLASH_FADE: float = 3.0
 const EVADE_TINT: Color = Color(0.35, 0.9, 1.0, 1.0)
-## Pulse rate of the warning and low-Armor edges (radians per second).
+## Pulse rate of the warning edge (radians per second).
 const PULSE_SPEED: float = 9.0
 ## How fast the world drains to grey and back (per second).
 const DESATURATE_SPEED: float = 2.5
@@ -69,7 +67,6 @@ var _desaturate: ColorRect = ColorRect.new()
 var _vignette_material: ShaderMaterial = ShaderMaterial.new()
 var _desaturate_material: ShaderMaterial = ShaderMaterial.new()
 var _damage: float = 0.0
-var _low_armor: bool = false
 var _warning_left: float = 0.0
 var _desaturation: float = 0.0
 var _desaturate_to: float = 0.0
@@ -132,8 +129,6 @@ func advance(real_delta: float) -> void:
 ## The red edge's strength now (0..1).
 func vignette() -> float:
 	var level: float = _damage
-	if _low_armor:
-		level = maxf(level, LOW_ARMOR_LEVEL * _pulse())
 	if _warning_left > 0.0:
 		level = maxf(level, WARNING_LEVEL * _pulse())
 	return minf(level, 1.0)
@@ -173,7 +168,6 @@ func _show() -> void:
 func _clear() -> void:
 	_damage = 0.0
 	_evade = 0.0
-	_low_armor = false
 	_warning_left = 0.0
 	_desaturate_to = 0.0
 	_desaturation = 0.0
@@ -186,15 +180,13 @@ static func _shader(code: String) -> Shader:
 	return shader
 
 
-func _on_armor_changed(armor: int, max_armor: int, delta: int) -> void:
+func _on_armor_changed(_armor: int, _max_armor: int, delta: int) -> void:
 	if delta < 0:
 		_damage = minf(1.0, maxf(_damage, DAMAGE_BASE + DAMAGE_PER_POINT * float(-delta)))
-	_low_armor = armor > 0 and float(armor) <= float(max_armor) * LOW_ARMOR_SHARE
 	_show()
 
 
 func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> void:
-	_low_armor = false
 	_desaturate_to = 1.0
 	_show()
 
