@@ -258,6 +258,41 @@ func test_sfx_render_in_bounded_background_slices() -> void:
 	var _identical: GdUnitAssert = assert_bool(same).is_true()
 
 
+func test_sfx_played_mid_render_keeps_every_cue_its_own_sound() -> void:
+	var sfx: SfxDirector = SfxDirector.new()
+	var first: SfxBank.Cue = SfxBank.render_order()[0]
+	var slices: int = 0
+	var synth: SfxSynth = SfxBank.synth_for(first)
+	while synth.stream() == null:
+		var _done: int = synth.slice()
+		slices += 1
+	# One slice in: the first cue is half rendered when it is played.
+	sfx.render_for(0)
+	var half_done: bool = not sfx.is_rendered()
+	var played: AudioStreamWAV = sfx.stream(first)
+	while not sfx.is_rendered():
+		sfx.render_for(0)
+	var expected: Dictionary[SfxBank.Cue, AudioStreamWAV] = SfxBank.render_all()
+	var wrong: Array[SfxBank.Cue] = []
+	for cue: SfxBank.Cue in expected:
+		if sfx.stream(cue).data != expected[cue].data:
+			wrong.append(cue)
+	sfx.free()
+	var _several_slices: GdUnitAssert = assert_int(slices).is_greater(1)
+	var _mid_render: GdUnitAssert = assert_bool(half_done).is_true()
+	var _played_right: GdUnitAssert = assert_bool(played.data == expected[first].data).is_true()
+	var _all_right: GdUnitAssert = assert_array(wrong).is_empty()
+
+
+func test_gameplay_sounds_render_right_after_the_screen_sounds() -> void:
+	var order: Array[SfxBank.Cue] = SfxBank.render_order()
+	var screen: int = SfxBank.FOR_UI.size()
+	var next: Array[SfxBank.Cue] = order.slice(screen, screen + SfxBank.GAMEPLAY_FIRST.size())
+	var _ui_first: GdUnitAssert = assert_array(order.slice(0, screen)).contains(SfxBank.FOR_UI)
+	var _play_next: GdUnitAssert = assert_array(next).contains_exactly(SfxBank.GAMEPLAY_FIRST)
+	var _every_cue: GdUnitAssert = assert_int(order.size()).is_equal(SfxBank.Cue.size())
+
+
 func test_every_ui_cue_plays_on_the_ui_bus() -> void:
 	_press_key()
 	var _cleared: Array[StringName] = _rig.sfx.take_played_buses()

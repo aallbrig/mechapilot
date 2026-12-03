@@ -7,8 +7,10 @@ const STEP: float = 1.0 / 60.0
 const STAND_IN_FRAMES: int = 2205
 ## Rendering every song may take at most this many samples of work
 ## (synthesized, mixed, gained and encoded; SongRenderer.work_done()). A count of
-## work, not the wall clock, so a busy machine cannot fail it (#170) and a costlier
-## renderer always does.
+## work, not the wall clock, so a busy machine cannot fail it (#170). It catches a
+## renderer that does more of that counted work (a lost note cache, an extra
+## pass); work done outside the counted slices is caught by the slice bound only
+## when it runs inside a slice.
 const RENDER_WORK_BUDGET: int = 8_000_000
 
 var _bus: EventBus

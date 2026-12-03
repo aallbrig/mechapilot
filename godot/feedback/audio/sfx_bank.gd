@@ -64,6 +64,17 @@ const FOR_UI: Array[Cue] = [
 	Cue.UI_WARNING,
 	Cue.UI_START,
 ]
+## The sounds of the first seconds of play, rendered right after the screen
+## sounds: firing, hits and explosions.
+const GAMEPLAY_FIRST: Array[Cue] = [
+	Cue.LEVEL_START,
+	Cue.SHOT,
+	Cue.ENEMY_HIT,
+	Cue.EXPLOSION,
+	Cue.BIG_EXPLOSION,
+	Cue.COMBO,
+	Cue.CHARGE,
+]
 ## Each cue's noise is seeded with this plus the cue, so renders repeat exactly.
 const NOISE_SEED: int = 2600
 ## A major-third ratio and a semitone, for arpeggios.
@@ -89,11 +100,12 @@ static func synth_for(cue: Cue) -> SfxSynth:
 	return SfxSynth.new(voices_for(cue), NOISE_SEED + cue)
 
 
-## Every cue, the screen sounds first: the Boot tap's start sound is the first
-## one a player can hear.
+## Every cue, in the order a player first hears them: the Boot tap's start
+## sound, the other screen sounds, then the first sounds of play (GAMEPLAY_FIRST),
+## so none of them has to render on the spot when the Run begins.
 static func render_order() -> Array[Cue]:
 	var order: Array[Cue] = [Cue.UI_START]
-	for cue: Cue in FOR_UI:
+	for cue: Cue in FOR_UI + GAMEPLAY_FIRST:
 		if not order.has(cue):
 			order.append(cue)
 	for value: int in Cue.values():

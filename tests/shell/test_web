@@ -63,6 +63,19 @@ test_web_smoke_rejects_page_that_stalls_after_ready() {
   esac
 }
 
+# A page that tries to hide its stall from the check (it rewrites the
+# globals the check once kept in the page, replaces its bindings and reports a
+# ready time far in the future first) still fails: the state lives in Node.
+test_web_smoke_rejects_page_that_forges_its_stall_state() {
+  scratch
+  printf '<!doctype html><title>x</title><canvas id="canvas" width="8" height="8"></canvas>%s\n' '<script>window.__reportReady(1e12); window.__readyAt = 1e12; window.__longTasks = []; window.__reportLongTask = () => {}; window.__reportReady = () => {}; console.log("mechapilot: boot ok"); console.log("mechapilot: ready for input"); setTimeout(() => { const end = performance.now() + 4000; while (performance.now() < end) {} }, 200); document.addEventListener("keydown", () => console.log("mechapilot: level 1 in play"), { once: true }); document.addEventListener("keyup", () => { console.log("mechapilot: player fired"); console.log("mechapilot: player steered"); }, { once: true });</script>' >"${d}/index.html"
+  out="$(E2E_MAX_STALL_MS=1000 scripts/e2e-web "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *'FAIL the main thread stalled '*' ms on the Boot screen (max 1000 ms)'*) ;;
+  *) return 1 ;;
+  esac
+}
+
 test_web_smoke_rejects_page_that_boots_but_never_plays() {
   scratch
   printf '<!doctype html><title>x</title><canvas id="canvas" width="8" height="8"></canvas>%s\n' '<script>console.log("mechapilot: boot ok"); console.log("mechapilot: ready for input");</script>' >"${d}/index.html"

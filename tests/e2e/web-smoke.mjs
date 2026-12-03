@@ -33,6 +33,7 @@ const READY_TIMEOUT_MS = Number(process.env.E2E_READY_TIMEOUT_MS ?? "90000");
 // freezes for seconds.
 const MAX_STALL_MS = Number(process.env.E2E_MAX_STALL_MS ?? "3000");
 const IDLE_MS = 3_000;
+const FLUSH_MS = 500;
 // Chromium's notices for audio started before a user gesture (autoplay policy),
 // at any console level: Chromium logs some of them as log or info, not warning.
 const AUDIO_WARNING = /AudioContext|autoplay|user gesture/i;
@@ -79,20 +80,41 @@ try {
   });
   page.on("pageerror", (err) => problems.push(`page error: ${err.message}`));
   await page.exposeFunction("__reportCspViolation", (v) => problems.push(`CSP violation: ${v}`));
+  // The stall check's state lives here, in Node, not in the page: the page can
+  // only add to it through these bindings, never edit or replace it. The ready
+  // time is the earliest one reported, so a page cannot push it later to hide
+  // a stall; a page that never reports it has every task judged.
+  const longTasks = [];
+  let readyAt;
+  await page.exposeFunction("__reportLongTask", (start, duration) => longTasks.push([Number(start), Number(duration)]));
+  await page.exposeFunction("__reportReady", (t) => {
+    if (readyAt === undefined || Number(t) < readyAt) readyAt = Number(t);
+  });
   await page.addInitScript((readyMarker) => {
+    // Bound once, before any page script runs, so the page cannot swap them.
+    const reportLongTask = window.__reportLongTask;
+    const reportReady = window.__reportReady;
+    const reportCsp = window.__reportCspViolation;
     // When the page printed the ready marker, on the page's own clock.
     const log = console.log;
+    let readySent = false;
     console.log = (...args) => {
-      if (window.__readyAt === undefined && String(args[0]).includes(readyMarker)) window.__readyAt = performance.now();
+      if (!readySent && String(args[0]).includes(readyMarker)) {
+        readySent = true;
+        reportReady(performance.now());
+      }
       return log.apply(console, args);
     };
     // Every task that held the main thread over 50 ms (the Long Tasks API).
-    window.__longTasks = [];
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) window.__longTasks.push([e.startTime, e.duration]);
-    }).observe({ type: "longtask", buffered: true });
+    const send = (entries) => {
+      for (const e of entries) reportLongTask(e.startTime, e.duration);
+    };
+    const observer = new PerformanceObserver((list) => send(list.getEntries()));
+    observer.observe({ type: "longtask", buffered: true });
+    // The smoke test asks for entries not yet delivered at the end of its window.
+    window.addEventListener("__smokeFlush", () => send(observer.takeRecords()));
     document.addEventListener("securitypolicyviolation", (e) => {
-      window.__reportCspViolation(`${e.violatedDirective} blocked ${e.blockedURI || "inline"}`);
+      reportCsp(`${e.violatedDirective} blocked ${e.blockedURI || "inline"}`);
     });
   }, READY_MARKER);
   page.on("requestfailed", (req) => problems.push(`request failed: ${req.url()} ${req.failure()?.errorText ?? ""}`));
@@ -117,15 +139,14 @@ try {
     if (ready) {
       console.log(`web-smoke: ready for input ${Date.now() - bootedAt} ms after boot`);
       await page.waitForTimeout(IDLE_MS);
+      await page.evaluate(() => window.dispatchEvent(new Event("__smokeFlush")));
+      // Binding calls are asynchronous: let the flushed entries arrive.
+      await page.waitForTimeout(FLUSH_MS);
       // Every task that ended after the ready marker (one running when it
       // printed counts too: the page was not answering).
-      const [before, stalls] = await page.evaluate(() => {
-        const readyAt = window.__readyAt ?? 0;
-        return [
-          window.__longTasks.filter(([start, duration]) => start + duration <= readyAt),
-          window.__longTasks.filter(([start, duration]) => start + duration > readyAt),
-        ];
-      });
+      const from = readyAt ?? 0;
+      const before = longTasks.filter(([start, duration]) => start + duration <= from);
+      const stalls = longTasks.filter(([start, duration]) => start + duration > from);
       const longestOf = (tasks) => Math.round(Math.max(0, ...tasks.map(([, duration]) => duration)));
       const longest = longestOf(stalls);
       // Reported, not judged: engine start-up and the first frames' shader work.
