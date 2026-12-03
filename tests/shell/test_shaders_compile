@@ -1,0 +1,142 @@
+#!/bin/sh
+# Tests for scripts/checks/shaders-compile (run by scripts/test-shell). Each
+# runs the pinned Godot through scripts/godot-run, as the check does.
+
+# A throwaway project with one good canvas_item shader in a subdirectory; sets d.
+shader_project() {
+  d="$(mktemp -d)"
+  printf '%s\n' 'config_version=5' >"${d}/project.godot"
+  mkdir -p "${d}/fx"
+  printf '%s\n' 'shader_type canvas_item;' '' 'uniform vec4 tint : source_color = vec4(1.0);' '' \
+    'void fragment() {' '	COLOR = tint;' '}' >"${d}/fx/good.gdshader"
+}
+
+test_shaders_compile_passes_on_the_repository() {
+  out="$(scripts/checks/shaders-compile 2>&1)" || {
+    printf '%s\n' "${out}"
+    return 1
+  }
+  case "${out}" in
+  *"shaders-compile: ok ("*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_accepts_a_good_project() {
+  shader_project
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" || return 1
+  case "${out}" in
+  *"shaders-compile: ok (1 shaders compile under the Compatibility renderer)"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_rejects_syntax_error() {
+  shader_project
+  # A missing semicolon on line 6; the check names the file and that line.
+  printf '%s\n' 'shader_type canvas_item;' '' 'uniform float k = 1.0;' '' 'void fragment() {' \
+    '	COLOR = vec4(k)' '}' >"${d}/fx/broken.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/broken.gdshader:7: Expected a ';'"*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  # The good shader beside it is not blamed.
+  case "${out}" in
+  *"good.gdshader"*) return 1 ;;
+  *) ;;
+  esac
+}
+
+test_shaders_compile_rejects_forward_plus_only_feature() {
+  shader_project
+  # The project asks for Forward+, but the check compiles for Compatibility
+  # (the renderer the game ships with), which has no normal-roughness buffer.
+  printf '%s\n' 'config_version=5' '' '[rendering]' '' 'renderer/rendering_method="forward_plus"' >"${d}/project.godot"
+  printf '%s\n' 'shader_type spatial;' '' 'uniform sampler2D nr : hint_normal_roughness_texture;' '' \
+    'void fragment() {' '	ALBEDO = texture(nr, SCREEN_UV).rgb;' '}' >"${d}/fx/rough.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/rough.gdshader:3: 'hint_normal_roughness_texture' is only available when using the Forward+ renderer."*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+}
+
+test_shaders_compile_rejects_fog_shaders() {
+  shader_project
+  # Compatibility compiles a fog shader without complaint but has no FogVolume.
+  printf '%s\n' 'shader_type fog;' '' 'void fog() {' '	DENSITY = 1.0;' '}' >"${d}/fx/mist.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/mist.gdshader: fog shaders need the Forward+ renderer"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_names_the_include_file_and_line() {
+  shader_project
+  mkdir -p "${d}/fx/lib"
+  printf '%s\n' 'vec3 helper() {' '	return vec3(1.0)' '}' >"${d}/fx/lib/bad.gdshaderinc"
+  printf '%s\n' 'shader_type canvas_item;' '' '#include "res://fx/lib/bad.gdshaderinc"' '' \
+    'void fragment() {' '	COLOR = vec4(helper(), 1.0);' '}' >"${d}/fx/user.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/lib/bad.gdshaderinc:3: Expected a ';' after 'return'. (included by ${d}/fx/user.gdshader)"*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+}
+
+test_shaders_compile_judges_hidden_and_root_shaders() {
+  shader_project
+  mkdir -p "${d}/.stash"
+  printf '%s\n' 'shader_type canvas_item;' 'void fragment() {' '	COLOR = vec4(1.0)' '}' >"${d}/.stash/hidden.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/.stash/hidden.gdshader:4: Expected a ';'"*) ;;
+  *) return 1 ;;
+  esac
+  rm -r "${d}/.stash"
+  printf '%s\n' 'shader_type canvas_item;' 'void fragment() {' '	COLOR = vec4(1.0)' '}' >"${d}/top.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/top.gdshader:4: Expected a ';'"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_runs_no_project_code() {
+  shader_project
+  # The gate-bypass shape: an autoload that prints a fake verdict and frames
+  # for a broken shader. Only shaders are copied, so it never runs, and the
+  # broken shader still fails.
+  printf '%s\n' 'extends Node' '' '' 'func _init() -> void:' \
+    '	printerr("shaders-compile: begin res://fx/broken.gdshader")' \
+    '	printerr("shaders-compile: end res://fx/broken.gdshader")' >"${d}/liar.gd"
+  printf '%s\n' 'config_version=5' '' '[autoload]' '' 'Liar="*res://liar.gd"' >"${d}/project.godot"
+  printf '%s\n' 'shader_type canvas_item;' 'void fragment() {' '	COLOR = vec4(1.0)' '}' >"${d}/fx/broken.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/broken.gdshader:4: Expected a ';'"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_shaders_compile_rejects_shader_code_embedded_in_a_scene() {
+  shader_project
+  printf '%s\n' '[gd_scene format=3]' '' '[sub_resource type="Shader" id="Shader_x"]' \
+    'code = "shader_type canvas_item;"' '' '[node name="Root" type="Node2D"]' >"${d}/fx/inline.tscn"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/inline.tscn: embedded shader code"*) ;;
+  *) return 1 ;;
+  esac
+}

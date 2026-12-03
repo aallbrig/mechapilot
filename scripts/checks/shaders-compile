@@ -1,0 +1,162 @@
+#!/bin/sh
+# Every .gdshader under the project compiles headless under the Compatibility
+# (WebGL2) renderer, the one the game ships with. A broken shader otherwise only
+# shows at run time: Godot logs SHADER ERROR and the mesh draws pink or not at
+# all.
+#
+# How: the project's shaders and shader includes (.gdshader, .gdshaderinc, any
+# directory, hidden ones too, extensions matched in any case) are copied, at
+# the same paths, into a private project that holds nothing else: a fresh
+# project.godot and the checker, scripts/shaders-compile.gd. No project script,
+# scene or autoload is in the copy, so no project code runs and everything in
+# the log is Godot's or the checker's. The pinned Godot runs it headless through
+# scripts/godot-run with `--rendering-method gl_compatibility`, whatever the
+# project's own settings say. Headless Godot still runs the shader compiler, and
+# it rejects features the chosen renderer lacks (such as
+# hint_normal_roughness_texture, Forward+ only). The checker also rejects fog
+# shaders, which compile under Compatibility but never draw (it has no
+# FogVolume).
+#
+# The checker frames each shader with begin and end lines, and every error
+# between them belongs to that shader. The check fails on any error line, on a
+# shader that does not load, and unless every shader on disk was framed exactly
+# once (nothing skipped). Each error is printed as <file>:<line>: <message>,
+# naming the include file when the error is in one. Shader code embedded in a
+# scene or resource (a Shader or ShaderInclude resource in a .tscn, .tres or
+# .escn) fails too, since it would escape this check.
+#
+# Usage: scripts/checks/shaders-compile [project-dir]   (default: godot)
+set -euf
+LC_ALL=C
+export LC_ALL
+
+root="${1:-godot}"
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+checker="${here}/shaders-compile.gd"
+timeout_secs="${GODOT_CHECK_TIMEOUT:-300}"
+
+if [ ! -f "${root}/project.godot" ]; then
+  printf 'shaders-compile: no project.godot in %s\n' "${root}" >&2
+  exit 1
+fi
+root_abs="$(cd "${root}" && pwd -P)"
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+copy="${work}/project"
+box="${work}/box"
+log="${work}/log"
+mkdir -p "${copy}" "${box}"
+
+# Shaders and includes, project-relative, outside .godot/.
+(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.gdshader' -o -iname '*.gdshaderinc' \) -print) |
+  sed 's|^\./||' | sort >"${work}/sources"
+grep -i '\.gdshader$' "${work}/sources" | sed 's|^|res://|' >"${work}/expected" || true
+while IFS= read -r f; do
+  case "${f}" in
+    */*) mkdir -p "${copy}/${f%/*}" ;;
+    *) ;;
+  esac
+  cp -p "${root_abs}/${f}" "${copy}/${f}"
+done <"${work}/sources"
+printf '%s\n' 'config_version=5' '' '[rendering]' '' 'renderer/rendering_method="gl_compatibility"' \
+  'renderer/rendering_method.mobile="gl_compatibility"' >"${copy}/project.godot"
+cp "${checker}" "${copy}/shaders_compile_checker.gd"
+
+rc=0
+GODOT_RUN_TIMEOUT="${timeout_secs}" "${here}/godot-run" "${box}" "${copy}" -- \
+  --rendering-method gl_compatibility -s res://shaders_compile_checker.gd >"${log}" 2>&1 || rc=$?
+
+# Errors become "<file>:<line>: <message>" (file relative to the project dir as
+# given); the shaders framed go to framed, one per begin/end pair.
+awk -v root="${root}" -v framed="${work}/framed" '
+  function show(p) { return root "/" substr(p, 7) }
+  function report(where, msg) { print "shaders-compile: " where ": " msg; errors++ }
+  function flush_pending() {
+    if (pending != "") { report((cur == "" ? "(outside any shader)" : show(cur)), pending); pending = "" }
+  }
+  /^shaders-compile: begin res:\/\// {
+    flush_pending()
+    if (cur != "") report(show(cur), "no end line (the compile did not finish)")
+    cur = substr($0, 24); failed = 0
+    next
+  }
+  /^shaders-compile: end res:\/\// {
+    flush_pending()
+    p = substr($0, 22)
+    if (p != cur) { report(show(p), "end line without its begin line"); cur = ""; next }
+    print cur >framed
+    cur = ""
+    next
+  }
+  /^shaders-compile: unloadable res:\/\// { flush_pending(); report(show(substr($0, 29)), "could not be loaded as a shader"); next }
+  /^shaders-compile: forward-plus-only res:\/\// {
+    flush_pending()
+    rest = substr($0, 36); sp = index(rest, " ")
+    report(show(substr(rest, 1, sp - 1)), substr(rest, sp + 1))
+    next
+  }
+  /SHADER ERROR: / { flush_pending(); pending = substr($0, index($0, "SHADER ERROR: ") + 14); failed = 1; next }
+  pending != "" && /^[[:space:]]*at: / {
+    # "at: (null) (<include>:<line>)", the include empty for the shader itself.
+    loc = $0; sub(/^.*\(/, "", loc); sub(/\)[[:space:]]*$/, "", loc)
+    n = split(loc, part, ":"); line = part[n]; file = substr(loc, 1, length(loc) - length(line) - 1)
+    if (cur == "") where = "(outside any shader)"
+    else if (file == "") where = show(cur)
+    else if (file ~ /^res:\/\//) where = show(file)
+    else where = file
+    if (cur != "" && file != "") pending = pending " (included by " show(cur) ")"
+    report(where ":" line, pending)
+    pending = ""
+    next
+  }
+  /ERROR/ {
+    flush_pending()
+    # The summary Godot prints after a SHADER ERROR already reported.
+    if (failed && index($0, "ERROR: Shader compilation failed.")) next
+    report((cur == "" ? "(outside any shader)" : show(cur)), $0)
+    next
+  }
+  END {
+    flush_pending()
+    if (cur != "") report(show(cur), "no end line (the compile did not finish)")
+    exit errors > 0
+  }
+' "${log}" >"${work}/report" || rc_awk=$?
+touch "${work}/framed"
+
+# Shader code kept inside a scene or resource would never reach this check, so
+# shaders and includes live in their own files.
+(cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.tscn' -o -iname '*.tres' -o -iname '*.escn' \) -print) |
+  sed 's|^\./||' | sort | while IFS= read -r f; do
+  if grep -Eq '^\[(sub_resource|gd_resource) type="(Shader|ShaderInclude)"' "${root_abs}/${f}"; then
+    printf 'shaders-compile: %s/%s: embedded shader code; move it to a .gdshader or .gdshaderinc file\n' "${root}" "${f}"
+  fi
+done >>"${work}/report"
+
+status=0
+if [ -s "${work}/report" ]; then
+  cat "${work}/report" >&2
+  status=1
+fi
+if [ "${rc}" -ne 0 ]; then
+  grep -v '^shaders-compile: ' "${log}" | tail -n 20 >&2 || true
+  printf 'shaders-compile: Godot exited with status %s\n' "${rc}" >&2
+  status=1
+fi
+sort "${work}/framed" >"${work}/framed.sorted"
+if ! cmp -s "${work}/expected" "${work}/framed.sorted"; then
+  printf 'shaders-compile: the shaders compiled are not the shaders on disk:\n' >&2
+  diff "${work}/expected" "${work}/framed.sorted" >&2 || true
+  status=1
+fi
+if [ "${rc_awk:-0}" -ne 0 ] && [ "${status}" -eq 0 ]; then
+  printf 'shaders-compile: the log reader failed\n' >&2
+  status=1
+fi
+
+if [ "${status}" -eq 0 ]; then
+  count="$(wc -l <"${work}/expected" | tr -d ' ')"
+  printf 'shaders-compile: ok (%s shaders compile under the Compatibility renderer)\n' "${count}"
+fi
+exit "${status}"

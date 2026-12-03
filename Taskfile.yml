@@ -205,6 +205,7 @@ tasks:
       - scripts/checks/godot-safe-api
       - scripts/checks/godot-addons
       - scripts/checks/godot-canonical
+      - scripts/checks/shaders-compile
       - scripts/checks/asset-credits
 
   infra:validate:
