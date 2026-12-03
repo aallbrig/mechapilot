@@ -1,0 +1,46 @@
+#!/bin/sh
+# Crawl the Marketing Site from a base URL (or a built tree) in headless
+# Chromium and report every console error, failed request, broken link or
+# anchor, and a Play link whose game page does not boot
+# (tests/e2e/site-health.mjs holds the rules).
+#
+# Usage: scripts/site-health [--external] [--mount </path/>] <base-url | site-dir>
+#   <base-url>  http://localhost:1313/ (task site:serve), the QA Environment
+#               https://aallbrig.github.io/mechapilot/, Production https://mechafighter.com/
+#   <site-dir>  a built tree served on 127.0.0.1 at --mount for the run
+#   --external  also check links to other origins
+#
+# Remote targets and --external are for a human or the site-health skill only:
+# with CI set, anything off the loopback interface is refused before a request
+# is made, so CI never depends on the network.
+#
+# Exit status: 0 healthy, 1 problems found, 2 the check could not run,
+# 3 refused under CI, 64 usage.
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+usage() {
+  printf 'usage: site-health [--external] [--mount </path/>] <base-url | site-dir>\n' >&2
+  exit 64
+}
+
+[ "$#" -gt 0 ] || usage
+
+if [ ! -d "${root}/node_modules/playwright" ]; then
+  printf 'site-health: Playwright is not installed (run: task setup)\n' >&2
+  exit 2
+fi
+# Use the pinned Node (.mise.toml); a hook or bare shell may have another first.
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+run_node="node"
+if [ "${node_major}" -lt 24 ]; then
+  if command -v mise >/dev/null 2>&1; then
+    run_node="mise exec -- node"
+  else
+    printf 'site-health: needs the pinned Node 24 (found major %s) and mise is not on PATH\n' "${node_major}" >&2
+    exit 2
+  fi
+fi
+rc=0
+${run_node} "${root}/tests/e2e/site-health.mjs" "$@" || rc=$?
+exit "${rc}"

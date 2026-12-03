@@ -148,7 +148,7 @@ tasks:
       # Vendored: https://www.schemastore.org/package.json
       - check-jsonschema --schemafile schemas/package.schema.json package.json
       # Vendored: https://www.schemastore.org/hugo.json
-      - check-jsonschema --schemafile schemas/hugo.schema.json site/config/_default/hugo.toml site/config/qa/hugo.toml site/config/production/hugo.toml
+      - check-jsonschema --schemafile schemas/hugo.schema.json site/config/*/hugo.toml
       # Vendored from html-validate 11.21.1 (dist/schema/config.json, published as https://html-validate.org/schemas/config.json)
       - check-jsonschema --schemafile schemas/html-validate-config.schema.json .htmlvalidate.json
       # Vendored: https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/schema.json
@@ -401,9 +401,24 @@ tasks:
       - task: site:audit
 
   site:serve:
-    desc: Preview the Marketing Site locally with live reload
+    desc: "Preview the Marketing Site locally with live reload; the Play links open build/web (task godot:export:web) at /game/"
     cmds:
       - hugo server --source site
+
+  site:health:
+    desc: "Crawl a site for console errors, failed requests and broken links (usage: task site:health -- [--external] <url | dir>); remote URLs by hand only"
+    cmds:
+      - scripts/site-health {{.CLI_ARGS}}
+
+  site:health:build:
+    desc: "Crawl the built QA Pages artifact (build/pages at /mechapilot/, game included) and the Production build, offline (run task pages:build first)"
+    cmds:
+      - |
+        for d in build/pages build/site/production; do
+          [ -f "${d}/index.html" ] || { echo "site:health:build: no ${d}/index.html (run: task pages:build)"; exit 1; }
+        done
+      - scripts/site-health --mount /mechapilot/ build/pages
+      - scripts/site-health build/site/production
 
   # ---- LAN preview (#77): nginx in Docker Compose (compose.yaml) over HTTPS ----
   # /current/ (legacy site), /new/ (Marketing Site) and /new/game/ (Godot web
@@ -493,6 +508,7 @@ tasks:
       - task: e2e:web
       # The Pages artifact deploy-qa.yml would publish, from the builds above.
       - task: pages:assemble
+      - task: site:health:build
       - task: secrets
       - task: ci:guard:end
 
@@ -543,6 +559,7 @@ tasks:
       - task: site
       - task: e2e:web
       - task: pages:assemble
+      - task: site:health:build
       - task: ci:guard:end
 
   ci:guard:begin:
