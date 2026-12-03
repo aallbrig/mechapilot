@@ -1,0 +1,19 @@
+# Development (`hugo server`, task site:serve): serve the local Web export
+# (build/web, from task godot:export:web) at /game/, so the Play links
+# (params.gameURL = "game/") open the game, laid out as on the QA Environment.
+# Until build/web exists, /game/ answers 404 and task site:health says so.
+# Only `hugo server` uses this environment: site:build builds qa and production.
+
+# hugo server writes files here: keep them under build/, cleaned at each
+# start, so a game removed from build/web is never served stale.
+publishDir = "../build/site/development"
+cleanDestinationDir = true
+
+# Mounting anything into static replaces the default static mount, so restate it.
+[[module.mounts]]
+source = "static"
+target = "static"
+
+[[module.mounts]]
+source = "../build/web"
+target = "static/game"

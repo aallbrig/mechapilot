@@ -20,24 +20,46 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".webm": "video/webm",
+  ".mp4": "video/mp4",
+  ".webmanifest": "application/manifest+json",
 };
 
 /**
  * Start serving `dir` on 127.0.0.1:`port`; resolves to { server, url }.
  * `headers` are added to every response (the smoke test sends the Game Site's CSP).
+ * `mount` is the URL path `dir` is served at (default "/"); anything outside
+ * it is a 404, so a Pages build can be served at /mechapilot/ as on QA.
  */
-export function serveStatic(dir, port = 0, headers = {}) {
+export function serveStatic(dir, port = 0, headers = {}, mount = "/") {
   const root = resolve(dir);
+  if (!/^\/([A-Za-z0-9._-]+\/)*$/.test(mount)) throw new Error(`mount must look like /a/b/, not ${mount}`);
   const server = createServer(async (req, res) => {
     try {
-      const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+      const pathname = new URL(req.url ?? "/", "http://x").pathname;
+      if (!pathname.startsWith(mount)) {
+        res.writeHead(404).end("not found");
+        return;
+      }
+      const path = decodeURIComponent(pathname.slice(mount.length - 1));
       let file = resolve(join(root, path));
       if (file !== root && !file.startsWith(root + sep)) {
         res.writeHead(403).end("forbidden");
         return;
       }
       const info = await stat(file).catch(() => null);
-      if (info?.isDirectory()) file = join(file, "index.html");
+      if (info?.isDirectory()) {
+        // As GitHub Pages and S3 do: a directory URL needs its trailing slash.
+        if (!pathname.endsWith("/")) {
+          // One leading slash: "//host/dir" must not become an off-site redirect.
+          res.writeHead(301, { Location: `${pathname.replace(/^\/+/, "/")}/` }).end();
+          return;
+        }
+        file = join(file, "index.html");
+      }
       const body = await readFile(file);
       res.writeHead(200, {
         "Content-Type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
@@ -53,7 +75,7 @@ export function serveStatic(dir, port = 0, headers = {}) {
     server.once("error", fail);
     server.listen(port, "127.0.0.1", () => {
       const address = server.address();
-      done({ server, url: `http://127.0.0.1:${address.port}/` });
+      done({ server, url: `http://127.0.0.1:${address.port}${mount}` });
     });
   });
 }
