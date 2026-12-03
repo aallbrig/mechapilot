@@ -190,7 +190,7 @@ func test_mech_pilot_swings_the_stick_on_an_arc() -> void:
 	var first: PilotIntent = pilot.decide(board, STEP)
 	var turned: float = absf(Vector2.RIGHT.angle_to(first.move))
 	var _attacks: GdUnitAssert = assert_array(board.trail()).is_equal(["attack run"])
-	var _arc: GdUnitAssert = assert_float(turned).is_less_equal(MechPilot.TURN_RATE * STEP + 1e-4)
+	var _arc: GdUnitAssert = assert_float(turned).is_less_equal(MechMoves.TURN_RATE * STEP + 1e-4)
 	var _moving: GdUnitAssert = assert_float(first.move.length()).is_greater(0.9)
 
 

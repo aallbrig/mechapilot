@@ -20,11 +20,10 @@ extends RefCounted
 ##               it, guns hot, for a near miss (now and then: on a cooldown)
 ##   attack run  lead the target and fly a strafing line just beside it
 ##   patrol      a lazy figure-eight around home, coasting now and then
-## The stick never snaps: it swings toward what the pilot wants at TURN_RATE,
-## so the mech flies arcs and the animator leans it into every turn.
+## The stick never snaps: it swings toward what the pilot wants at
+## MechMoves.TURN_RATE, so the mech flies arcs and the animator leans it
+## into every turn.
 
-## How fast the stick swings toward the wanted direction (rad/s).
-const TURN_RATE: float = 3.0
 ## Dodge a shot whose closest pass is this close (s) and this near (units,
 ## edge to edge).
 const EVADE_LEAD: float = 0.3
@@ -45,15 +44,6 @@ const PASS_COOLDOWN: float = 2.0
 ## turn onto that line inside RUN_IN (units).
 const STRAFE_OFFSET: float = 2.4
 const RUN_IN: float = 10.0
-## Guns: fire only inside FIRE_RANGE (units), in bursts of BURST_ON seconds
-## with BURST_OFF seconds between.
-const FIRE_RANGE: float = 14.0
-## Gun runs fire only at a lead within this angle (rad) of the travel,
-## until HUNGRY seconds pass without a kill: then it fires at any angle.
-const FIRE_CONE: float = 0.6
-const HUNGRY: float = 4.0
-const BURST_ON: float = 0.35
-const BURST_OFF: float = 0.55
 ## After a kill, regroup for REGROUP seconds, turning by REGROUP_TURN (rad)
 ## off its travel and climbing (or diving, toward home's height) by
 ## REGROUP_CLIMB (share of the stick).
@@ -68,7 +58,6 @@ const CRUISE: float = 0.7
 const COAST_PERIOD: float = 5.0
 const COAST_SHARE: float = 0.12
 ## Memory keys.
-const HEADING: StringName = &"heading"
 const LOOPING: StringName = &"looping"
 const PASS_UNTIL: StringName = &"pass_until"
 
@@ -107,69 +96,13 @@ func root() -> BtNode:
 	return _root
 
 
-## Swing the stick toward `want` (any length) at TURN_RATE and push it to
-## `throttle` (0 coasts).
-static func steer(board: PilotBoard, want: Vector2, throttle: float) -> void:
-	var heading: Vector2 = board.recall_vector2(HEADING, _travel(board))
-	if want.length_squared() > 1e-6:
-		var turn: float = heading.angle_to(want)
-		var step: float = TURN_RATE * board.delta
-		heading = heading.rotated(clampf(turn, -step, step))
-	board.remember(HEADING, heading)
-	board.move = heading * clampf(throttle, 0.0, 1.0)
-
-
-## Aim at the target's lead point and fire in bursts while it is in range
-## and, unless `any_angle` (or it has gone HUNGRY), within FIRE_CONE of the
-## way the mech flies (a gun run, not a turret).
-static func shoot(board: PilotBoard, any_angle: bool = false) -> void:
-	if not board.has_target:
-		return
-	var lead: Vector3 = board.lead_point() - board.position
-	board.aim = Vector2(lead.x, lead.y).normalized()
-	var in_range: bool = board.to_target().length() <= FIRE_RANGE
-	var hungry: bool = board.since_kill > HUNGRY
-	var ahead: bool = any_angle or hungry or absf(_travel(board).angle_to(board.aim)) <= FIRE_CONE
-	var burst: bool = fmod(board.clock, BURST_ON + BURST_OFF) < BURST_ON
-	board.firing = in_range and ahead and burst
-
-
-## Across the nearest threat's line, away from where it will pass (head-on,
-## the side the pilot already flies toward).
-static func clear_of_threat(board: PilotBoard) -> Vector2:
-	var line: Vector2 = Vector2(board.threat_velocity.x, board.threat_velocity.y)
-	var across: Vector2 = line.orthogonal().normalized()
-	var passing: Vector2 = Vector2(board.threat_offset.x, board.threat_offset.y)
-	var away: Vector2 = -passing if passing.length() > 0.1 else _travel(board)
-	if across.dot(away) < 0.0:
-		across = -across
-	return across
-
-
-## The direction the pilot flies now (its velocity, or its facing at rest).
-static func _travel(board: PilotBoard) -> Vector2:
-	var v: Vector2 = Vector2(board.velocity.x, board.velocity.y)
-	if v.length_squared() < 1e-4:
-		return Vector2(board.facing, 0.0)
-	return v.normalized()
-
-
-## Which way (+1 left, -1 right) the pilot is already turning toward `want`,
-## so a new turn continues the current one.
-static func _turn_side(board: PilotBoard, want: Vector2) -> float:
-	var side: float = signf(_travel(board).cross(want))
-	return side if side != 0.0 else 1.0
-
-
 class IncomingShot:
 	extends BtCondition
 
 	func _holds(board: BtBlackboard) -> bool:
 		var pilot: PilotBoard = board as PilotBoard
 		return (
-			pilot.can_evade
-			and pilot.threat_eta <= MechPilot.EVADE_LEAD
-			and pilot.threat_miss <= MechPilot.EVADE_MARGIN
+			pilot.can_evade and pilot.threat_eta <= EVADE_LEAD and pilot.threat_miss <= EVADE_MARGIN
 		)
 
 
@@ -178,11 +111,11 @@ class Dodge:
 
 	func _act(board: BtBlackboard) -> BtNode.Status:
 		var pilot: PilotBoard = board as PilotBoard
-		var across: Vector2 = MechPilot.clear_of_threat(pilot)
-		pilot.remember(MechPilot.HEADING, across)
+		var across: Vector2 = MechMoves.clear_of_threat(pilot)
+		pilot.remember(MechMoves.HEADING, across)
 		pilot.move = across
 		pilot.evade = true
-		MechPilot.shoot(pilot, true)
+		MechMoves.shoot(pilot, true)
 		return BtNode.Status.SUCCESS
 
 
@@ -191,10 +124,7 @@ class ThreatNear:
 
 	func _holds(board: BtBlackboard) -> bool:
 		var pilot: PilotBoard = board as PilotBoard
-		return (
-			pilot.threat_eta <= MechPilot.SIDESTEP_LEAD
-			and pilot.threat_miss <= MechPilot.SIDESTEP_MARGIN
-		)
+		return pilot.threat_eta <= SIDESTEP_LEAD and pilot.threat_miss <= SIDESTEP_MARGIN
 
 
 class Sidestep:
@@ -202,10 +132,10 @@ class Sidestep:
 
 	func _act(board: BtBlackboard) -> BtNode.Status:
 		var pilot: PilotBoard = board as PilotBoard
-		var across: Vector2 = MechPilot.clear_of_threat(pilot)
-		pilot.remember(MechPilot.HEADING, across)
+		var across: Vector2 = MechMoves.clear_of_threat(pilot)
+		pilot.remember(MechMoves.HEADING, across)
 		pilot.move = across
-		MechPilot.shoot(pilot)
+		MechMoves.shoot(pilot)
 		return BtNode.Status.RUNNING
 
 
@@ -217,13 +147,11 @@ class Strayed:
 		var out: Vector3 = pilot.position - pilot.home
 		var outward: bool = pilot.velocity.dot(out) > 0.0
 		if pilot.leash_reach() > 1.0 and outward:
-			pilot.remember(MechPilot.LOOPING, true)
-		elif (
-			MechPilot._travel(pilot).dot(-Vector2(out.x, out.y).normalized()) > MechPilot.LOOP_DONE
-		):
+			pilot.remember(LOOPING, true)
+		elif MechMoves.travel(pilot).dot(-Vector2(out.x, out.y).normalized()) > LOOP_DONE:
 			# Turned round: heading home again, the loop is done.
-			pilot.forget(MechPilot.LOOPING)
-		return pilot.knows(MechPilot.LOOPING)
+			pilot.forget(LOOPING)
+		return pilot.knows(LOOPING)
 
 
 class LoopBack:
@@ -233,8 +161,8 @@ class LoopBack:
 		var pilot: PilotBoard = board as PilotBoard
 		var gap: Vector3 = pilot.home - pilot.position
 		var back: Vector2 = Vector2(gap.x, gap.y).normalized()
-		var side: float = MechPilot._turn_side(pilot, back)
-		MechPilot.steer(pilot, back.rotated(-side * MechPilot.LOOP_ARC), 1.0)
+		var side: float = MechMoves.turn_side(pilot, back)
+		MechMoves.steer(pilot, back.rotated(-side * LOOP_ARC), 1.0)
 		return BtNode.Status.RUNNING
 
 
@@ -242,7 +170,7 @@ class JustScored:
 	extends BtCondition
 
 	func _holds(board: BtBlackboard) -> bool:
-		return (board as PilotBoard).since_kill < MechPilot.REGROUP
+		return (board as PilotBoard).since_kill < REGROUP
 
 
 class Regroup:
@@ -250,13 +178,13 @@ class Regroup:
 
 	func _act(board: BtBlackboard) -> BtNode.Status:
 		var pilot: PilotBoard = board as PilotBoard
-		var travel: Vector2 = MechPilot._travel(pilot)
+		var travel: Vector2 = MechMoves.travel(pilot)
 		# Swoop back toward home's height: climb when low, dive when high.
 		var climb: float = -signf(pilot.position.y - pilot.home.y)
 		var side: float = signf(travel.x) if travel.x != 0.0 else 1.0
-		var want: Vector2 = travel.rotated(MechPilot.REGROUP_TURN * side * climb)
-		want.y += MechPilot.REGROUP_CLIMB * climb
-		MechPilot.steer(pilot, want, 1.0)
+		var want: Vector2 = travel.rotated(REGROUP_TURN * side * climb)
+		want.y += REGROUP_CLIMB * climb
+		MechMoves.steer(pilot, want, 1.0)
 		return BtNode.Status.RUNNING
 
 
@@ -272,21 +200,21 @@ class PullThrough:
 
 	func _act(board: BtBlackboard) -> BtNode.Status:
 		var pilot: PilotBoard = board as PilotBoard
-		var until: float = pilot.recall_float(MechPilot.PASS_UNTIL, -INF)
+		var until: float = pilot.recall_float(PASS_UNTIL, -INF)
 		if until < pilot.clock:
-			if not pilot.has_target or pilot.to_target().length() > MechPilot.PASS_DISTANCE:
+			if not pilot.has_target or pilot.to_target().length() > PASS_DISTANCE:
 				return BtNode.Status.FAILURE
-			until = pilot.clock + MechPilot.PASS_SECONDS
-			pilot.remember(MechPilot.PASS_UNTIL, until)
-		MechPilot.steer(pilot, MechPilot._travel(pilot), 1.0)
-		MechPilot.shoot(pilot, true)
+			until = pilot.clock + PASS_SECONDS
+			pilot.remember(PASS_UNTIL, until)
+		MechMoves.steer(pilot, MechMoves.travel(pilot), 1.0)
+		MechMoves.shoot(pilot, true)
 		if pilot.clock >= until:
-			pilot.forget(MechPilot.PASS_UNTIL)
+			pilot.forget(PASS_UNTIL)
 			return BtNode.Status.SUCCESS
 		return BtNode.Status.RUNNING
 
 	func _halt(board: BtBlackboard) -> void:
-		board.forget(MechPilot.PASS_UNTIL)
+		board.forget(PASS_UNTIL)
 
 
 class AttackRun:
@@ -297,13 +225,13 @@ class AttackRun:
 		var gap: Vector3 = pilot.lead_point() - pilot.position
 		var line: Vector2 = Vector2(gap.x, gap.y)
 		var want: Vector2 = line
-		if line.length() < MechPilot.RUN_IN:
+		if line.length() < RUN_IN:
 			# Run in on a line just beside the target, so the pass is a strafe
 			# and a near miss rather than a ram.
-			var side: float = MechPilot._turn_side(pilot, line)
-			want = line + line.orthogonal().normalized() * MechPilot.STRAFE_OFFSET * side
-		MechPilot.steer(pilot, want, 1.0)
-		MechPilot.shoot(pilot)
+			var side: float = MechMoves.turn_side(pilot, line)
+			want = line + line.orthogonal().normalized() * STRAFE_OFFSET * side
+		MechMoves.steer(pilot, want, 1.0)
+		MechMoves.shoot(pilot)
 		return BtNode.Status.RUNNING
 
 
@@ -312,13 +240,10 @@ class Patrol:
 
 	func _act(board: BtBlackboard) -> BtNode.Status:
 		var pilot: PilotBoard = board as PilotBoard
-		var t: float = pilot.clock * MechPilot.PATROL_RATE
-		var size: Vector2 = MechPilot.PATROL_SIZE * pilot.leash.min(Vector2(1e4, 1e4))
+		var t: float = pilot.clock * PATROL_RATE
+		var size: Vector2 = PATROL_SIZE * pilot.leash.min(Vector2(1e4, 1e4))
 		var spot: Vector3 = pilot.home + Vector3(cos(t) * size.x, sin(t * 2.0) * size.y, 0.0)
 		var gap: Vector3 = spot - pilot.position
-		var coasting: bool = (
-			fmod(pilot.clock, MechPilot.COAST_PERIOD)
-			> MechPilot.COAST_PERIOD * (1.0 - MechPilot.COAST_SHARE)
-		)
-		MechPilot.steer(pilot, Vector2(gap.x, gap.y), 0.0 if coasting else MechPilot.CRUISE)
+		var coasting: bool = fmod(pilot.clock, COAST_PERIOD) > COAST_PERIOD * (1.0 - COAST_SHARE)
+		MechMoves.steer(pilot, Vector2(gap.x, gap.y), 0.0 if coasting else CRUISE)
 		return BtNode.Status.RUNNING
