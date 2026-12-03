@@ -348,5 +348,30 @@ func test_reduced_motion_tints_instead_of_flashing() -> void:
 	var _dim_flare: GdUnitAssert = assert_float(_number(reduced_flare)).is_less(0.5)
 
 
+## A Run's director stops hearing settings when it is freed, so the next Run
+## (the feel collector plays several in one process) can listen again.
+func test_freed_director_stops_hearing_settings() -> void:
+	MaterialFx.apply_settings(GameSettings.new())
+	var mech: PlayerMech = PlayerMech.new()
+	add_child(mech)
+	var shots: ShotPool = ShotPool.new()
+	add_child(shots)
+	var camera: Camera3D = Camera3D.new()
+	add_child(camera)
+	var director: RunDirector = RunDirector.new()
+	add_child(director)
+	director.setup(_h.bus, _h.rng, _h.levels, mech, shots, camera)
+	director.free()
+	var reduced: GameSettings = GameSettings.new()
+	reduced.reduced_motion = true
+	_h.bus.profile.announce_settings_changed(reduced)
+	var heard: float = MaterialFx.flash_scale()
+	mech.free()
+	shots.free()
+	camera.free()
+	MaterialFx.apply_settings(GameSettings.new())
+	var _deaf: GdUnitAssert = assert_float(heard).is_equal(1.0)
+
+
 static func _number(value: Variant) -> float:
 	return value if value is float else -1.0
