@@ -54,6 +54,9 @@ shader_parameter/softness = null
 script = ExtResource("1_sky_environm")
 sky_id = &"orbit"
 hostile_accent = Color(1, 0.8, 0.1, 1)
+hostile_rim_glow = 0.8
+mech_rim_color = Color(0.6, 0.9, 1, 1)
+mech_rim_energy = 1.3
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")

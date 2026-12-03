@@ -6,8 +6,9 @@ extends Node3D
 ## state of its muzzle glow through the attack telegraph. The glow itself is
 ## drawn by the field's TelegraphGlows, one draw for every enemy, so an enemy
 ## costs just its model's draws. The model kit's contract holds: the nose
-## points along +X, the top along +Y, and set_flash() swaps in the shared
-## white hit flash. A Squadron leader (#143) wears the leader's accent: a
+## points along +X, the top along +Y, and set_flash() shows the white hit
+## flash (an instance uniform on the shared material, MaterialFx); a killed
+## enemy dissolves (set_dissolve()). A Squadron leader (#143) wears the leader's accent: a
 ## ring drawn by the field's LeaderMarks, one draw for every leader.
 
 ## The model's length (along +X) at a look_scale of 1, in world units.
@@ -51,8 +52,18 @@ func model() -> EnemyVisual:
 
 ## Show the white hit flash, or the normal colours.
 func set_flash(on: bool) -> void:
-	_flashing = on
-	_model.set_flash(on)
+	set_flash_amount(1.0 if on else 0.0)
+
+
+## The hit flash, faded: 0 the normal colours, 1 white.
+func set_flash_amount(amount: float) -> void:
+	_flashing = amount > 0.0
+	_model.set_flash_amount(amount)
+
+
+## The kill dissolve: 0 whole, 1 gone.
+func set_dissolve(amount: float) -> void:
+	_model.set_dissolve(amount)
 
 
 func is_flashing() -> bool:

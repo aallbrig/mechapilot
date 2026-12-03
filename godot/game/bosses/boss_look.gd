@@ -12,7 +12,13 @@ extends Node3D
 ## Every one of those points always shows a glow, dim at rest and bright through
 ## each attack's telegraph, so the player can see where the boss fires from
 ## and what to shoot. The glows are one MultiMesh (one draw). A glowing core
-## shifts colour with each phase. set_flash() shows the shared white hit flash.
+## shifts colour with each phase. set_flash_amount() shows the white hit flash and
+## set_dissolve() burns the model away (instance uniforms on the shared hull
+## material, MaterialFx). Its energy shield (#196), which Boss raises and
+## breaks, is drawn over its own hull pieces (hull.gdshader), never over its
+## launch bays, so the bays read as the way in; the core is hidden behind it
+## and revealed once it is down. The core is one more instance of the glows'
+## MultiMesh (an unshaded sphere in the phase's colour, as its own mesh was).
 
 const PHASE_CORE_COLORS: Array[Color] = [
 	Color(0.3, 0.8, 1.0), Color(1.0, 0.6, 0.1), Color(1.0, 0.15, 0.2)
@@ -24,7 +30,6 @@ const GLOW_FULL: float = 9.0
 const GLOW_GROW: float = 2.0
 const POINT_SIZE: float = 0.5
 const CORE_SHARE: float = 0.3
-const CORE_GLOW: float = 3.0
 ## The model's launch bays (the Leviathan's), hidden once they are wrecked.
 const BAY_PREFIX: String = "LaunchBay"
 const BAY_SPAWN_SUFFIX: String = "Spawn"
@@ -35,9 +40,14 @@ static var _glow_mesh: SphereMesh
 static var _glow_material: StandardMaterial3D
 
 var _model: BossVisual
-var _core: MeshInstance3D = MeshInstance3D.new()
-var _core_material: StandardMaterial3D = StandardMaterial3D.new()
+## The core: where it sits, its size over a glow's, its colour, and whether it shows.
+var _core_at: Vector3 = Vector3.ZERO
+var _core_scale: float = 1.0
+var _core_tint: Color = Color.WHITE
+var _core_shown: bool = true
 var _glows: MultiMeshInstance3D = MultiMeshInstance3D.new()
+var _shield: ShieldState = ShieldState.new()
+var _dissolve: float = 0.0
 var _hull: Rect2 = Rect2()
 var _turret_points: Array[Vector3] = []
 var _bay_points: Array[Vector3] = []
@@ -56,23 +66,14 @@ func _init(profile: BossProfile) -> void:
 	var drawn: AABB = _model.transform * _model.bounds()
 	_hull = Rect2(Vector2(drawn.position.x, drawn.position.y), Vector2(drawn.size.x, drawn.size.y))
 	_collect_points()
-	var core_mesh: SphereMesh = SphereMesh.new()
-	core_mesh.radius = profile.size.y * CORE_SHARE
-	core_mesh.height = core_mesh.radius * 2.0
-	_core.mesh = core_mesh
-	_core.position = Vector3(0.0, 0.0, profile.size.z * 0.5)
-	_core_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_core_material.emission_enabled = true
-	_core_material.emission_energy_multiplier = CORE_GLOW
-	_core.material_override = _core_material
-	_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_core)
+	_core_scale = profile.size.y * CORE_SHARE / POINT_SIZE
+	_core_at = Vector3(0.0, 0.0, profile.size.z * 0.5)
 	_glows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glows.multimesh = MultiMesh.new()
 	_glows.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_glows.multimesh.use_colors = true
 	_glows.multimesh.mesh = _sphere()
-	_glows.multimesh.instance_count = _turret_points.size() + _bay_points.size()
+	_glows.multimesh.instance_count = _turret_points.size() + _bay_points.size() + 1
 	_glows.material_override = _glow_shader()
 	add_child(_glows)
 	set_phase(0)
@@ -111,10 +112,9 @@ func bay_points() -> Array[Vector3]:
 
 ## Show the phase (0-based): its core colour and the model's parts of it.
 func set_phase(phase: int) -> void:
-	var tint: Color = PHASE_CORE_COLORS[clampi(phase, 0, PHASE_CORE_COLORS.size() - 1)]
-	_core_material.albedo_color = tint
-	_core_material.emission = tint
+	_core_tint = PHASE_CORE_COLORS[clampi(phase, 0, PHASE_CORE_COLORS.size() - 1)]
 	_model.set_phase(phase + 1)
+	_show_glows()
 
 
 ## The telegraph on every point: 0 at rest (dim), 1 about to fire.
@@ -128,7 +128,7 @@ func set_charge(amount: float) -> void:
 
 ## The core's colour now (it shows the phase).
 func core_color() -> Color:
-	return _core_material.albedo_color
+	return _core_tint
 
 
 ## Wreck the launch bays (the Leviathan): the model's bays and their glows hide.
@@ -151,16 +151,70 @@ func is_glowing() -> bool:
 
 ## How many point glows show now (each turret, and each bay until wrecked).
 func shown_glows() -> int:
-	return _glows.multimesh.visible_instance_count
+	return _glows.multimesh.visible_instance_count - (1 if _core_shown else 0)
 
 
 func glow_energy() -> float:
 	return _energy
 
 
-func set_flash(on: bool) -> void:
-	_flashing = on
-	_model.set_flash(on)
+## The white hit flash, faded: 0 the look, 1 white.
+func set_flash_amount(amount: float) -> void:
+	_flashing = amount > 0.0
+	_model.set_flash_amount(amount)
+
+
+## The defeat's dissolve: 0 whole, 1 gone. The core goes as it starts.
+func set_dissolve(amount: float) -> void:
+	_dissolve = amount
+	_model.set_dissolve(amount)
+	_show_core()
+
+
+## The boss's energy shield (its life; it is drawn over the hull).
+func shield() -> ShieldState:
+	return _shield
+
+
+## Bring the shield up (the core hides behind it), or break it (the core
+## shows once the break is over).
+func set_shield_up(up: bool) -> void:
+	if up:
+		_shield.raise()
+	else:
+		_shield.break_now()
+	_show_shield()
+
+
+## A shot glanced off at `at` (world space).
+func ripple_shield(at: Vector3) -> void:
+	if _shield.ripple(at):
+		_show_shield()
+
+
+## Move the shield on by `delta` seconds.
+func advance_shield(delta: float) -> void:
+	if not _shield.is_shown():
+		return
+	_shield.advance(delta)
+	_show_shield()
+
+
+func _show_shield() -> void:
+	_model.set_shield(_shield, _bays)
+	_show_core()
+
+
+## Whether the core shows (only while the shield is down).
+func is_core_shown() -> bool:
+	return _core_shown
+
+
+func _show_core() -> void:
+	var shown: bool = _shield.state() == ShieldState.State.DOWN and _dissolve <= 0.0
+	if shown != _core_shown:
+		_core_shown = shown
+		_show_glows()
 
 
 func is_flashing() -> bool:
@@ -192,11 +246,17 @@ func _show_glows() -> void:
 		points.append_array(_bay_points)
 	var shine: Color = GLOW_COLOR * _energy
 	shine.a = 1.0
+	var first: int = 0
+	if _core_shown:
+		var core: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * _core_scale), _core_at)
+		_glows.multimesh.set_instance_transform(0, core)
+		_glows.multimesh.set_instance_color(0, _core_tint)
+		first = 1
 	for i: int in points.size():
 		var at: Transform3D = Transform3D(Basis.from_scale(Vector3.ONE * _grow), points[i])
-		_glows.multimesh.set_instance_transform(i, at)
-		_glows.multimesh.set_instance_color(i, shine)
-	_glows.multimesh.visible_instance_count = points.size()
+		_glows.multimesh.set_instance_transform(first + i, at)
+		_glows.multimesh.set_instance_color(first + i, shine)
+	_glows.multimesh.visible_instance_count = first + points.size()
 
 
 static func _sphere() -> SphereMesh:

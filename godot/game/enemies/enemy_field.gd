@@ -9,6 +9,9 @@ extends Node3D
 ## leaves the Play Sphere. Player shots reach enemies through resolve_shot().
 ## Enemies never collide with each other.
 ##
+## A destroyed enemy is out of play at once but dissolves for a moment
+## (Enemy.dissolve(), #196) before it is parked for reuse.
+##
 ## Squadrons (#143): the members of a squadron's spawn orders are laid out in
 ## its formation behind the leader (SquadronFormation), each reported as
 ## `enemy_spawned` and then `squadron_member_spawned` (the leader flagged).
@@ -109,6 +112,8 @@ func step(delta: float) -> void:
 		return
 	_sphere.follow(_target.position())
 	_advance_flights(delta)
+	for enemy: Enemy in _enemies:
+		enemy.fade(delta)
 	var bullet_scale: float = _level.enemy_bullet_speed_scale
 	for enemy: Enemy in active_enemies():
 		enemy.step(delta, _target, _shots, bullet_scale)
@@ -248,7 +253,7 @@ func _place(
 func _destroy(enemy: Enemy, cause: DestroyCause.Cause) -> void:
 	var at: Vector3 = enemy.position
 	_break_flight(enemy.squadron_id)
-	enemy.park()
+	enemy.dissolve()
 	if cause == DestroyCause.Cause.SHOT and _target != null:
 		_events.enemy.announce_kill_range_reported(
 			enemy.enemy_id, _plane_distance(at, _target.position())
@@ -273,11 +278,18 @@ func _touches(at: Vector3, enemy_radius: float) -> bool:
 	return _plane_distance(at, _target.position()) <= enemy_radius + _target.radius()
 
 
+## A parked enemy to reuse; failing that, a dissolving one (its dissolve cut
+## short), so the dissolves never grow the pool.
 func _parked_enemy() -> Enemy:
+	var dissolving: Enemy = null
 	for enemy: Enemy in _enemies:
-		if not enemy.is_active():
+		if enemy.is_active():
+			continue
+		if not enemy.is_dissolving():
 			return enemy
-	return null
+		if dissolving == null:
+			dissolving = enemy
+	return dissolving
 
 
 func _on_spawn_requested(order: SpawnOrder) -> void:

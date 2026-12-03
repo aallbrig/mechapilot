@@ -7,15 +7,15 @@ extends MeshInstance3D
 ## are kept. Baked meshes are cached per scene and piece path, so every instance
 ## of a scene shares one mesh. A piece wears its rig's shared material: the
 ## hull's (player mech, bosses) or the hostile one every regular enemy shares
-## (#135), so the material never adds a draw call.
+## (#135), so the material never adds a draw call. The hit flash and the kill
+## dissolve are instance uniforms on that same material (MaterialFx, #196).
 
 const HULL_MATERIAL: ShaderMaterial = preload("res://game/visuals/kit/hull_material.tres")
 const HOSTILE_MATERIAL: ShaderMaterial = preload("res://game/visuals/kit/hostile_material.tres")
-const FLASH_MATERIAL: ShaderMaterial = preload("res://game/visuals/kit/flash_material.tres")
 
 static var _cache: Dictionary[StringName, ArrayMesh] = {}
 
-## The material shown when not flashing (set by bake()).
+## The shared material this piece wears (set by bake()).
 var look_material: ShaderMaterial = HULL_MATERIAL
 
 
@@ -56,6 +56,43 @@ func primitive_parts() -> Array[MeshInstance3D]:
 	return parts
 
 
-## Show the hit flash (true) or the normal hull (false).
-func show_flash(on: bool) -> void:
-	material_override = FLASH_MATERIAL if on else look_material
+## The hit flash: 0 shows the look, 1 white (faded in between).
+func set_flash(amount: float) -> void:
+	set_instance_shader_parameter(MaterialFx.FLASH, clampf(amount, 0.0, 1.0))
+
+
+## The hit flash shown now (0..1).
+func flash() -> float:
+	return _instance_float(MaterialFx.FLASH)
+
+
+## The kill dissolve: 0 whole, 1 gone.
+func set_dissolve(amount: float) -> void:
+	set_instance_shader_parameter(MaterialFx.DISSOLVE, clampf(amount, 0.0, 1.0))
+
+
+## The kill dissolve shown now (0..1).
+func dissolve() -> float:
+	return _instance_float(MaterialFx.DISSOLVE)
+
+
+## A boss's energy shield over this piece (#196, hull.gdshader): how far up
+## it shows, how far its break has gone, and its ripple (where, world space,
+## and how long ago). 0 strength and no break hides it.
+func set_shield(
+	strength: float, break_progress: float, ripple_at: Vector3, ripple_age: float
+) -> void:
+	set_instance_shader_parameter(MaterialFx.SHIELD, clampf(strength, 0.0, 1.0))
+	set_instance_shader_parameter(MaterialFx.SHIELD_BREAK, clampf(break_progress, 0.0, 1.0))
+	set_instance_shader_parameter(MaterialFx.RIPPLE_AT, ripple_at)
+	set_instance_shader_parameter(MaterialFx.RIPPLE_AGE, ripple_age)
+
+
+## The shield's strength shown on this piece now (0..1).
+func shield() -> float:
+	return _instance_float(MaterialFx.SHIELD)
+
+
+func _instance_float(param: StringName) -> float:
+	var value: Variant = get_instance_shader_parameter(param)
+	return value if value is float else 0.0

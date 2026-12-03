@@ -85,7 +85,7 @@ The feedback that makes every action feel good: hit-stop, screen shake, flashes,
 _Avoid_: polish, game feel (as a code name), effects
 
 **Hit-stop**:
-The brief near-freeze of game time (about 40 ms) when a kill lands, so the hit reads.
+The brief near-freeze of game time when a shot lands, so the hit reads: about 40 ms for a kill, and two frames for a hit that does not kill (at most once every 0.25 s). Hit-stops never add up: the longest one wins.
 _Avoid_: freeze frame, hit pause
 
 **Audio Unlock**:

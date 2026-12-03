@@ -19,6 +19,9 @@ extends Node3D
 ## the RunLedger decides the Perfect Evade (attacks only, not body contact),
 ## which comes back as overdrive_for() (fire rate x RunRules.OVERDRIVE_FIRE_RATE).
 ##
+## The respawn window shows as an energy shield bubble (#196) that breaks
+## when the window closes; a hit it refuses ripples the bubble where it struck.
+##
 ## It reaches only the nodes it is given: `input`, `shots`, `debris` and `view`.
 
 ## The pilot started steering (the move input crossed the thrust deadzone).
@@ -46,6 +49,8 @@ signal dodged(source: DamageSource.Source, position: Vector3)
 const MIN_POINT_AIM: float = 0.5
 ## Cooldown slack, so float drift never delays a shot by a whole tick (s).
 const FIRE_EPSILON: float = 1e-6
+## The respawn shield's radius over the model's half size.
+const SHIELD_MARGIN: float = 1.15
 
 @export var tuning: MechTuning = MechTuning.new()
 
@@ -70,6 +75,7 @@ var aim_direction: Vector3 = Vector3.RIGHT
 var thrust: float = 0.0
 
 var _model: MechModel = MechModel.new()
+var _shield: EnergyShield = EnergyShield.new()
 var _animator: MechAnimator
 var _guard: InvulnerabilityWindow = InvulnerabilityWindow.new()
 var _cooldown: float = 0.0
@@ -96,6 +102,8 @@ var _overdrive_left: float = 0.0
 func _init() -> void:
 	_model.scale = Vector3.ONE * tuning.mech_scale
 	add_child(_model)
+	_size_shield()
+	add_child(_shield)
 	_animator = MechAnimator.new(_model)
 	velocity = tuning.spawn_velocity
 
@@ -103,6 +111,7 @@ func _init() -> void:
 func _ready() -> void:
 	# The tuning may have been replaced after _init (an inspector override).
 	_model.scale = Vector3.ONE * tuning.mech_scale
+	_size_shield()
 
 
 func _physics_process(delta: float) -> void:
@@ -118,9 +127,12 @@ func tick(delta: float, intent: PilotIntent) -> void:
 		return
 	_guard.tick(delta)
 	_model.visible = _guard.blink_visible(tuning.blink_rate, tuning.blink_hidden_share)
+	if _shield.is_up() and not _guard.is_active():
+		_shield.break_now()
+	_shield.advance(delta)
 	if _flash_left > 0.0:
-		_flash_left -= delta
-		_model.set_flash(_flash_left > 0.0)
+		_flash_left = maxf(_flash_left - delta, 0.0)
+		_model.set_flash_amount(MaterialFx.flash_fade(_flash_left, tuning.hit_flash_time))
 
 	thrust = minf(intent.move.length(), 1.0)
 	var steering: bool = thrust > tuning.thrust_deadzone
@@ -189,7 +201,10 @@ func drop_queued_tap() -> void:
 ## returns false, and the first hit of each source it refuses is reported as
 ## `dodged`.
 func take_hit(source: DamageSource.Source, direction: Vector3, attack_damage: int = 0) -> bool:
-	if not _alive or _guard.is_active():
+	if not _alive:
+		return false
+	if _guard.is_active():
+		_shield.ripple(_impact_point(direction))
 		return false
 	if _evade_left > 0.0:
 		if not _evade_reported.has(source):
@@ -253,6 +268,7 @@ func destroy() -> void:
 		debris.burst(_model.meshes(), _model.global_position, velocity, rng)
 	_model.visible = false
 	_model.set_flash(false)
+	_shield.drop()
 	destroyed.emit(global_position)
 
 
@@ -283,6 +299,9 @@ func respawn(at: Vector3) -> void:
 	if self_guarding:
 		_guard.clear()
 		guard_for(tuning.respawn_invulnerability)
+	_shield.drop()
+	if _guard.is_active():
+		_shield.raise()
 	respawned.emit(global_position)
 
 
@@ -293,6 +312,11 @@ func is_alive() -> bool:
 ## True while the hit window or an Evade refuses hits.
 func is_invulnerable() -> bool:
 	return _guard.is_active() or _evade_left > 0.0
+
+
+## The respawn window's energy shield bubble.
+func shield() -> EnergyShield:
+	return _shield
 
 
 ## True during an Evade's invulnerable window.
@@ -432,3 +456,17 @@ func _sample(delta: float) -> MechMotionSample:
 	s.scale = tuning.mech_scale
 	s.delta = delta
 	return s
+
+
+func _size_shield() -> void:
+	var size: Vector3 = _model.visual().bounds().size * tuning.mech_scale
+	_shield.set_radius(maxf(size.x, size.y) * 0.5 * SHIELD_MARGIN)
+
+
+## Where a hit arriving along `direction` meets the shield (world space).
+func _impact_point(direction: Vector3) -> Vector3:
+	var at: Vector3 = global_position if is_inside_tree() else position
+	var along: Vector3 = Vector3(direction.x, direction.y, 0.0)
+	if along.length_squared() < 1e-6:
+		return at
+	return at - along.normalized() * _shield.scale.x

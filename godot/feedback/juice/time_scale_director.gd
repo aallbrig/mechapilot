@@ -1,14 +1,17 @@
 class_name TimeScaleDirector
 extends Node
 ## Hit-stop and slow-mo (#26, #9's juice spec). A kill freezes time for about
-## 40 ms; the player's death, a boss kill and a Perfect Evade (#107, a short
-## beat) slow it, then ease it back. It
-## counts real time, so it always ends, and every effect ends at exactly 1.0.
-## Reduced motion turns hit-stop off; slow-mo stays (it paces the moment, it is
-## not motion). Leaving play (Pause, Title, Scoreboard) restores 1.0 at once.
-## Real time comes from RealClock, never from the frame's scaled delta, and an
-## effect counts from the moment it starts, even mid-frame (from a kill
-## announced in _physics_process).
+## 40 ms, and a shot that lands without killing (an enemy or the boss) for two
+## frames (#196), at most once per HIT_HITSTOP_GAP so a stream of hits never
+## stutters. Hit-stops never add up: the longest one wins, so a killing shot
+## (enemy_hit, then enemy_destroyed) freezes once, for the kill. The player's
+## death, a boss kill and a Perfect Evade (#107, a short beat) slow it, then
+## ease it back. It counts real time, so it always ends, and every effect
+## ends at exactly 1.0. Reduced motion turns hit-stop off; slow-mo stays (it
+## paces the moment, it is not motion). Leaving play (Pause, Title,
+## Scoreboard) restores 1.0 at once. Real time comes from RealClock, never
+## from the frame's scaled delta, and an effect counts from the moment it
+## starts, even mid-frame (from a kill announced in _physics_process).
 ##
 ## Rendering at a fixed FPS (Movie Maker, fixed_frames) it counts frames instead,
 ## so a hit-stop spans HITSTOP_SECONDS of the output, not of render time.
@@ -18,6 +21,10 @@ extends Node
 ## The hit-stop of one kill: its length (s, real time) and the time scale.
 const HITSTOP_SECONDS: float = 0.04
 const HITSTOP_SCALE: float = 0.02
+## A shot that lands (and may not kill): two frames at 60 fps, at most once
+## per HIT_HITSTOP_GAP of real time.
+const HIT_HITSTOP_SECONDS: float = 0.035
+const HIT_HITSTOP_GAP: float = 0.25
 ## A boss phase change freezes a little longer.
 const PHASE_HITSTOP_SECONDS: float = 0.08
 ## Hit-stop never runs longer than this in one go, however many kills land.
@@ -40,6 +47,8 @@ var fixed_frames: bool = false
 
 var _clock: RealClock = RealClock.new()
 var _hitstop_left: float = 0.0
+## Real time until a landed shot may freeze again.
+var _hit_gap_left: float = 0.0
 var _slowmo_left: float = 0.0
 var _slowmo_length: float = 1.0
 var _slowmo_scale: float = 1.0
@@ -80,6 +89,8 @@ func bind(bus: EventBus) -> void:
 			"TimeScaleDirector",
 			[
 				bus.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
+				bus.enemy.enemy_hit.connect(_on_enemy_hit),
+				bus.boss.boss_hit.connect(_on_boss_hit),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
 				bus.boss.boss_phase_changed.connect(_on_boss_phase_changed),
@@ -112,6 +123,7 @@ func time_scale() -> float:
 ## Move the effects on by `real_delta` seconds of real time.
 func advance(real_delta: float) -> void:
 	_hitstop_left = maxf(0.0, _hitstop_left - real_delta)
+	_hit_gap_left = maxf(0.0, _hit_gap_left - real_delta)
 	_slowmo_left = maxf(0.0, _slowmo_left - real_delta)
 	_apply()
 
@@ -134,6 +146,7 @@ func _slow(seconds: float, deepest: float) -> void:
 
 func _restore() -> void:
 	_hitstop_left = 0.0
+	_hit_gap_left = 0.0
 	_slowmo_left = 0.0
 	_apply()
 
@@ -153,6 +166,22 @@ func _on_enemy_destroyed(
 	_enemy_id: int, _kind: EnemyKind.Kind, _position: Vector3, _cause: DestroyCause.Cause
 ) -> void:
 	_freeze(HITSTOP_SECONDS)
+
+
+## A landed shot's two-frame freeze, unless one froze within HIT_HITSTOP_GAP.
+func _hit_freeze() -> void:
+	if _hit_gap_left > 0.0:
+		return
+	_hit_gap_left = HIT_HITSTOP_GAP
+	_freeze(HIT_HITSTOP_SECONDS)
+
+
+func _on_enemy_hit(_enemy_id: int, _position: Vector3) -> void:
+	_hit_freeze()
+
+
+func _on_boss_hit(_damage: int, _position: Vector3) -> void:
+	_hit_freeze()
 
 
 func _on_player_destroyed(_position: Vector3, _cause: DestroyCause.Cause) -> void:

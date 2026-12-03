@@ -23,6 +23,9 @@ const WORLD_OFFSET_PARAM: StringName = &"world_offset"
 ## Range of the bolt's horizontal position in sky coordinates.
 const BOLT_RANGE: Vector2 = Vector2(-0.9, 0.9)
 const HOSTILE_ACCENT_PARAM: StringName = &"hostile_accent"
+const HOSTILE_RIM_GLOW_PARAM: StringName = &"rim_glow"
+const HULL_RIM_COLOR_PARAM: StringName = &"rim_color"
+const HULL_RIM_ENERGY_PARAM: StringName = &"rim_energy"
 ## Chance that a strike flickers a second time.
 const DOUBLE_FLASH_CHANCE: float = 0.5
 const DOUBLE_FLASH_DELAY: float = 0.12
@@ -46,6 +49,14 @@ static var _hostiles_match: int = 0
 ## sky and away from the player mech's blue and white. The hostile material
 ## sets their brightness from the sky drawn behind them; this sets their colour.
 @export var hostile_accent: Color = Color(1.0, 0.35, 0.1)
+## How far a light enemy's accent rim glows past its body in front of this sky
+## (#196); dark enemies, in front of bright skies, keep a dark rim.
+@export_range(0.0, 2.0) var hostile_rim_glow: float = 0.5
+## The emissive fresnel rim of the mechs (the player's and the bosses', the hull
+## material, #196): a hue chosen against this sky, and its brightness, so a
+## mech's silhouette lifts off it.
+@export var mech_rim_color: Color = Color(0.55, 0.85, 1.0)
+@export_range(0.0, 4.0) var mech_rim_energy: float = 0.8
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _flash: float = 0.0
@@ -108,10 +119,14 @@ func shift_origin(offset: Vector3) -> void:
 		material.set_shader_parameter(WORLD_OFFSET_PARAM, _world_offset)
 
 
-## Give the enemies' shared hostile material this sky's hostile accent.
+## Give the enemies' shared hostile material this sky's hostile accent and rim
+## glow, and the mechs' hull material this sky's rim light.
 func match_hostiles() -> void:
 	_hostiles_match = get_instance_id()
 	VisualPiece.HOSTILE_MATERIAL.set_shader_parameter(HOSTILE_ACCENT_PARAM, hostile_accent)
+	VisualPiece.HOSTILE_MATERIAL.set_shader_parameter(HOSTILE_RIM_GLOW_PARAM, hostile_rim_glow)
+	VisualPiece.HULL_MATERIAL.set_shader_parameter(HULL_RIM_COLOR_PARAM, mech_rim_color)
+	VisualPiece.HULL_MATERIAL.set_shader_parameter(HULL_RIM_ENERGY_PARAM, mech_rim_energy)
 
 
 ## Whether the hostile material is matched to this sky now.

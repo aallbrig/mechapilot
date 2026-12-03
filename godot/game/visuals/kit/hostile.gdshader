@@ -19,6 +19,8 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_back, depth_draw_always, blend_mix;
 
+#include "res://game/visuals/kit/material_fx.gdshaderinc"
+
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear, repeat_disable;
 uniform vec3 hostile_accent : source_color = vec3(1.0, 0.35, 0.1);
 uniform float accent_amount : hint_range(0.0, 1.0) = 0.85;
@@ -35,6 +37,8 @@ uniform float probe_radius : hint_range(0.0, 10.0) = 2.5;
 uniform float facet_amount : hint_range(0.0, 0.5) = 0.15;
 uniform float rim_amount : hint_range(0.0, 1.0) = 0.6;
 uniform float glow_energy : hint_range(0.0, 16.0) = 2.0;
+// How far past its body a light enemy's rim glows (0: no glow, 1: twice).
+uniform float rim_glow : hint_range(0.0, 2.0) = 0.5;
 
 // WCAG relative luminance weights (linear RGB).
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -68,7 +72,12 @@ float sky_luminance(vec2 uv) {
 	return dot(to_linear(textureLod(screen_texture, clamp(uv, 0.0, 1.0), 0.0).rgb), LUMA);
 }
 
+void vertex() {
+	fx_place = fx_place_of(VERTEX, MODEL_MATRIX);
+}
+
 void fragment() {
+	float burn = fx_burn();
 	// Where the enemy's origin is on screen, worked out from this fragment's own
 	// screen position so it holds whichever way up the renderer's UVs run.
 	vec4 here_clip = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
@@ -103,7 +112,11 @@ void fragment() {
 	body = mix(body, at_luminance(accent, target), rim);
 	// Glowing parts glow less on a dark enemy, so its silhouette stays dark.
 	float glow = (1.0 - COLOR.a) * (dark ? 0.3 : 1.0);
-	ALBEDO = mix(to_srgb(body), COLOR.rgb * glow_energy, glow);
+	vec3 shown = mix(to_srgb(body), COLOR.rgb * glow_energy, glow);
+	// The rim's glow: only a light enemy's, which is already brighter than its sky.
+	shown += dark ? vec3(0.0) : to_srgb(at_luminance(accent, target)) * rim * rim_glow;
+	shown = mix(shown, burn_color * burn_energy, burn);
+	ALBEDO = mix(shown, vec3(1.0), fx_flash_amount());
 	// Drawn with the transparent objects, after the screen copy it reads.
 	ALPHA = 1.0;
 }
