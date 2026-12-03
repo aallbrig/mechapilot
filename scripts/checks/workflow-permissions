@@ -98,7 +98,7 @@ fi
 # The required ci check is split into parallel parts (#119); its shape is
 # fixed so that no part can be dropped, skipped or ignored:
 #   - jobs are exactly `part` (a matrix) and `ci` (the one required check);
-#   - `part` runs exactly the parts static, godot, web and shell 1/n .. n/n
+#   - `part` runs exactly the parts static, godot, captures, web and shell 1/n .. n/n
 #     (n >= 1, each once, in that order), each by the one step
 #     `task "ci:part:${PART}" SHARD="${SHARD}"`, with no `if` on the job or
 #     that step, and its check name starts with "part", never "ci";
@@ -137,10 +137,10 @@ if [ -e "${dir}/ci.yml" ] || [ -L "${dir}/ci.yml" ]; then
           (($p.strategy.matrix // {}) as $m
           | ($m.include // []) as $inc
           | ([$inc[]? | select(type == "object" and .part == "shell")] | length) as $n
-          | ([{"part": "static"}, {"part": "godot"}, {"part": "web"}]
+          | ([{"part": "static"}, {"part": "godot"}, {"part": "captures"}, {"part": "web"}]
              + [range(1; $n + 1) | {"part": "shell", "shard": "\(.)/\($n)"}]) as $want
           | if ($m | keys) != ["include"] or $n < 1 or $inc != $want then
-              "the part matrix must be exactly static, godot, web and shell 1/n .. n/n, not \($m | tojson)" else empty end),
+              "the part matrix must be exactly static, godot, captures, web and shell 1/n .. n/n, not \($m | tojson)" else empty end),
           ([steps_of("part") | .[] | select(.name == "Run the part")] as $run
           | if ($run | length) != 1
               or $run[0] != {"name": "Run the part",

@@ -455,6 +455,11 @@ tasks:
     cmds:
       - scripts/game-feel alive
 
+  game:feel:human:
+    desc: "As game:feel:alive, with the Autopilot at a human rate, into build/feel/human-report.json (local only: refuses CI)"
+    cmds:
+      - scripts/game-feel human
+
   website:eval:
     desc: "Measure one page and score it (usage: task website:eval -- <site-dir | url>); remote URLs are for humans and the website-evaluation skill, never CI"
     cmds:
@@ -503,8 +508,8 @@ tasks:
 
   # ---- The split ci check (#119) ----
   # The required ci check runs `task ci` as parallel parts, one CI job each
-  # (.github/workflows/ci.yml): static, godot, web and the shell suite in
-  # shards. Together the parts run exactly what `task ci` runs, each inside its
+  # (.github/workflows/ci.yml): static, godot, captures, web and the shell
+  # suite in shards. Together the parts run exactly what `task ci` runs, each inside its
   # own tree check; tests/shell/test_ci_split holds them to that. The ci job
   # then merges the parts' results (scripts/ci-merge-results), which refuses
   # unless the shards together report the whole shell suite exactly once.
@@ -531,13 +536,19 @@ tasks:
       - task: ci:guard:end
 
   ci:part:godot:
-    desc: "CI only (one part of the ci check): the GdUnit4 suites and the readability captures' re-render"
+    desc: "CI only (one part of the ci check): the GdUnit4 suites"
     cmds:
       - task: ci:guard:begin
       - rm -rf build/test-results
       - mkdir -p build/test-results
       - task: godot:test
       - scripts/checks/test-results-clean
+      - task: ci:guard:end
+
+  ci:part:captures:
+    desc: "CI only (one part of the ci check): the readability captures' re-render"
+    cmds:
+      - task: ci:guard:begin
       - task: godot:capture:verify
       - task: ci:guard:end
 
