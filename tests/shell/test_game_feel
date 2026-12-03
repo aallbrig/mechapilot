@@ -49,7 +49,7 @@ test_feel_report_scores_every_band() {
   check-jsonschema --schemafile schemas/feel-report.schema.json "${r}" >/dev/null || return 1
   jq -r '.bands[].metric' godot/tests/feel/bands.json | sort >"${d}/bands"
   bands="$(wc -l <"${d}/bands")" || return 1
-  [ "${bands}" -eq 14 ] || return 1
+  [ "${bands}" -eq 16 ] || return 1
   levels="$(feel_field "${r}" '.levels | length')" || return 1
   [ "${levels}" -eq 2 ] || return 1
   i=0
@@ -70,7 +70,7 @@ test_feel_report_scores_every_band() {
   feel_expect "${r}" '.seeds | map(tostring) | join(",")' "1401,8484" || return 1
   # The table prints every Level x metric.
   rows="$(wc -l <"${d}/table.tsv")" || return 1
-  [ "${rows}" -eq 28 ]
+  [ "${rows}" -eq 32 ]
 }
 
 # A seed replays exactly: the repeat mode plays Level 3 with seed 8484 twice,
@@ -89,7 +89,7 @@ test_feel_run_is_deterministic() {
   feel_expect "${r}" '.runs | length' 2 || return 1
   feel_expect "${r}" '.runs | map("\(.level) \(.seed)") | unique | join(",")' "3 8484" || return 1
   feel_expect "${r}" '.runs[0].outcome != "timeout"' true || return 1
-  feel_expect "${r}" '.runs[0].metrics | length' 14 || return 1
+  feel_expect "${r}" '.runs[0].metrics | length' 16 || return 1
   if ! feel_expect "${r}" '.runs[0] == .runs[1]' true; then
     jq -c '.runs[]' "${r}" >&2
     return 1

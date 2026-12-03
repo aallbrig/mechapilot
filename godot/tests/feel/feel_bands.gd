@@ -115,7 +115,7 @@ static func _low(band: Band, level: int, roster_size: int) -> float:
 static func _number(value: float) -> String:
 	if is_equal_approx(value, roundf(value)):
 		return str(int(roundf(value)))
-	return str(snappedf(value, 0.001))
+	return str(snappedf(value, 0.0001))
 
 
 func _band(reader: DataReader, entry: Dictionary, path: String) -> Band:
