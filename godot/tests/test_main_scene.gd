@@ -178,6 +178,25 @@ func _only_current(camera: Camera3D, other: Camera3D) -> bool:
 	return camera.is_current() and not other.is_current()
 
 
+## A saved Reduced motion reaches the hit flash and the shield flare at boot,
+## with no settings change in the session: the restore runs before the Run's
+## director listens, so main applies what it read (#214 review).
+func test_saved_reduced_motion_applies_at_boot() -> void:
+	MaterialFx.apply_settings(GameSettings.new())
+	_main.memory_documents[LocalDocumentStore.Slot.SETTINGS] = {
+		"version": Settings.DOCUMENT_VERSION, "reduced_motion": true
+	}
+	add_child(_main)
+	var flash: float = MaterialFx.flash_scale()
+	var flare: Variant = MaterialFx.SHIELD_MATERIAL.get_shader_parameter(MaterialFx.FLARE_SCALE)
+	remove_child(_main)
+	MaterialFx.apply_settings(GameSettings.new())
+	var _tint: GdUnitAssert = assert_float(flash).is_equal(MaterialFx.REDUCED_FLASH)
+	var _dim: GdUnitAssert = assert_float(flare if flare is float else -1.0).is_equal(
+		MaterialFx.REDUCED_FLARE
+	)
+
+
 func test_main_camera_hands_off_between_attract_and_flight() -> void:
 	add_child(_main)
 	var flight: Camera3D = _stage().camera_rig().camera()

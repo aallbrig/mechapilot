@@ -21,6 +21,9 @@ const BOOT_OK_MARKER: String = "mechapilot: boot ok"
 ## that play the whole game set it before the scene enters the tree, so a
 ## playthrough never reads or writes a real Scoreboard, Settings or Intel.
 var memory_stores: bool = false
+## With `memory_stores`, a document a store starts with, by slot: a test can
+## boot the game as if that document were saved.
+var memory_documents: Dictionary[LocalDocumentStore.Slot, Dictionary] = {}
 ## A seed for the rules' and the fight's random decisions (spawns, enemy speeds), or -1 for a random
 ## one. Tests set it before the scene enters the tree, so a run can be replayed.
 var rng_seed: int = -1
@@ -100,6 +103,8 @@ func _ready() -> void:
 	_tutorial.restore()
 	_stage.use_levels(levels)
 	_run.setup(Events, rng, levels, _stage.player(), _stage.shots(), _stage.camera_rig().camera())
+	# The restore above came before the director listened: apply what it read.
+	MaterialFx.apply_settings(_settings.current())
 	_touch.watch_evade(_stage.player())
 	_wire_mech_feedback()
 	_machine.boot()
@@ -132,6 +137,8 @@ func _wire_feedback() -> void:
 
 func _store(slot: LocalDocumentStore.Slot) -> DocumentStore:
 	if memory_stores:
+		if memory_documents.has(slot):
+			return MemoryDocumentStore.new(memory_documents[slot])
 		return MemoryDocumentStore.new()
 	return LocalDocumentStore.new(slot)
 
