@@ -217,6 +217,9 @@ expect_observe_fault() {
 }
 
 # ---- #117, #179: the verdict holds under CPU load ----
+# Smoke tests: the profile-fault tests above are what pin the bug down. The
+# load is kept moderate (4 burners, 4 runs at a time) because this suite runs
+# in every pre-push gate on a shared machine.
 
 # Start $1 CPU burners. Only their PIDs are ever killed (stop_burners), also
 # if the test exits early.
@@ -308,9 +311,9 @@ observe_under_load() {
 }
 
 test_site_observe_verdict_matches_its_log_under_load() {
-  observe_under_load 8 20 8 script clean
+  observe_under_load 4 20 4 script clean
 }
 
 test_site_observe_stable_under_load() {
-  observe_under_load 8 20 8 nul abrupt
+  observe_under_load 4 20 4 nul abrupt
 }

@@ -211,16 +211,24 @@ async function launchChrome(chromePath) {
   chrome = { proc, profile, exited };
   proc.on("exit", (code, signal) => unobservable(`Chrome exited (code ${code}, signal ${signal})`));
   proc.on("error", (err) => unobservable(`Chrome failed to start: ${err.message}`));
+  // Event-driven: wait for Chrome's DevTools line. If Chrome exits or fails
+  // first, its exit/error handlers above end the run (exit 2); if it closes
+  // stderr without the line, so does the end handler; if it hangs, the
+  // run's wall-clock limit does. No startup timer races a loaded machine.
   const wsUrl = await new Promise((ok) => {
     let buf = "";
-    const timer = setTimeout(() => unobservable("Chrome did not start within 30 s"), 30000);
+    let found = false;
     proc.stderr.on("data", (d) => {
+      if (found) return;
       buf += d.toString();
       const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
       if (m) {
-        clearTimeout(timer);
+        found = true;
         ok(m[1]);
       }
+    });
+    proc.stderr.on("end", () => {
+      if (!found) unobservable("Chrome closed its stderr without starting DevTools");
     });
   });
   return wsUrl;
