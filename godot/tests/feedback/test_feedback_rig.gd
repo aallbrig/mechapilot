@@ -136,3 +136,8 @@ func test_perfect_evade_flash_is_off_with_reduced_motion() -> void:
 	_bus.player.announce_perfect_evade(Vector3.ZERO, RunRules.PERFECT_EVADE_OVERDRIVE)
 	var _no_flash: GdUnitAssert = assert_float(_rig.overlay.evade_flash()).is_equal(0.0)
 	var _still_slows: GdUnitAssert = assert_float(_rig.time.time_scale()).is_less(1.0)
+
+
+func test_rig_binds_the_screen_post_pass() -> void:
+	_bus.player.announce_evade_started(Vector3.ZERO, Vector3.RIGHT)
+	var _lines: GdUnitAssert = assert_float(_rig.post.speed_lines()).is_greater(0.0)

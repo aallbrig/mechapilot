@@ -1,5 +1,5 @@
 extends GdUnitTestSuite
-## Full-screen juice (#26): the damage vignette, the low-Armor glow, the Boss
+## Full-screen juice (#26): the damage vignette, the Boss
 ## Warning edge and the desaturate effect on the player's death.
 
 const STEP: float = 1.0 / 60.0
@@ -41,14 +41,10 @@ func test_player_hit_shows_damage_vignette_then_fades() -> void:
 	var _bigger: GdUnitAssert = assert_float(big_hit).is_greater(small_hit)
 
 
-func test_low_armor_keeps_the_edge_glowing_until_repaired() -> void:
+func test_low_armor_leaves_the_red_edge_to_hits() -> void:
 	_bus.player.announce_armor_changed(20, 100, -30)
 	_advance(1.0)
-	var low: float = _overlay.vignette()
-	_bus.player.announce_armor_changed(50, 100, 30)
-	_advance(1.0)
-	var _glows: GdUnitAssert = assert_float(low).is_greater(0.0)
-	var _repaired: GdUnitAssert = assert_float(_overlay.vignette()).is_equal(0.0)
+	var _red_fades: GdUnitAssert = assert_float(_overlay.vignette()).is_equal(0.0)
 
 
 func test_boss_warning_pulses_a_red_edge_for_its_duration() -> void:

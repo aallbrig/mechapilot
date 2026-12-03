@@ -128,6 +128,8 @@ func _wire_feedback() -> void:
 	_check(_feedback.camera.trauma_requested.connect(rig.add_trauma) as Error)
 	_check(_feedback.camera.kick_requested.connect(rig.kick) as Error)
 	_check(_feedback.camera.fov_punch_requested.connect(rig.punch_fov) as Error)
+	_feedback.post.attach_camera(rig.camera())
+	_feedback.post.evade_window = _stage.player().tuning.evade_window
 
 
 func _store(slot: LocalDocumentStore.Slot) -> DocumentStore:

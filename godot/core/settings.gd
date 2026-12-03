@@ -62,6 +62,7 @@ static func _serialize(settings: GameSettings) -> Dictionary:
 		"sfx_volume": settings.sfx_volume,
 		"screen_shake": settings.screen_shake,
 		"reduced_motion": settings.reduced_motion,
+		"screen_effects": settings.screen_effects,
 		"tutorial_hints": settings.tutorial_hints,
 		"rumble": settings.rumble,
 		"touch_stick_opacity": settings.touch_stick_opacity,
@@ -77,6 +78,9 @@ static func _parse(document: Dictionary) -> GameSettings:
 	parsed.sfx_volume = _number(document, "sfx_volume", defaults.sfx_volume)
 	parsed.screen_shake = _flag(document, "screen_shake", defaults.screen_shake)
 	parsed.reduced_motion = _flag(document, "reduced_motion", defaults.reduced_motion)
+	parsed.screen_effects = roundi(
+		_number(document, "screen_effects", float(defaults.screen_effects))
+	)
 	parsed.tutorial_hints = _flag(document, "tutorial_hints", defaults.tutorial_hints)
 	parsed.rumble = _flag(document, "rumble", defaults.rumble)
 	parsed.touch_stick_opacity = _number(
