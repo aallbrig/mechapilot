@@ -1,6 +1,9 @@
 extends GdUnitTestSuite
 ## What each screen shows (#24, #73), from Events and the stores only.
 
+## _ui_canvas_layer() found no Ui layer.
+const NO_LAYER: int = -1000000
+
 var _h: UiHarness
 
 
@@ -81,21 +84,36 @@ func test_level_intro_card_and_boss_warning_show_the_level() -> void:
 
 
 ## #183: the Boss Warning screen draws only its banner: no vignette over the
-## HUD. Its edge is the ScreenOverlay's, on a canvas layer under the screens.
+## HUD. Under it are only labels and layout containers that draw nothing, none
+## with a stylebox override or a custom _draw(), and the screen itself has no
+## _draw(). Its edge is the ScreenOverlay's, whose node sits on a canvas layer
+## under main.tscn's Ui layer.
 func test_boss_warning_draws_no_vignette_over_the_hud() -> void:
 	_h.reach_title()
 	_h.bus.flow.announce_play_requested()
 	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
 	_h.run.fill_gauge()
 	var warning: BossWarning = _h.screen(&"BossWarning") as BossWarning
+	var quiet: PackedStringArray = [
+		"Label", "VBoxContainer", "HBoxContainer", "CenterContainer", "MarginContainer"
+	]
 	var drawn: Array[String] = []
-	for node: Node in warning.find_children("*", "Control", true, false):
-		if not (node is Label or node is Container):
+	if warning.has_method("_draw"):
+		drawn.append("BossWarning draws (_draw)")
+	for node: Node in warning.find_children("*", "", true, false):
+		var control: Control = node as Control
+		if control == null or not quiet.has(node.get_class()) or node.has_method("_draw"):
 			drawn.append("%s (%s)" % [node.name, node.get_class()])
+		elif control.has_theme_stylebox_override(&"normal"):
+			drawn.append("%s has a stylebox" % node.name)
+	var overlay: ScreenOverlay = ScreenOverlay.new()
+	var overlay_layer: int = overlay.layer
+	overlay.free()
 	var ui_layer: int = _ui_canvas_layer()
 	var _shown: GdUnitAssert = assert_bool(warning.visible).is_true()
 	var _banner_only: GdUnitAssert = assert_array(drawn).is_empty()
-	var _under: GdUnitAssert = assert_int(ScreenOverlay.LAYER).is_less(ui_layer)
+	var _ui_found: GdUnitAssert = assert_int(ui_layer).is_not_equal(NO_LAYER)
+	var _under: GdUnitAssert = assert_int(overlay_layer).is_less(ui_layer)
 
 
 func test_level_clear_tally_counts_up() -> void:
@@ -326,7 +344,8 @@ func test_hud_gauge_hides_behind_level_intro_card() -> void:
 	var _back: GdUnitAssert = assert_bool(hud.gauge_shown()).is_true()
 
 
-## The layer of main.tscn's Ui CanvasLayer, which holds every screen.
+## The layer of main.tscn's Ui CanvasLayer, which holds every screen, or
+## NO_LAYER if the node or its layer property is missing.
 func _ui_canvas_layer() -> int:
 	var state: SceneState = (load("res://main.tscn") as PackedScene).get_state()
 	for i: int in state.get_node_count():
@@ -336,4 +355,4 @@ func _ui_canvas_layer() -> int:
 			var value: Variant = state.get_node_property_value(i, p)
 			if state.get_node_property_name(i, p) == &"layer" and value is int:
 				return value
-	return 1
+	return NO_LAYER

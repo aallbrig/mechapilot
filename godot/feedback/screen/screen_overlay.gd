@@ -4,16 +4,19 @@ extends CanvasLayer
 ##
 ##   damage vignette   a red edge that flares on every hit, stronger for
 ##                     bigger hits, then fades; a steady glow while Armor is low
-##   boss edge         a thin amber-red frame for the Boss Warning (#183): one
-##                     pulse as the warning starts, settling to a faint line
-##                     until the Boss arrives, then gone; it never pulses
-##                     again, so the red vignette still means only damage
+##   boss edge         a thin crimson-magenta frame for the Boss Warning
+##                     (#183): one pulse as the warning starts, settling to a
+##                     faint line until the Boss Fight starts, then gone; it
+##                     never pulses again, so the red vignette still means
+##                     only damage
 ##   desaturate        the world drains to grey when the mech is destroyed and
 ##                     comes back on respawn, a new Run or the Title
 ##   perfect evade     a cyan edge flash on a Perfect Evade (#107) that fades
 ##                     fast; off with reduced motion, like every flash
 ##
-## It runs in real time, so hit-stop and slow-mo never freeze it. Reduced motion
+## It runs in real time, so hit-stop and slow-mo never freeze it, except the
+## boss edge, which keeps the Boss Warning's game time: it slows with the game
+## and holds while Paused, so it lasts exactly as long as the warning. Reduced motion
 ## stops the pulsing (the edges hold steady instead). Canvas shaders only, so it
 ## is safe in the Compatibility renderer; the desaturate pass is hidden while it
 ## is not in use, so it costs nothing in normal play.
@@ -38,8 +41,9 @@ const DAMAGE_TINT: Color = Color(0.9, 0.05, 0.05, 1.0)
 ## its hue sits apart from the damage red. It rises to
 ## BOSS_EDGE_PEAK in BOSS_EDGE_RISE seconds, eases down to BOSS_EDGE_STEADY by
 ## BOSS_EDGE_SETTLE seconds, holds there and fades out in BOSS_EDGE_FADE
-## seconds as the warning ends. With flashes off it holds BOSS_EDGE_STEADY.
-const BOSS_EDGE_TINT: Color = Color(0.95, 0.08, 0.35, 1.0)
+## seconds as the warning ends, all in game time; it is cleared the moment the
+## Boss Warning ends. With flashes off it holds BOSS_EDGE_STEADY.
+const BOSS_EDGE_TINT: Color = Color(0.95, 0.08, 0.5, 1.0)
 const BOSS_EDGE_LINE: float = 0.008
 const BOSS_EDGE_GLOW: float = 0.55
 const BOSS_EDGE_WIDTH: float = 0.05
@@ -74,7 +78,7 @@ void fragment() {
 const BOSS_EDGE_SHADER: String = """
 shader_type canvas_item;
 
-uniform vec4 tint : source_color = vec4(0.95, 0.08, 0.35, 1.0);
+uniform vec4 tint : source_color = vec4(0.95, 0.08, 0.5, 1.0);
 uniform float level = 0.0;
 uniform float line = 0.008;
 uniform float glow = 0.55;
@@ -117,6 +121,7 @@ var _damage: float = 0.0
 var _low_armor: bool = false
 var _warning_left: float = 0.0
 var _warning_age: float = 0.0
+var _paused: bool = false
 var _desaturation: float = 0.0
 var _desaturate_to: float = 0.0
 var _pulse_clock: float = 0.0
@@ -177,8 +182,9 @@ func advance(real_delta: float) -> void:
 	_pulse_clock += real_delta
 	_damage = maxf(0.0, _damage - DAMAGE_FADE * real_delta)
 	_evade = maxf(0.0, _evade - EVADE_FLASH_FADE * real_delta)
-	_warning_left = maxf(0.0, _warning_left - real_delta)
-	_warning_age += real_delta
+	var game_delta: float = 0.0 if _paused else real_delta * Engine.time_scale
+	_warning_left = maxf(0.0, _warning_left - game_delta)
+	_warning_age += game_delta
 	_desaturation = move_toward(_desaturation, _desaturate_to, DESATURATE_SPEED * real_delta)
 	_show()
 
@@ -217,6 +223,16 @@ static func boss_edge_alpha(at: Vector2, size: Vector2, level: float) -> float:
 	var t: float = 1.0 - clampf(d / BOSS_EDGE_WIDTH, 0.0, 1.0)
 	var a: float = maxf(crisp, BOSS_EDGE_GLOW * t * t)
 	return BOSS_EDGE_TINT.a * clampf(level, 0.0, 1.0) * a
+
+
+## The material the boss edge is drawn with (its live uniforms).
+func boss_edge_material() -> ShaderMaterial:
+	return _boss_edge_material
+
+
+## The material the damage and low-Armor vignette is drawn with.
+func damage_material() -> ShaderMaterial:
+	return _vignette_material
 
 
 ## The Perfect Evade flash's strength now (0..1).
@@ -304,8 +320,13 @@ func _on_boss_warning_started(_boss_name: String, duration: float) -> void:
 
 
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:
+	_paused = to == GameState.Phase.PAUSED
 	if to == GameState.Phase.TITLE or to == GameState.Phase.LEVEL_CLEAR:
 		_clear()
+	elif to != GameState.Phase.BOSS_WARNING and not _paused:
+		# The Boss Warning is over (the Boss Fight, or the Run ended): no edge.
+		_warning_left = 0.0
+		_show()
 
 
 func _on_settings_changed(settings: GameSettings) -> void:
