@@ -10,7 +10,9 @@ extends Node
 ## the rules on the fixed physics step.
 ## The screens (ui/) and the Title's attract mode (game/attract) are composed in
 ## main.tscn and hear only the Events bus; every UI sound plays through the
-## FeedbackRig (flow.ui_cue_requested).
+## FeedbackRig (flow.ui_cue_requested). The attract mode reports its show on its
+## own signals, and gets the real juice here: its own explosions and its mech's
+## flames, vapor and Evade afterimage, on its own visual layer.
 ## The boot marker lets the web smoke test see the bus round trip in the browser.
 
 const BOOT_OK_MARKER: String = "mechapilot: boot ok"
@@ -46,6 +48,8 @@ var _intel: IntelCodex
 var _tutorial: TutorialProgress
 var _coach: TutorialCoach
 var _dev: DevCommands
+var _attract_blasts: ExplosionPool = ExplosionPool.new()
+var _attract_mech_feedback: MechFeedback = MechFeedback.new()
 
 @onready var _ui: UiRoot = $Ui/UiRoot
 @onready var _stage: FlightStage = $FlightStage
@@ -53,6 +57,7 @@ var _dev: DevCommands
 @onready var _mech_feedback: MechFeedback = $MechFeedback
 @onready var _touch: TouchControls = $TouchControls
 @onready var _feedback: FeedbackRig = $Feedback
+@onready var _attract: AttractDogfight = $Attract
 
 
 func _ready() -> void:
@@ -85,6 +90,7 @@ func _ready() -> void:
 		Events, _stage.player_input(), touch_screen or DisplayServer.is_touchscreen_available()
 	)
 	_wire_feedback()
+	_wire_attract()
 	_coach = TutorialCoach.new(Events, _tutorial)
 	# Before the restore, so a saved Developer mode reaches it (#116).
 	_dev = DevCommands.new(Events, _machine, _ledger, _progression)
@@ -131,19 +137,37 @@ func _store(slot: LocalDocumentStore.Slot) -> DocumentStore:
 
 
 func _wire_mech_feedback() -> void:
-	var player: PlayerMech = _stage.player()
+	_mech_feedback_for(_stage.player(), _mech_feedback)
+
+
+## The Title's attract mode: blasts for its kills and its mech's own juice,
+## adopted onto its visual layer. Before the stores restore, so its blasts
+## hear the saved reduced-motion setting.
+func _wire_attract() -> void:
+	_attract_blasts.bind_settings(Events)
+	_attract.adopt(_attract_blasts)
+	_check(_attract.craft_destroyed.connect(_on_attract_craft_destroyed) as Error)
+	_mech_feedback_for(_attract.mech(), _attract_mech_feedback)
+	_attract.adopt(_attract_mech_feedback)
+
+
+func _on_attract_craft_destroyed(at: Vector3, kind: EnemyKind.Kind) -> void:
+	var _blast: Explosion = _attract_blasts.burst_enemy(kind, at)
+
+
+func _mech_feedback_for(player: PlayerMech, feedback: MechFeedback) -> void:
 	var model: MechModel = player.model()
-	_mech_feedback.attach(
+	feedback.attach(
 		model.main_nozzles,
 		MechModel.WING_FLAME_SIZE,
 		model.foot_nozzles,
 		MechModel.FOOT_FLAME_SIZE,
 		model.eyes
 	)
-	_check(player.motion_sampled.connect(_mech_feedback.on_motion) as Error)
-	_check(player.destroyed.connect(_mech_feedback.on_destroyed.unbind(1)) as Error)
-	_check(player.respawned.connect(_mech_feedback.on_respawned.unbind(1)) as Error)
-	_check(player.evaded.connect(_mech_feedback.on_evaded.unbind(2)) as Error)
+	_check(player.motion_sampled.connect(feedback.on_motion) as Error)
+	_check(player.destroyed.connect(feedback.on_destroyed.unbind(1)) as Error)
+	_check(player.respawned.connect(feedback.on_respawned.unbind(1)) as Error)
+	_check(player.evaded.connect(feedback.on_evaded.unbind(2)) as Error)
 
 
 func _check(err: Error) -> void:

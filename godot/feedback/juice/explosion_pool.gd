@@ -72,10 +72,23 @@ func bind(bus: EventBus) -> void:
 				bus.enemy.enemy_destroyed.connect(_on_enemy_destroyed),
 				bus.player.player_destroyed.connect(_on_player_destroyed),
 				bus.boss.boss_defeated.connect(_on_boss_defeated),
-				bus.profile.settings_changed.connect(_on_settings_changed),
 			]
 		)
 	)
+	bind_settings(bus)
+
+
+## Follow only the Settings on `bus` (reduced motion turns the flashes off):
+## for a pool that blasts on its own cue, such as the Title's attract mode.
+func bind_settings(bus: EventBus) -> void:
+	BusLinks.require_ok(
+		"ExplosionPool", [bus.profile.settings_changed.connect(_on_settings_changed)]
+	)
+
+
+## Blow up an enemy of `kind` at `at`, in its kind's colour and size.
+func burst_enemy(kind: EnemyKind.Kind, at: Vector3) -> Explosion:
+	return spawn(at, KIND_SIZE[kind], KIND_COLOR[kind])
 
 
 ## Set off a blast now, reusing the oldest one if the pool is spent.
@@ -157,7 +170,7 @@ func _on_finished(blast: Explosion) -> void:
 func _on_enemy_destroyed(
 	_enemy_id: int, kind: EnemyKind.Kind, at: Vector3, _cause: DestroyCause.Cause
 ) -> void:
-	var _blast: Explosion = spawn(at, KIND_SIZE[kind], KIND_COLOR[kind])
+	var _blast: Explosion = burst_enemy(kind, at)
 
 
 func _on_player_destroyed(at: Vector3, _cause: DestroyCause.Cause) -> void:
