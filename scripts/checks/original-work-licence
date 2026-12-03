@@ -11,7 +11,9 @@
 #     doc wrapped over two lines counts;
 #   - any line anywhere reserves rights (the owner has made no such claim).
 # Third-party credit rows keep their real upstream licences, so a row that
-# links its upstream is never flagged. Non-breaking spaces count as spaces.
+# links its upstream is never flagged. Every file is judged as a reader sees
+# it: character references decoded, NFKC-normalised (fullwidth letters become
+# plain ones), zero-width characters dropped and every space a space.
 # Binary files are skipped. Patterns are written with a bracketed letter so
 # this file never matches itself.
 # Args: none (all tracked files) or paths.
@@ -28,17 +30,36 @@ rows="$(mktemp)"
 trap 'rm -f "${list}" "${candidates}" "${rows}"' EXIT
 check_paths "$@" >"${list}"
 
-# Only text files that mention a licence term, reserved rights or own work.
+# Only text files that mention a licence term, reserved rights or own work, or
+# that hold a character reference or any non-ASCII byte (which normalising
+# could turn into one).
 while IFS= read -r f; do
   if [ -f "${f}" ]; then printf '%s\n' "${f}"; fi
 done <"${list}" | tr '\n' '\0' |
-  xargs -0 grep -I -l -i -E 'c[c][- ]?(0|zero|by)|creativ[e]|publi[c].?domain|right[s] reserved|origina[l]|thi[s] repository' >"${candidates}" || true
+  xargs -0 grep -I -l -i -E "c[c][- ]?(0|zero|by)|creativ[e]|publi[c].?domain|right[s]|origina[l]|thi[s] repository|&#?[a-z0-9]+;|$(printf '[\200-\377]')" >"${candidates}" || true
+
+# Judge every candidate as a reader sees it: one normalised copy of each
+# (scripts/normalize-text.mjs: entities decoded, NFKC, zero-width dropped).
+mirror="$(mktemp -d)"
+trap 'rm -rf "${list}" "${candidates}" "${rows}" "${mirror}"' EXIT
+if ! node "${here}/../normalize-text.mjs" "${candidates}" "${mirror}"; then
+  printf 'original-work-licence: could not normalise the files (needs node)\n' >&2
+  exit 2
+fi
 
 status=0
+index=0
 while IFS= read -r f; do
+  index=$((index + 1))
+  n="${mirror}/${index}"
+  if [ ! -f "${n}" ]; then
+    printf 'original-work-licence: %s: could not be read as text\n' "${f}" >&2
+    status=1
+    continue
+  fi
   case "${f}" in
     CREDITS.md | */CREDITS.md)
-      awk -f "${here}/../lib-credit-rows.awk" "${f}" >"${rows}"
+      awk -f "${here}/../lib-credit-rows.awk" "${n}" >"${rows}"
       while IFS='|' read -r kind line origin licence _paths claim; do
         if [ "${kind}" = BAD ]; then
           printf 'original-work-licence: %s:%s: %s\n' "${f}" "${line}" "${origin}" >&2
@@ -63,7 +84,6 @@ while IFS= read -r f; do
     BEGIN { prev = ""; bad = 0 }
     {
       line = $0
-      gsub(/\302\240/, " ", line)
       gsub(/[[:space:]]+/, " ", line)
       if (tolower(line) ~ /right[s] reserved/) {
         printf "original-work-licence: %s:%d: reserves rights; the owner has made no such claim\n", file, FNR > "/dev/stderr"
@@ -78,6 +98,6 @@ while IFS= read -r f; do
       prev = line
     }
     END { exit bad }
-  ' "${f}" || status=1
+  ' "${n}" || status=1
 done <"${candidates}"
 exit "${status}"

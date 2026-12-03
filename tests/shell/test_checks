@@ -63,6 +63,9 @@ OWL_DASHED='CC-0'
 OWL_WORDS='Commons Zero'
 OWL_RESERVED="All right""s reserved."
 OWL_UPSTREAM='[Kenney](https://kenney.nl/assets)'
+OWL_ENTITY='CC&#48; 1.0'
+OWL_FULLWIDTH="$(printf '\357\274\243\357\274\243\357\274\220')"
+OWL_ZW="$(printf 'C\342\200\213C0')"
 
 test_original_work_licence_passes_on_the_repository() {
   scripts/checks/original-work-licence
@@ -91,12 +94,16 @@ test_original_work_licence_rejects_an_open_licence_on_original_work() {
   printf 'Original artwork, Creative%s%s.\n' "${nbsp}" "${OWL_WORDS}" >"${d}/d.md"
   printf 'Made for this repository; %s.\n' "${OWL_OPEN}" >"${d}/e.md"
   printf '%s\n' "${OWL_RESERVED}" >"${d}/f.md"
+  printf '<p>Original artwork, %s.</p>\n' "${OWL_ENTITY}" >"${d}/g.md"
+  printf 'Original artwork, %s.\n' "${OWL_FULLWIDTH}" >"${d}/h.md"
+  printf 'Original artwork, %s.\n' "${OWL_ZW}" >"${d}/i.md"
+  printf '%s\n' "All&#32;right&#1""15; reserved." >"${d}/j.md"
   for f in a b c d e f g h; do
     mkdir -p "${d}/${f}"
     mv "${d}/${f}.CREDITS.md" "${d}/${f}/CREDITS.md"
   done
   for f in a/CREDITS.md b/CREDITS.md c/CREDITS.md d/CREDITS.md e/CREDITS.md f/CREDITS.md \
-    g/CREDITS.md h/CREDITS.md footer.html song.gd a.md b.md c.md d.md e.md f.md; do
+    g/CREDITS.md h/CREDITS.md footer.html song.gd a.md b.md c.md d.md e.md f.md g.md h.md i.md j.md; do
     if scripts/checks/original-work-licence "${d}/${f}" 2>/dev/null; then
       printf '%s passed\n' "${f}"
       return 1

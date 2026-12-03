@@ -18,14 +18,16 @@
 #            runtime-only or abstract); tests/shell/test_asset_credits asks the
 #            pinned Godot for the classes, so a new one fails until classified.
 #   credit   a table row in <project>/CREDITS.md, parsed by
-#            scripts/lib-credit-rows.awk exactly as the Credits screen parses
-#            it: Asset (zero or more backticked project-relative paths, a file
+#            scripts/lib-credit-rows.awk (after scripts/normalize-text.mjs)
+#            exactly as the Credits screen parses it: Asset (zero or more backticked project-relative paths, a file
 #            or a directory ending in "/" that covers everything below it),
 #            Source and Licence (optionally as a Markdown link)
 #
 # A row is third-party only when its Source links the upstream (an http(s)
-# Markdown link) and names neither the file's "Created by" creator nor this
-# repository; every other row is the repository's own work. Own work claims no
+# Markdown link) and neither names the file's "Created by" creator or this
+# repository nor links the owner's account, repositories, raw content or Pages
+# site; every other row is the repository's own work. An external upstream
+# link is taken on its word. Own work claims no
 # licence: its Licence cell is empty and no other cell names an open licence.
 # A third-party row names a real licence from the allowlist.
 #
@@ -268,7 +270,13 @@ fi
 # keeps an empty field).
 : >"${work}/rows"
 if [ -f "${credits}" ]; then
-  awk -f "$(dirname "$0")/../lib-credit-rows.awk" "${credits}" >"${work}/rows"
+  # Read as a reader sees it (entities decoded, NFKC), so no spelling hides a
+  # licence from the parser.
+  if ! node "$(dirname "$0")/../normalize-text.mjs" <"${credits}" >"${work}/credits-normalized"; then
+    printf 'asset-credits: could not normalise %s (needs node)\n' "${credits}" >&2
+    exit 2
+  fi
+  awk -f "$(dirname "$0")/../lib-credit-rows.awk" "${work}/credits-normalized" >"${work}/rows"
 elif [ -s "${work}/assets" ]; then
   fail "${credits} is missing, but the project has assets"
 fi

@@ -5,6 +5,11 @@
 # Source cell, which must link its upstream.
 OPEN_LICENCE='CC0 1.0'
 UPSTREAM='[Kenney](https://kenney.nl/assets)'
+# A licence deed link with no text, and the same licence as a character
+# reference and in fullwidth letters (each renders as a licence claim).
+DEED='[](https://creativecommons.org/publicdomain/zero/1.0/)'
+ENTITY='CC&#48; 1.0'
+FULLWIDTH="$(printf '\357\274\243\357\274\243\357\274\220')"
 
 # A throwaway project: project.godot, one asset and a CREDITS.md with the given
 # rows. Rows write "@" for a Markdown backtick, which keeps the fixtures readable.
@@ -134,9 +139,11 @@ test_asset_credits_rejects_a_new_asset_under_an_original_work_directory() {
 
 test_asset_credits_rejects_an_open_licence_on_original_work() {
   # The repository's own work claims no licence: with a path, without one
-  # (work that ships no file), as a Markdown link, as any text at all, with no
-  # trailing pipe, with the Source words spread by spaces or a non-breaking
-  # space, or with the licence moved into another cell.
+  # (work that ships no file), as a Markdown link, as an empty-text deed link,
+  # as any text at all, as a character reference or in fullwidth letters, with
+  # no trailing pipe, with the Source words spread by spaces or a non-breaking
+  # space, with the licence moved into another cell, or in a body row that
+  # looks like a header.
   nbsp="$(printf '\302\240')"
   for row in "| @art/ship.png@ Ship | Original work made for this repository | ${OPEN_LICENCE} |" \
     "| Title music | Original work made for this repository | ${OPEN_LICENCE} |" \
@@ -146,7 +153,11 @@ test_asset_credits_rejects_an_open_licence_on_original_work() {
     "| Title | Original   work | ${OPEN_LICENCE} |" \
     "| Title | Original${nbsp}work | ${OPEN_LICENCE} |" \
     "| Title music (${OPEN_LICENCE}) | Original work made for this repository | |" \
-    "| Title music | Original work made for this repository, ${OPEN_LICENCE} | |"; do
+    "| Title music | Original work made for this repository, ${OPEN_LICENCE} | |" \
+    "| Title music | Original work made for this repository | ${DEED} |" \
+    "| Title music | Original work made for this repository | ${ENTITY} |" \
+    "| Title music | Original work made for this repository | ${FULLWIDTH} |" \
+    "| Asset | Original work made for this repository | ${OPEN_LICENCE} |"; do
     d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | MIT |' "${row}")"
     out="$(scripts/checks/asset-credits "${d}" 2>&1)" && {
       printf 'passed: %s\n' "${row}"
@@ -157,18 +168,36 @@ test_asset_credits_rejects_an_open_licence_on_original_work() {
     *) return 1 ;;
     esac
   done
+  # Table lines the game would skip but GitHub shows fail too: no leading
+  # pipe, and a second rule row that would turn the row above it into a header.
+  for rows in "Title music | Andrew Allbright | ${OPEN_LICENCE} |" \
+    "| Title music | Andrew Allbright | ${OPEN_LICENCE} |
+| --- | --- | --- |"; do
+    d="$(credits_fixture '| @art/ship.png@ Ship | [Kenney](https://kenney.nl/assets) | MIT |' "${rows}")"
+    if scripts/checks/asset-credits "${d}" >/dev/null 2>&1; then
+      printf 'passed: %s\n' "${rows}"
+      return 1
+    fi
+  done
   d="$(credits_fixture '| @art/ship.png@ Ship | Original work made for this repository | |' \
     '| Title music | Original work made for this repository | |')"
   scripts/checks/asset-credits "${d}"
 }
 
 test_asset_credits_rejects_an_own_row_relabelled_as_third_party() {
-  # A row is third-party only when its Source links the upstream and names
-  # neither the creator nor this repository; anything else is own work, so
-  # rewording the Source cannot bring a licence back.
+  # A row is third-party only when its Source links the upstream and neither
+  # names the creator or this repository nor links the owner's account,
+  # repositories, raw content or Pages site (any case, any path); anything
+  # else is own work, so rewording the Source cannot bring a licence back.
   for source in 'Made for this repository by Andrew Allbright' 'Andrew Allbright' 'Kenney' \
     '[Andrew Allbright](https://example.com/me)' '[Made in this repository](https://example.com)' \
-    '[Kenney, original](https://kenney.nl/assets)'; do
+    '[Kenney, original](https://kenney.nl/assets)' \
+    "[Andrew's studio](https://github.com/aallbrig/mechapilot)" \
+    '[Studio](https://raw.githubusercontent.com/aallbrig/mechapilot/main/README.md)' \
+    '[Studio](https://aallbrig.github.io/mechapilot/)' \
+    '[A. Allbright](https://github.com/aallbrig)' \
+    '[Studio](HTTPS://GitHub.com/AAllbrig/other-repo/blob/main/x.png)' \
+    '[Kenney](https://kenney.nl/assets) and [Studio](https://www.github.com/aallbrig)'; do
     d="$(credits_fixture "| @art/ship.png@ Ship | ${source} | ${OPEN_LICENCE} |")"
     if scripts/checks/asset-credits "${d}" >/dev/null 2>&1; then
       printf 'passed: %s\n' "${source}"
