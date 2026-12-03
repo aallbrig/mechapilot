@@ -49,15 +49,6 @@ func _ready() -> void:
 		entry.add_child(UiBuild.paragraph(credit[0], &"BodyLabel"))
 		entry.add_child(UiBuild.paragraph("%s  -  %s" % [credit[1], credit[2]], &"HintLabel"))
 		_list.add_child(entry)
-	_list.add_child(
-		UiBuild.paragraph(
-			(
-				"Mecha Fighter is an independent remix inspired by Konami's 1982 arcade game"
-				+ " Time Pilot. It uses no Konami assets and is not affiliated with Konami."
-			),
-			&"HintLabel"
-		)
-	)
 	_list.add_child(UiBuild.label("FONT LICENCES", &"ComboLabel"))
 	_licences = read_font_licences()
 	for licence: String in _licences:

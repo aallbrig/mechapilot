@@ -1,6 +1,11 @@
 #!/bin/sh
 # Tests for scripts/checks/asset-credits (run by scripts/test-shell).
 
+# The only Licence cell original work may carry, and a real open licence that
+# only third-party rows may carry.
+PENDING="Not yet licensed (owner's decision pending)"
+OPEN_LICENCE='CC0 1.0'
+
 # A throwaway project: project.godot, one asset and a CREDITS.md with the given
 # rows. Rows write "@" for a Markdown backtick, which keeps the fixtures readable.
 credits_fixture() {
@@ -108,11 +113,11 @@ test_asset_credits_accepts_credited_embedded_media_and_plain_resources() {
 }
 
 test_asset_credits_rejects_a_new_asset_under_an_original_work_directory() {
-  d="$(credits_fixture '| @art/ship.png@ Ship | Original work made for this repository | CC0 1.0 |')"
+  d="$(credits_fixture "| @art/ship.png@ Ship | Original work made for this repository | ${PENDING} |")"
   scripts/checks/asset-credits "${d}" || return 1
   # A folder credit on an original-work row would also cover a third-party file
   # dropped into that folder later, so the row itself is rejected...
-  d="$(credits_fixture '| @art/@ Our art | Original work made for this repository | CC0 1.0 |')"
+  d="$(credits_fixture "| @art/@ Our art | Original work made for this repository | ${PENDING} |")"
   ! scripts/checks/asset-credits "${d}" || return 1
   # ...and so is the file it would have hidden.
   printf 'png' >"${d}/art/kenney-ship.png"
@@ -125,6 +130,36 @@ test_asset_credits_rejects_a_new_asset_under_an_original_work_directory() {
   d="$(credits_fixture '| @art/@ Space pack | Kenney | CC0 1.0 |')"
   printf 'png' >"${d}/art/kenney-ship.png"
   scripts/checks/asset-credits "${d}"
+}
+
+test_asset_credits_rejects_an_open_licence_on_original_work() {
+  # With a path, without a path (original work that ships no file), and as a
+  # Markdown link: each claims a licence the owner never chose.
+  for row in "| @art/ship.png@ Ship | Original work made for this repository | ${OPEN_LICENCE} |" \
+    "| Title music | Original work made for this repository | ${OPEN_LICENCE} |" \
+    "| Title music | Original work made for this repository | [MIT](https://opensource.org/license/mit) |" \
+    '| Title music | Original work made for this repository | |'; do
+    d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | MIT |' "${row}")"
+    out="$(scripts/checks/asset-credits "${d}" 2>&1)" && return 1
+    case "${out}" in
+    *"claimed for original work"*) ;;
+    *) return 1 ;;
+    esac
+  done
+  d="$(credits_fixture "| @art/ship.png@ Ship | Original work made for this repository | ${PENDING} |" \
+    "| Title music | Original work made for this repository | ${PENDING} |")"
+  scripts/checks/asset-credits "${d}"
+}
+
+test_asset_credits_requires_a_real_licence_on_third_party_rows() {
+  # Third-party work keeps its real upstream licence...
+  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |')"
+  scripts/checks/asset-credits "${d}" || return 1
+  # ...and may not hide behind the pending wording or an empty cell.
+  d="$(credits_fixture "| @art/ship.png@ Ship | Kenney | ${PENDING} |")"
+  ! scripts/checks/asset-credits "${d}" || return 1
+  d="$(credits_fixture '| @art/ship.png@ Ship | Kenney | |')"
+  ! scripts/checks/asset-credits "${d}"
 }
 
 # Every file extension the pinned Godot editor can import or load, one per line.

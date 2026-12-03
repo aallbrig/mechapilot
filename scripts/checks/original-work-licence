@@ -1,0 +1,66 @@
+#!/bin/sh
+# Original work claims no licence until the owner chooses one. Fails when:
+#   - a credit table row (a line starting with "|" in a file named CREDITS.md)
+#     whose Source cell says "Original work" has a Licence cell other than
+#     ORIGINAL_LICENCE, or
+#   - any other line names an open licence term (see term() below: the
+#     Creative Commons names and the public-domain dedication) next to the
+#     word for work made here (see orig()), on the same line or the line
+#     before it, so a comment, footer or doc wrapped over two lines counts.
+# Third-party credit rows keep their real upstream licences (a Kenney pack
+# keeps its upstream dedication), so a CREDITS.md row whose Source does not
+# say the work was made here is never flagged. Binary files are skipped.
+# Patterns are written with a bracketed letter so this file never matches
+# itself.
+# Args: none (all tracked files) or paths.
+set -eu
+LC_ALL=C
+export LC_ALL
+# shellcheck source=../lib-paths
+. "$(dirname "$0")/../lib-paths"
+
+ORIGINAL_LICENCE="Not yet licensed (owner's decision pending)"
+
+list="$(mktemp)"
+candidates="$(mktemp)"
+trap 'rm -f "${list}" "${candidates}"' EXIT
+check_paths "$@" >"${list}"
+
+# Only text files that mention a licence term at all (both rules need one).
+while IFS= read -r f; do
+  if [ -f "${f}" ]; then printf '%s\n' "${f}"; fi
+done <"${list}" | tr '\n' '\0' |
+  xargs -0 grep -I -l -i -E 'c[c]0|c[c][ -]by|creativ[e] ?commons|publi[c][ -]?domain|origina[l] work' >"${candidates}" || true
+
+status=0
+while IFS= read -r f; do
+  awk -v want="${ORIGINAL_LICENCE}" -v file="${f}" '
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    function term(s) {
+      s = tolower(s)
+      return s ~ /(^|[^a-z0-9])cc0([^a-z0-9]|$)/ || s ~ /(^|[^a-z0-9])cc[ -]by([^a-z0-9]|$)/ ||
+        s ~ /creative ?commons/ || s ~ /public[ -]?domain/
+    }
+    function orig(s) { return tolower(s) ~ /original/ }
+    BEGIN { n = split(file, parts, "/"); credits = (parts[n] == "CREDITS.md"); prev = ""; bad = 0 }
+    {
+      line = $0
+      if (credits && line ~ /^[[:space:]]*\|/) {
+        cells = split(line, c, "|")
+        if (cells >= 4 && tolower(c[cells - 2]) ~ /original work/ && trim(c[cells - 1]) != want) {
+          printf "original-work-licence: %s:%d: original work must read \"%s\", not \"%s\"\n", file, FNR, want, trim(c[cells - 1]) > "/dev/stderr"
+          bad = 1
+        }
+        prev = ""
+        next
+      }
+      if ((term(line) && (orig(line) || orig(prev))) || (orig(line) && term(prev))) {
+        printf "original-work-licence: %s:%d: an open licence is declared for original work; the owner has not chosen one\n", file, FNR > "/dev/stderr"
+        bad = 1
+      }
+      prev = line
+    }
+    END { exit bad }
+  ' "${f}" || status=1
+done <"${candidates}"
+exit "${status}"

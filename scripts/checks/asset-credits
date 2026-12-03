@@ -20,10 +20,17 @@
 #   credit   a table row in <project>/CREDITS.md whose first cell holds one or
 #            more backticked project-relative paths (a file, or a directory
 #            ending in "/" that covers everything below it) and whose last cell
-#            names an allowed licence (optionally as a Markdown link)
+#            names an allowed licence (optionally as a Markdown link); every
+#            row whose Source says "Original work" is a credit too, with or
+#            without paths
 #
-# Fails when an asset has no credit, a credit names a licence outside the
-# allowlist, a credited path does not exist (a stale credit), a credited path
+# Work made for this repository claims no licence until the owner chooses one:
+# its Licence cell must read exactly ORIGINAL_LICENCE. A third-party row must
+# name a real licence from the allowlist.
+#
+# Fails when an asset has no credit, a third-party credit names a licence
+# outside the allowlist, an original-work credit names any licence, a credited
+# path does not exist (a stale credit), a credited path
 # is absolute or climbs out of the project (".."), or a row whose Source says
 # "Original work" credits a directory. Folder credits are for third-party packs
 # only: an original-work folder credit would silently cover any third-party
@@ -42,6 +49,9 @@
 set -euf
 LC_ALL=C
 export LC_ALL
+
+# The Licence cell of every original-work row (the owner has not chosen one).
+ORIGINAL_LICENCE="Not yet licensed (owner's decision pending)"
 
 # Classes that can carry media data inline in a text resource or scene.
 MEDIA_TYPES='Image ImageTexture ImageTexture3D ImageTextureLayered DPITexture
@@ -255,9 +265,11 @@ if [ -s "${work}/control-bytes" ]; then
   done <"${work}/control-bytes"
 fi
 
-# Credit rows: "<paths>\t<licence>\t<origin>", one row per line. The licence is
+# Credit rows: "<paths>|<licence>|<origin>", one row per line ("|" cannot occur
+# inside a cell, and unlike a tab it keeps an empty paths field). The licence is
 # the last cell, with a Markdown link reduced to its text; origin is "original"
 # when the Source cell (second to last) says "Original work", else "third-party".
+# Original-work rows are kept even with no paths, so their licence is checked.
 : >"${work}/rows"
 if [ -f "${credits}" ]; then
   awk -F'|' '
@@ -266,7 +278,7 @@ if [ -f "${credits}" ]; then
       last = $(NF - 1)
       source = tolower($(NF - 2))
       origin = (source ~ /original work/) ? "original" : "third-party"
-      if (first !~ /`/) next
+      if (first !~ /`/ && origin != "original") next
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", last)
       if (last ~ /^\[[^]]*\]\([^)]*\)$/) { sub(/^\[/, "", last); sub(/\]\(.*$/, "", last) }
       paths = ""
@@ -276,7 +288,7 @@ if [ -f "${credits}" ]; then
         paths = paths (paths == "" ? "" : " ") p
         rest = substr(rest, RSTART + RLENGTH)
       }
-      printf "%s\t%s\t%s\n", paths, last, origin
+      printf "%s|%s|%s\n", paths, last, origin
     }
   ' "${credits}" >"${work}/rows"
 elif [ -s "${work}/assets" ]; then
@@ -284,12 +296,17 @@ elif [ -s "${work}/assets" ]; then
 fi
 
 : >"${work}/credited"
-tab="$(printf '\t')"
-while IFS="${tab}" read -r paths licence origin; do
-  case "${licence}" in
-    'CC0 1.0' | 'CC BY 3.0' | 'CC BY 4.0' | 'OFL 1.1' | 'MIT' | 'Apache 2.0') ;;
-    *) fail "${paths}: licence \"${licence}\" is not in the allowlist" ;;
-  esac
+while IFS="|" read -r paths licence origin; do
+  if [ "${origin}" = original ]; then
+    if [ "${licence}" != "${ORIGINAL_LICENCE}" ]; then
+      fail "${paths:-original work}: licence \"${licence}\" claimed for original work; it must read \"${ORIGINAL_LICENCE}\" until the owner chooses a licence"
+    fi
+  else
+    case "${licence}" in
+      'CC0 1.0' | 'CC BY 3.0' | 'CC BY 4.0' | 'OFL 1.1' | 'MIT' | 'Apache 2.0') ;;
+      *) fail "${paths}: licence \"${licence}\" is not in the allowlist" ;;
+    esac
+  fi
   for p in ${paths}; do
     case "${p}" in
       /* | ../* | */../* | .. | */..)

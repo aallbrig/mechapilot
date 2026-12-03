@@ -2,7 +2,7 @@ class_name SongBook
 extends RefCounted
 ## The game's music (#26, #73): a title theme, a level loop and a boss loop,
 ## plus the Level Clear and Game Over stings. Original chiptune written for this
-## repository (CC0, godot/CREDITS.md) and synthesized at startup by
+## repository (credited in godot/CREDITS.md) and synthesized at startup by
 ## SongRenderer, so no audio file ships. Bass and arpeggio lines are generated
 ## from each song's chords and a one-bar template, where "R" is the chord's
 ## root, "3" its third, "5" its fifth and "8" the root an octave up.

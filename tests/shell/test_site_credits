@@ -29,3 +29,27 @@ test_site_credits_name_the_creator() {
   rm -rf "${d}"
   [ "${rc}" = 0 ] && [ "${pages}" = 2 ] && [ "${named}" = 2 ]
 }
+
+# The owner has not chosen a licence, so the footer claims none either way: a
+# plain copyright line, no "rights reserved" and no open licence for the site.
+test_site_footer_claims_no_licence() {
+  d="$(mktemp -d)"
+  cp -R site "${d}/site"
+  rc=0
+  HUGO_PARAMS_COPYRIGHTYEAR=2026 hugo build --quiet --source "${d}/site" \
+    --environment production --destination "${d}/out" --cacheDir "${d}/cache" \
+    --panicOnWarning >/dev/null 2>&1 || rc=$?
+  footer=""
+  if [ -f "${d}/out/index.html" ]; then
+    footer="$(tr '\n' ' ' <"${d}/out/index.html" | sed -e 's/.*<footer//' -e 's#</footer>.*##')"
+  fi
+  rm -rf "${d}"
+  [ "${rc}" = 0 ] || return 1
+  case "${footer}" in
+  *"2026 Andrew Allbright."*) ;;
+  *) return 1 ;;
+  esac
+  if printf '%s' "${footer}" | grep -q -i -E 'rights reserved|cc0|creative ?commons|public ?domain'; then
+    return 1
+  fi
+}

@@ -48,6 +48,47 @@ test_test_results_clean_rejects_planted_files() {
   : >"${d}/shell.xml"
   scripts/checks/test-results-clean "${d}" || return 1
   : >"${d}/godot.xml"
-  if [ -f godot/project.godot ]; then rm "${d}/godot.xml"; : >"${d}/acceptance.tsv"; fi
+  if [ -f godot/project.godot ]; then
+    rm "${d}/godot.xml"
+    : >"${d}/acceptance.tsv"
+  fi
   ! scripts/checks/test-results-clean "${d}"
+}
+
+# The original-work-licence check reads these from files a test writes, so no
+# line of this source pairs original work with an open licence itself.
+OWL_PENDING="Not yet licensed (owner's decision pending)"
+OWL_OPEN='CC0 1.0'
+OWL_PD='public domain'
+
+test_original_work_licence_passes_on_the_repository() {
+  scripts/checks/original-work-licence
+}
+
+test_original_work_licence_rejects_an_open_licence_on_original_work() {
+  d="$(mktemp -d)"
+  # A credit row, a one-line footer, a comment wrapped over two lines and prose.
+  printf '| Logo | Original work made for this repository | %s |\n' "${OWL_OPEN}" >"${d}/CREDITS.md"
+  printf '<p>The artwork is original SVG under %s.</p>\n' "${OWL_OPEN}" >"${d}/footer.html"
+  printf '## The music is original work made for this\n## repository (%s).\n' "${OWL_OPEN}" >"${d}/song.gd"
+  printf 'Original art, dedicated to the %s.\n' "${OWL_PD}" >"${d}/README.md"
+  for f in CREDITS.md footer.html song.gd README.md; do
+    if scripts/checks/original-work-licence "${d}/${f}" 2>/dev/null; then
+      printf '%s passed\n' "${f}"
+      return 1
+    fi
+  done
+}
+
+test_original_work_licence_keeps_real_third_party_licences() {
+  d="$(mktemp -d)"
+  {
+    printf '| Asset | Source | License |\n| --- | --- | --- |\n'
+    printf '| Space pack, %s release | Kenney | %s |\n' original "${OWL_OPEN}"
+    printf '| Logo | Original work made for this repository | %s |\n' "${OWL_PENDING}"
+  } >"${d}/CREDITS.md"
+  scripts/checks/original-work-licence "${d}/CREDITS.md" || return 1
+  # The pending wording is the only Licence cell original work may carry.
+  printf '| Logo | Original work made for this repository | MIT |\n' >"${d}/CREDITS.md"
+  ! scripts/checks/original-work-licence "${d}/CREDITS.md" 2>/dev/null
 }
