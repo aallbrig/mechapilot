@@ -347,7 +347,7 @@ class EnemyChannel:
 class BossChannel:
 	extends RefCounted
 
-	## The Boss Gauge is full: siren, red vignette and a WARNING banner.
+	## The Boss Gauge is full: siren, the boss edge and a WARNING banner.
 	signal boss_warning_started(boss_name: String, duration: float)
 	## The boss enters (game/ spawns it), with its health and phase count.
 	signal boss_summoned(boss_id: StringName, boss_name: String, max_health: int, phases: int)

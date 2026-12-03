@@ -80,6 +80,24 @@ func test_level_intro_card_and_boss_warning_show_the_level() -> void:
 	var _siren: GdUnitAssert = assert_array(_h.cues).contains([UiCue.Cue.WARNING])
 
 
+## #183: the Boss Warning screen draws only its banner: no vignette over the
+## HUD. Its edge is the ScreenOverlay's, on a canvas layer under the screens.
+func test_boss_warning_draws_no_vignette_over_the_hud() -> void:
+	_h.reach_title()
+	_h.bus.flow.announce_play_requested()
+	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
+	_h.run.fill_gauge()
+	var warning: BossWarning = _h.screen(&"BossWarning") as BossWarning
+	var drawn: Array[String] = []
+	for node: Node in warning.find_children("*", "Control", true, false):
+		if not (node is Label or node is Container):
+			drawn.append("%s (%s)" % [node.name, node.get_class()])
+	var ui_layer: int = _ui_canvas_layer()
+	var _shown: GdUnitAssert = assert_bool(warning.visible).is_true()
+	var _banner_only: GdUnitAssert = assert_array(drawn).is_empty()
+	var _under: GdUnitAssert = assert_int(ScreenOverlay.LAYER).is_less(ui_layer)
+
+
 func test_level_clear_tally_counts_up() -> void:
 	_h.reach_title()
 	TweenFx.reduced_motion = false
@@ -306,3 +324,16 @@ func test_hud_gauge_hides_behind_level_intro_card() -> void:
 	_h.run.advance(_h.run.levels[0].intro_duration + RunHarness.STEP)
 	var _hidden: GdUnitAssert = assert_bool(during_intro).is_false()
 	var _back: GdUnitAssert = assert_bool(hud.gauge_shown()).is_true()
+
+
+## The layer of main.tscn's Ui CanvasLayer, which holds every screen.
+func _ui_canvas_layer() -> int:
+	var state: SceneState = (load("res://main.tscn") as PackedScene).get_state()
+	for i: int in state.get_node_count():
+		if state.get_node_name(i) != &"Ui":
+			continue
+		for p: int in state.get_node_property_count(i):
+			var value: Variant = state.get_node_property_value(i, p)
+			if state.get_node_property_name(i, p) == &"layer" and value is int:
+				return value
+	return 1
