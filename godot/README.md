@@ -54,6 +54,7 @@ Architecture (decided in #9; checked by `scripts/checks/godot-architecture`):
 - Audio: the buses are `Master`, `Music`, `SFX` and `UI` (`default_bus_layout.tres`), with volumes from Settings. Every sound and song is synthesized at startup (`feedback/audio/`), so no audio file ships, and nothing plays before the Audio Unlock (the first key, click, touch or Boot tap), which keeps the browser console clean.
 - `CREDITS.md`: every asset and its licence, checked by `scripts/checks/asset-credits`.
 - `levels/*.json`: Level data, validated by `/schemas/level.schema.json`.
+- Shaders: every shader lives in its own `.gdshader` (or `.gdshaderinc`) file, never embedded in a scene or resource, and VisualShaders are not used. `scripts/checks/shaders-compile` (part of `task lint`) compiles each one headless with the Compatibility renderer's rules, names the file and line of any error, and rejects shader code kept anywhere else. Headless Godot checks the shading language, not WebGL2 driver limits; the e2e Web boot renders for real.
 - `tests/`: GdUnit4 suites (`test_*.gd`). GdUnit4 6.2.3 is vendored in `addons/gdUnit4` and is excluded from our warnings and lint.
 
 Strictness without suppressions: every warning is an error, and `@warning_ignore` is not allowed. In tests, bind GdUnit4's fluent asserts to an `_`-prefixed local, for example `var _ok: GdUnitAssert = assert_int(x).is_equal(1)`.
