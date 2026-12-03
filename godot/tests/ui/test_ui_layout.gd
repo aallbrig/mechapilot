@@ -310,6 +310,83 @@ func test_boss_gauge_still_tracks_points() -> void:
 	)
 
 
+## #174: in the Boss Fight the boss's name and bar take the Boss Gauge's slot at
+## the bottom centre (the gauge is hidden then), inside the safe margin and clear
+## of the thumb zones, the Evade button (and its guard band) and the DEV button,
+## so the top HUD stays one row and the boss above the mech is never under it.
+## At 1280x720 (1138x640 UI pixels) and 390x844 (640x1385).
+func test_boss_bar_sits_at_bottom_center() -> void:
+	var misplaced: Array[String] = []
+	for screen_size: Vector2 in GAUGE_SIZES:
+		var h: UiHarness = UiHarness.new(screen_size)
+		add_child(h.host)
+		var hud: Hud = await _hud_in_skirmish(h)
+		var developer: GameSettings = h.settings.current()
+		developer.developer_mode = true
+		h.bus.profile.announce_settings_change_requested(developer)
+		h.run.reach_boss_fight()
+		await await_idle_frame()
+		await await_idle_frame()
+		var rect: Rect2 = hud.boss_bar_rect()
+		var safe: Rect2 = Rect2(Vector2.ZERO, screen_size).grow(-UiBuild.SCREEN_MARGIN)
+		if not hud.boss_bar_shown() or hud.gauge_shown():
+			misplaced.append("%s boss bar not shown in place of the gauge" % screen_size)
+		if absf(rect.get_center().x - screen_size.x * 0.5) > TOLERANCE:
+			misplaced.append("%s not centred: %s" % [screen_size, rect])
+		if absf(rect.end.y - safe.end.y) > TOLERANCE:
+			misplaced.append("%s not at the bottom: %s" % [screen_size, rect])
+		if not safe.grow(TOLERANCE).encloses(rect):
+			misplaced.append("%s outside the safe margin: %s" % [screen_size, rect])
+		if rect.intersects(hud.armor_row_rect()):
+			misplaced.append("%s under the top row: %s" % [screen_size, rect])
+		var touch: TouchControls = TouchControls.new()
+		touch.size = screen_size
+		var others: Dictionary[String, Rect2] = {
+			"move zone": touch.move_zone_rect(),
+			"aim zone": touch.aim_zone_rect(),
+			"Evade button": touch.evade_button_rect().grow(TouchControls.EVADE_GUARD),
+			"DEV button": h.ui.dev_console().dev_button().get_global_rect(),
+		}
+		if not h.ui.dev_console().dev_button().is_visible_in_tree():
+			misplaced.append("%s DEV button hidden in Developer mode" % screen_size)
+		touch.free()
+		for other: String in others:
+			if rect.intersects(others[other]):
+				misplaced.append("%s %s %s vs %s" % [screen_size, other, others[other], rect])
+		h.dispose()
+	var _bottom_centre: GdUnitAssert = assert_array(misplaced).is_empty()
+
+
+## #174: the Boss Warning's banner sits in the upper third, clear of the middle
+## of the screen, where the camera holds the mech (its dead zone, the central
+## DEAD_ZONE_SHARE of the view), at 1280x720 and 390x844.
+func test_boss_warning_banner_clear_of_center() -> void:
+	var covered: Array[String] = []
+	for screen_size: Vector2 in GAUGE_SIZES:
+		var h: UiHarness = UiHarness.new(screen_size)
+		add_child(h.host)
+		var _hud: Hud = await _hud_in_skirmish(h)
+		h.run.fill_gauge()
+		await await_idle_frame()
+		await await_idle_frame()
+		var warning: BossWarning = h.screen(&"BossWarning") as BossWarning
+		var banner: Rect2 = warning.banner_rect()
+		var centre: Rect2 = Rect2(
+			screen_size * (0.5 - CameraRig.DEAD_ZONE_SHARE * 0.5),
+			screen_size * CameraRig.DEAD_ZONE_SHARE
+		)
+		if not warning.visible or banner.size == Vector2.ZERO:
+			covered.append("%s warning not shown" % screen_size)
+		if banner.intersects(centre):
+			covered.append("%s banner %s covers the centre %s" % [screen_size, banner, centre])
+		if banner.end.y > screen_size.y / 3.0 + TOLERANCE:
+			covered.append("%s banner %s below the upper third" % [screen_size, banner])
+		if not Rect2(Vector2.ZERO, screen_size).encloses(banner):
+			covered.append("%s banner %s off screen" % [screen_size, banner])
+		h.dispose()
+	var _clear: GdUnitAssert = assert_array(covered).is_empty()
+
+
 ## The HUD in the first Skirmish (past the Level Intro, so the gauge shows),
 ## laid out.
 func _hud_in_skirmish(h: UiHarness) -> Hud:

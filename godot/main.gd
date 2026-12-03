@@ -126,7 +126,6 @@ func _wire_feedback() -> void:
 	_check(_run.field().squadron_broke.connect(_feedback.sfx.play_squadron_break) as Error)
 	var rig: CameraRig = _stage.camera_rig()
 	_check(_feedback.camera.trauma_requested.connect(rig.add_trauma) as Error)
-	_check(_feedback.camera.kick_requested.connect(rig.kick) as Error)
 	_check(_feedback.camera.fov_punch_requested.connect(rig.punch_fov) as Error)
 
 

@@ -38,7 +38,7 @@ func after_test() -> void:
 	_bus.free()
 
 
-func _on_trauma(amount: float) -> void:
+func _on_trauma(amount: float, _roll: bool) -> void:
 	_trauma.append(amount)
 
 

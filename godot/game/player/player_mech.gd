@@ -375,7 +375,8 @@ func _fire() -> void:
 	)
 	if shots != null:
 		var _shot: PlayerShot = shots.fire(muzzle, launch, tuning.shot_life, tuning.shot_gravity)
-	velocity -= dir * tuning.recoil
+	# Recoil is visual only (#174): the arm cannon and limbs kick, the mech's
+	# velocity never changes, so firing never shoves it off its line.
 	_animator.impulse(-dir, facing, rng)
 	fired.emit(muzzle, dir)
 

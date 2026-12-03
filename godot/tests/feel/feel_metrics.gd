@@ -21,6 +21,10 @@ const IDS: Array[StringName] = [
 	&"gauge_flat_longest_s",
 	&"kinds_seen_by_half",
 	&"untelegraphed_hits",
+	# The calm camera and the boss in view (#174). The feel Runs leave these
+	# unmeasured; tests/support/calm_camera_run.gd measures them.
+	&"camera_shake_view_share_p90",
+	&"boss_under_hud_share",
 ]
 ## How the Run ended, as the report spells it.
 const OUTCOME_CLEARED: String = "cleared"

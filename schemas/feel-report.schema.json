@@ -43,7 +43,9 @@
           "boss_fight_s",
           "gauge_flat_longest_s",
           "kinds_seen_by_half",
-          "untelegraphed_hits"
+          "untelegraphed_hits",
+          "camera_shake_view_share_p90",
+          "boss_under_hud_share"
         ]
       },
       "required": [
@@ -60,7 +62,9 @@
         "boss_fight_s",
         "gauge_flat_longest_s",
         "kinds_seen_by_half",
-        "untelegraphed_hits"
+        "untelegraphed_hits",
+        "camera_shake_view_share_p90",
+        "boss_under_hud_share"
       ]
     },
     "run": {

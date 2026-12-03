@@ -39,8 +39,6 @@ extends Resource
 @export var shot_inherit: float = 0.6
 ## Random spread either side of the aim (radians).
 @export var shot_spread: float = 0.04
-## Speed the mech loses backward along the aim per shot (units/s).
-@export var recoil: float = 1.6 * Pace.GAME_SPEED
 ## How fast the arm cannon swings to the aim (1/s).
 @export var gun_turn_rate: float = 30.0
 
