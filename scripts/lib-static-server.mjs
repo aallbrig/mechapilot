@@ -14,6 +14,8 @@ export const TYPES = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".avif": "image/avif",
+  ".webm": "video/webm",
+  ".mp4": "video/mp4",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".json": "application/json",

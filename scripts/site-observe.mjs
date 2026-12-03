@@ -33,7 +33,8 @@
 //     does not apply to .html or .svg documents at all.
 //   - any request whose URL is not on the local server's origin (data:, blob:
 //     and every other scheme included); off-origin requests are also blocked.
-//     Exemption: the XML viewer's own arrow icons, matched byte-for-byte.
+//     Exemptions: the XML viewer's own arrow icons, matched byte-for-byte, and
+//     the native video controls' button icons, matched by SHA-256.
 //   - any console API call, uncaught exception, Log entry (CSP violations,
 //     failed loads, deprecations) or HTTP error status on the local server
 //   - a navigation away from the document, at any time while it is observed
@@ -54,6 +55,7 @@
 //     profile           fail to remove the Chrome profile at shutdown, as
 //                       Chrome's still-running processes once did (ENOTEMPTY)
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -72,6 +74,21 @@ const XML_VIEWER_ICONS = new Set([
   "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' fill='%23909090' width='10' height='10'><path d='M0 0 L8 0 L4 7 Z'/></svg>",
   "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' fill='%23909090' width='10' height='10'><path d='M0 0 L0 8 L7 4 Z'/></svg>",
 ]);
+// Chrome's native <video controls> (the media controls' own shadow DOM, #184)
+// draw their buttons with base64 SVG data: URLs: these are the SHA-256 of each
+// whole URL in the pinned Chrome for Testing. A Chrome update that redraws an
+// icon fails here, closed, until the hash is added. An SVG in an image context
+// runs no script and a data: URL reaches no server, so these leak nothing.
+const MEDIA_CONTROLS_ICON_SHA256 = new Set([
+  "6e9507b2fdf358e1da8766056477b2cb687dd3f854db9e11760d7ec6266aded4",
+  "562063826c760bc08a14884bc355c3ffa3da93910ff13b72b80a5ca7fe0a658f",
+  "2ae48d82087f99c487f1f2a9a5d91aac363ccc480f83edb41fe705ba7f9cd914",
+  "9650c23900a7f176ce836489e0e7e5a78ad52dd1d0cd52668450ef3b0b5051c8",
+  "7553b9d8ab59764be41ffd90cf3e84769d6fc94358278d6bbd551a48fe351b3a",
+  "45ed1ccb8617180e8232d68eb867e968f57916988d08f19436db1718bc332278",
+]);
+const isMediaControlsIcon = (u) =>
+  u.startsWith("data:image/svg+xml;base64,") && MEDIA_CONTROLS_ICON_SHA256.has(createHash("sha256").update(u).digest("hex"));
 
 // ---- fail-closed process state ----
 // Until a verdict is reached, every way out of the process exits 2.
@@ -347,7 +364,7 @@ async function observe(cdp, origin, url, isXml) {
         } catch {
           reqOrigin = "";
         }
-        const viewerIcon = isXml && XML_VIEWER_ICONS.has(p.request.url);
+        const viewerIcon = (isXml && XML_VIEWER_ICONS.has(p.request.url)) || (!isXml && isMediaControlsIcon(p.request.url));
         if (reqOrigin !== origin && !viewerIcon) {
           problems.push(`request to another origin: ${p.request.url.slice(0, 160)}`);
         }

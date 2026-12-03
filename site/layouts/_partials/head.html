@@ -3,9 +3,9 @@
 {{- $description := .Description | default site.Params.description -}}
 {{- $ogImage := "og-image.png" | absURL -}}
 <meta charset="utf-8">
-{{- /* Enforced by the browser whatever a check misses. connect-src lets crawlers and Lighthouse fetch robots.txt in-page. frame-ancestors is ignored
+{{- /* Enforced by the browser whatever a check misses. connect-src lets crawlers and Lighthouse fetch robots.txt in-page; media-src plays the gameplay clip. frame-ancestors is ignored
   (with a console warning) in a meta tag, so it belongs in the response headers. */}}
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }}</title>
 <meta name="description" content="{{ $description }}">

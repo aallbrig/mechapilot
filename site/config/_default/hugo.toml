@@ -13,8 +13,8 @@ disableKinds = ["rss", "section", "taxonomy", "term"]
 enableGitInfo = false
 
 [params]
-description = "Mecha Fighter is a free arcade shooter you play in your browser: Time Pilot, reforged with mechs. Dogfight in every direction, chain kills and chase a high score."
-tagline = "Time Pilot, reforged with mechs."
+description = "Mecha Fighter is an arcade shooter you play in your browser. Pilot a mech through six Levels where enemies attack from every direction, chain combos, evade through fire and take down a boss at the end of each."
+tagline = "Dogfight the whole sky."
 # Relative paths resolve under baseURL; absolute URLs are used as they are.
 gameURL = "game/"
 # true adds <meta name="robots" content="noindex, nofollow"> to every page, and
@@ -26,11 +26,12 @@ themeColor = "#0b1020"
 # commit (HUGO_PARAMS_COPYRIGHTYEAR), so a build never depends on the clock.
 copyrightYear = ""
 
-# Slot for a gameplay capture recorded from the Godot build. Until one exists,
-# the hero shows the SVG art in layouts/_partials/hero-art.html.
+# The gameplay demo recorded from the real Web build by `task site:demo`
+# (scripts/site-demo/capture). Rerun it after any change a player can see.
 [params.capture]
-video = ""
-poster = ""
+webm = "media/demo.webm"
+mp4 = "media/demo.mp4"
+poster = "media/demo-poster.webp"
 width = 1280
 height = 720
 

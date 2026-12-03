@@ -1,0 +1,101 @@
+#!/bin/sh
+# Tests for the Marketing Site's copy and media (#184), on a real Hugo build of
+# a private copy of site/ (so the build never writes the repository).
+
+# Build a private copy of site/ for production into <dir>/out; print <dir>.
+copy_build() {
+  d="$(mktemp -d)"
+  cp -R site "${d}/site"
+  HUGO_PARAMS_COPYRIGHTYEAR=2026 hugo build --quiet --source "${d}/site" \
+    --environment production --destination "${d}/out" --cacheDir "${d}/cache" \
+    --panicOnWarning >/dev/null 2>&1 || {
+    rm -rf "${d}"
+    return 1
+  }
+  printf '%s' "${d}"
+}
+
+# The owner's decisions: describe the game, not where it came from or its
+# price. The built site (every page, the manifest and the structured data)
+# names no other game or company and makes no price or account claim. "A free
+# shot" (an enemy's) is game copy, not a price.
+test_site_copy_names_no_other_game_or_price() {
+  d="$(copy_build)" || return 1
+  found="$(grep -rIil -e 'time pilot' -e 'konami' -e 'remix' -e 'affiliated' \
+    -e 'isAccessibleForFree' -e '"offers"' -e 'price' -e 'no download' -e 'no account' \
+    -e 'free arcade' -e 'free to play' -e 'free game' -e 'for free' -e 'free browser' \
+    "${d}/out" || true)"
+  pages="$(find "${d}/out" -name '*.html' | wc -l | tr -d ' ')"
+  manifest="$(cat "${d}/out/site.webmanifest" 2>/dev/null || true)"
+  rm -rf "${d}"
+  if [ -n "${found}" ]; then
+    printf 'test_site_copy: forbidden wording in: %s\n' "${found}" >&2
+    return 1
+  fi
+  [ "${pages}" -ge 2 ] && [ -n "${manifest}" ]
+}
+
+# The hero plays the clip task site:demo recorded (WebM first, then MP4, with
+# its poster), the gallery shows its stills, and every file is in the build.
+test_site_hero_plays_recorded_gameplay() {
+  d="$(copy_build)" || return 1
+  page="$(tr '\n' ' ' <"${d}/out/index.html")"
+  ok=1
+  case "${page}" in
+  *'<video class="capture" controls'*'poster="/media/demo-poster.webp"'*'<source src="/media/demo.webm" type="video/webm">'*'<source src="/media/demo.mp4" type="video/mp4">'*'</video>'*) ;;
+  *)
+    printf 'test_site_copy: the hero does not play the recorded clip\n' >&2
+    ok=0
+    ;;
+  esac
+  for n in 1 2 3; do
+    case "${page}" in
+    *'class="gallery"'*"<img src=\"/media/shot-${n}.webp\" alt=\"Mecha Fighter gameplay"*) ;;
+    *)
+      printf 'test_site_copy: the gallery does not show shot-%s\n' "${n}" >&2
+      ok=0
+      ;;
+    esac
+  done
+  for f in media/demo.webm media/demo.mp4 media/demo-poster.webp media/shot-1.webp media/shot-2.webp media/shot-3.webp og-image.png; do
+    [ -s "${d}/out/${f}" ] || {
+      printf 'test_site_copy: %s is not in the build\n' "${f}" >&2
+      ok=0
+    }
+  done
+  rm -rf "${d}"
+  [ "${ok}" = 1 ]
+}
+
+# The committed media stay within the byte budgets scripts/site-demo/capture
+# encodes to, so the page stays fast however often the demo is re-recorded.
+demo_budget() {
+  # $1: the budget's name in scripts/site-demo/capture (WEBM_MAX, ...)
+  sed -n "s/^$1=\\([0-9][0-9]*\\)\$/\\1/p" scripts/site-demo/capture
+}
+
+# $1: a file under site/static, $2: its budget in bytes.
+within_budget() {
+  [ -s "site/static/$1" ] || {
+    printf 'test_site_copy: site/static/%s is missing\n' "$1" >&2
+    return 1
+  }
+  bytes="$(wc -c <"site/static/$1" | tr -d ' ')"
+  [ -n "$2" ] && [ "${bytes}" -le "$2" ] || {
+    printf 'test_site_copy: site/static/%s is %s bytes (budget %s)\n' "$1" "${bytes}" "$2" >&2
+    return 1
+  }
+}
+
+test_site_demo_media_within_budget() {
+  webm="$(demo_budget WEBM_MAX)"
+  mp4="$(demo_budget MP4_MAX)"
+  webp="$(demo_budget WEBP_MAX)"
+  og="$(demo_budget OG_MAX)"
+  within_budget media/demo.webm "${webm}" || return 1
+  within_budget media/demo.mp4 "${mp4}" || return 1
+  for f in demo-poster shot-1 shot-2 shot-3; do
+    within_budget "media/${f}.webp" "${webp}" || return 1
+  done
+  within_budget og-image.png "${og}"
+}

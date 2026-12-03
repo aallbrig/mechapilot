@@ -1,3 +1,3 @@
 ---
-title: "Mecha Fighter: Time Pilot, reforged with mechs"
+title: "Mecha Fighter: dogfight the whole sky"
 ---

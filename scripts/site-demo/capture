@@ -1,0 +1,143 @@
+#!/bin/sh
+# Record the Marketing Site's gameplay demo from the real Web build
+# (task site:demo; .claude/skills/demo-capture/SKILL.md).
+#
+#   1. record  scripts/site-demo/record.mjs plays the exported game in headless
+#              Chromium with the fixed input program in program.mjs and records
+#              the canvas (raw.webm).
+#   2. pick    ffmpeg samples every frame's saturation and motion (signalstats,
+#              10 a second) and scripts/site-demo/pick chooses the clip (the
+#              liveliest stretch with no lost life) and the stills.
+#   3. encode  ffmpeg and cwebp write the site's media at web sizes, each held
+#              to a byte budget so the page stays fast:
+#                site/static/media/demo.webm          VP9, 1280x720, 30 fps, no audio
+#                site/static/media/demo.mp4           H.264 (High, yuv420p, faststart), the same
+#                site/static/media/demo-poster.webp   the clip's first frame
+#                site/static/media/shot-<n>.webp      the stills, 1280x720
+#                site/static/og-image.png             the social card, 1200x630, from the poster
+#              and, for review (not committed), in build/site-demo/: the
+#              clip at one frame a second (clip-sheet.png), poster.png and
+#              the stills (shot-<n>.png) at full size, and moments.json.
+#
+# Rerun it after any change a player can see. It is local only: it needs a GPU
+# for a smooth recording (DEMO_GL=software works anywhere, slowly), ffmpeg and
+# cwebp, so CI never runs it; CI checks the committed media instead.
+#
+# Usage: scripts/site-demo/capture [export-dir] [site-dir]
+#   export-dir defaults to build/web (task site:demo exports it first);
+#   site-dir defaults to site.
+set -eu
+LC_ALL=C
+export LC_ALL
+
+here="$(cd "$(dirname "$0")" && pwd -P)"
+repo="$(cd "${here}/../.." && pwd -P)"
+export_dir="${1:-build/web}"
+site_dir="${2:-site}"
+review_dir="${DEMO_REVIEW_DIR:-build/site-demo}"
+
+# Byte budgets (the hero video autoplays on every visit).
+WEBM_MAX=1572864
+MP4_MAX=2621440
+WEBP_MAX=204800
+OG_MAX=1048576
+
+fail() {
+  printf 'site-demo: %s\n' "$*" >&2
+  exit 1
+}
+
+if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+  fail "refusing to run under CI: recording the demo is local only (it needs a GPU, ffmpeg and cwebp)"
+fi
+[ -f "${export_dir}/index.html" ] || fail "no exported game at ${export_dir}/index.html (run: task godot:export:web)"
+[ -d "${site_dir}/static" ] || fail "no site at ${site_dir} (expected ${site_dir}/static)"
+[ -d "${repo}/node_modules/playwright" ] || fail "Playwright is not installed (run: task setup)"
+for tool in node ffmpeg ffprobe cwebp; do
+  command -v "${tool}" >/dev/null 2>&1 ||
+    fail "${tool} is needed (macOS: brew install ffmpeg webp; Debian/Ubuntu: apt-get install ffmpeg webp)"
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+
+clip_s="$(cd "${repo}" && node --input-type=module -e 'import { CLIP_SECONDS } from "./scripts/site-demo/program.mjs"; console.log(CLIP_SECONDS)')"
+stills="$(cd "${repo}" && node --input-type=module -e 'import { STILL_COUNT } from "./scripts/site-demo/program.mjs"; console.log(STILL_COUNT)')"
+
+# 1. Record.
+"${repo}/scripts/run-with-timeout" "${DEMO_TIMEOUT:-600}" node "${here}/record.mjs" "${export_dir}" "${work}/rec"
+raw="${work}/rec/raw.webm"
+[ -s "${raw}" ] || fail "the recording is empty"
+
+# 2. Pick. A frame's statistics are "<t_s> <SATAVG> <YDIF>".
+ffmpeg -nostdin -v error -i "${raw}" -vf "fps=10,scale=320:-2,signalstats,metadata=print:file=${work}/stats.txt" -f null - ||
+  fail "ffmpeg could not read the recording"
+awk '
+  /pts_time:/ { for (i = 1; i <= NF; i++) if ($i ~ /^pts_time:/) { t = substr($i, 10) } }
+  /signalstats.SATAVG=/ { sub(/.*=/, ""); s = $0 }
+  /signalstats.YDIF=/ { sub(/.*=/, ""); printf "%s %s %s\n", t, s, $0 }
+' "${work}/stats.txt" >"${work}/stats.tsv"
+"${here}/pick" "${clip_s}" "${stills}" "${work}/stats.tsv" >"${work}/picks"
+start="$(awk '$1 == "clip" { print $2 }' "${work}/picks")"
+[ -n "${start}" ] || fail "no clip was picked"
+
+# 3. Encode.
+media="${site_dir}/static/media"
+mkdir -p "${media}" "${review_dir}"
+rm -f "${media}"/demo.webm "${media}"/demo.mp4 "${media}"/demo-poster.webp "${media}"/shot-*.webp
+scale="fps=30,scale=1280:720:flags=lanczos,format=yuv420p"
+ffmpeg -nostdin -v error -y -i "${raw}" -ss "${start}" -t "${clip_s}" -vf "${scale}" -an \
+  -c:v libvpx-vp9 -b:v 0 -crf 38 -row-mt 1 -deadline good -cpu-used 1 -pass 1 -passlogfile "${work}/vp9" -f null - ||
+  fail "VP9 encode (pass 1) failed"
+ffmpeg -nostdin -v error -y -i "${raw}" -ss "${start}" -t "${clip_s}" -vf "${scale}" -an \
+  -c:v libvpx-vp9 -b:v 0 -crf 38 -row-mt 1 -deadline good -cpu-used 1 -pass 2 -passlogfile "${work}/vp9" \
+  "${media}/demo.webm" || fail "VP9 encode failed"
+ffmpeg -nostdin -v error -y -i "${raw}" -ss "${start}" -t "${clip_s}" -vf "${scale}" -an \
+  -c:v libx264 -profile:v high -preset slow -crf 27 -movflags +faststart \
+  "${media}/demo.mp4" || fail "H.264 encode failed"
+
+# A frame at <t_s> as a 1280x720 PNG.
+frame() {
+  ffmpeg -nostdin -v error -y -i "${raw}" -ss "$1" -frames:v 1 -vf "scale=1280:720:flags=lanczos" "$2" ||
+    fail "could not cut the frame at $1 s"
+}
+frame "${start}" "${work}/poster.png"
+cwebp -quiet -q 80 -m 6 "${work}/poster.png" -o "${media}/demo-poster.webp" || fail "cwebp failed"
+ffmpeg -nostdin -v error -y -i "${work}/poster.png" -vf "scale=1200:675:flags=lanczos,crop=1200:630" \
+  "${site_dir}/static/og-image.png" || fail "could not make the social card"
+awk '$1 == "still" { print $2 }' "${work}/picks" >"${work}/still-times"
+n=0
+while IFS= read -r t; do
+  n=$((n + 1))
+  frame "${t}" "${work}/shot-${n}.png"
+  cwebp -quiet -q 80 -m 6 "${work}/shot-${n}.png" -o "${media}/shot-${n}.webp" || fail "cwebp failed"
+done <"${work}/still-times"
+[ "${n}" -eq "${stills}" ] || fail "made ${n} of ${stills} stills"
+
+# Budgets.
+over=0
+budget() {
+  bytes="$(wc -c <"$1" | tr -d ' ')"
+  if [ "${bytes}" -gt "$2" ]; then
+    printf 'site-demo: %s is %s bytes (budget %s)\n' "$1" "${bytes}" "$2" >&2
+    over=1
+  else
+    printf 'site-demo: %s %s bytes (budget %s)\n' "$1" "${bytes}" "$2"
+  fi
+}
+budget "${media}/demo.webm" "${WEBM_MAX}"
+budget "${media}/demo.mp4" "${MP4_MAX}"
+budget "${media}/demo-poster.webp" "${WEBP_MAX}"
+for f in "${media}"/shot-*.webp; do budget "${f}" "${WEBP_MAX}"; done
+budget "${site_dir}/static/og-image.png" "${OG_MAX}"
+[ "${over}" -eq 0 ] || fail "over budget: shorten CLIP_SECONDS in scripts/site-demo/program.mjs or raise the CRF here"
+
+# For review: the poster, the clip at one frame a second, then the stills.
+ffmpeg -nostdin -v error -y -i "${media}/demo.webm" -vf "fps=1,scale=320:180,tile=5x2" -frames:v 1 "${work}/clip-sheet.png" ||
+  fail "could not draw the clip's contact sheet"
+cp "${work}/clip-sheet.png" "${review_dir}/clip-sheet.png"
+cp "${work}/rec/moments.json" "${review_dir}/moments.json"
+cp "${work}/picks" "${review_dir}/picks.txt"
+for f in "${work}"/poster.png "${work}"/shot-*.png; do cp "${f}" "${review_dir}/"; done
+printf 'site-demo: clip from %s s; review %s (clip-sheet.png, poster.png, shot-*.png) before committing %s\n' \
+  "${start}" "${review_dir}" "${media}"

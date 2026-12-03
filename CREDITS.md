@@ -12,7 +12,8 @@ The game's assets are credited in [`godot/CREDITS.md`](godot/CREDITS.md), next t
 
 | Asset | Source | License |
 | --- | --- | --- |
-| Hero illustration (`site/layouts/_partials/hero-art.html`), logo and favicon (`site/static/favicon.svg`, `site/art/icon-maskable.svg`), social card (`site/art/og-image.svg`) and the PNG/ICO renders of them in `site/static/` | Original work made for this repository | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Logo and favicon (`site/static/favicon.svg`, `site/art/icon-maskable.svg`) and the PNG/ICO renders of them in `site/static/` | Original work made for this repository | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Gameplay clip, poster and stills (`site/static/media/demo.webm`, `site/static/media/demo.mp4`, `site/static/media/demo-poster.webp`, `site/static/media/shot-1.webp`, `site/static/media/shot-2.webp`, `site/static/media/shot-3.webp`) and social card (`site/static/og-image.png`), recorded from the game by `task site:demo` (they show the game's assets, credited in `godot/CREDITS.md`) | Original work made for this repository |  |
 | Fonts | None downloaded: the site uses the visitor's system fonts | n/a |
 
 ## Inspiration

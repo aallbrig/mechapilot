@@ -19,14 +19,12 @@
       <p class="hero__note">{{ $home.hero.note }}</p>
     </div>
     <figure class="hero__media">
-      {{- if $capture.video }}
-      <video class="capture" autoplay muted loop playsinline preload="metadata" width="{{ $capture.width }}" height="{{ $capture.height }}" poster="{{ $capture.poster | relURL }}">
-        <source src="{{ $capture.video | relURL }}" type="video/webm">
+      {{- /* Recorded from the real Web build by task site:demo (scripts/site-demo/capture). */}}
+      <video class="capture" controls muted loop playsinline preload="none" width="{{ $capture.width }}" height="{{ $capture.height }}" poster="{{ $capture.poster | relURL }}" aria-describedby="hero-capture-caption">
+        <source src="{{ $capture.webm | relURL }}" type="video/webm">
+        <source src="{{ $capture.mp4 | relURL }}" type="video/mp4">
       </video>
-      <figcaption class="visually-hidden">Gameplay capture from Mecha Fighter</figcaption>
-      {{- else }}
-      {{- partial "hero-art.html" . }}
-      {{- end }}
+      <figcaption id="hero-capture-caption" class="capture__caption">Press play: real gameplay from Level 1, Dawn Patrol, recorded in a browser.</figcaption>
     </figure>
   </div>
 </section>
@@ -40,6 +38,20 @@
         <span class="card__icon">{{ partial "icon.html" .icon }}</span>
         <h3 class="card__title">{{ .title }}</h3>
         <p>{{ .text }}</p>
+      </li>
+      {{- end }}
+    </ul>
+  </div>
+</section>
+
+<section id="gallery" class="section" aria-labelledby="gallery-title">
+  <div class="wrap">
+    <h2 id="gallery-title" class="section__title">{{ $home.gallery.heading }}</h2>
+    <p class="section__intro">{{ $home.gallery.intro }}</p>
+    <ul class="gallery">
+      {{- range $home.gallery.shots }}
+      <li class="gallery__item">
+        <img src="{{ .src | relURL }}" alt="{{ .alt }}" width="{{ $capture.width }}" height="{{ $capture.height }}" loading="lazy" decoding="async">
       </li>
       {{- end }}
     </ul>

@@ -305,43 +305,37 @@ p {
   margin: 0;
 }
 
-.hero-art,
 .capture {
   width: 100%;
-  border-radius: 24px;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+  border-radius: 18px;
   box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.8), 0 0 0 1px var(--line);
 }
 
-.hero-art__orbit {
-  transform-box: view-box;
-  transform-origin: 320px 240px;
-  animation: orbit 60s linear infinite;
+.capture__caption {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
 }
 
-.hero-art__burst {
-  animation: pulse 1.6s ease-in-out infinite;
+/* Gallery: stills recorded from the game */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.hero-art__shots {
-  animation: flicker 0.5s steps(2, jump-none) infinite;
-}
-
-@keyframes orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-
-@keyframes flicker {
-  50% {
-    opacity: 0.6;
-  }
+.gallery__item img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 /* Sections */
