@@ -119,7 +119,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
 | `boss_warning_started` | `boss_name: String, duration: float` | `LevelProgression` | siren, red vignette, WARNING banner, music crossfade, tutorial |
-| `boss_summoned` | `boss_id: StringName, boss_name: String, max_health, phases: int` | `LevelProgression` | boss spawner, health bar; `IntelCodex` |
+| `boss_summoned` | `boss_id: StringName, boss_name: String, max_health, phases: int` | `LevelProgression` | boss spawner, health bar; `IntelCodex`; PlayMarkers (`mechapilot: boss <id> summoned`) |
 | `boss_hit` | `damage: int, position: Vector3` | boss (*reported*) | `BossHealth`; `RunLedger` (accuracy) |
 | `boss_damaged` | `health, max_health: int` | `BossHealth` | boss health bar |
 | `boss_phase_changed` | `phase, phases: int` (0-based) | `BossHealth` | boss (switches patterns), juice |
@@ -146,6 +146,7 @@ Every `spawn_requested` must be answered by exactly one `enemy_spawned`; a Squad
 | Event | Payload | Announced by | Heard by |
 |---|---|---|---|
 | `dev_command_requested` | `command: DevCommand.Command` | Developer console (*intent*) | `DevCommands` |
+| `dev_command_applied` | `command: DevCommand.Command` | `DevCommands` (a command that changed the game) | PlayMarkers (`mechapilot: dev command <NAME> applied`), Developer console log |
 | `dev_status_changed` | `invulnerable, dev_assisted: bool` | `DevCommands` (after a command, at Run start) | Developer console |
 | `enemies_purge_ordered` | | `DevCommands` (kill all enemies) | enemy field (destroys each enemy as a shot kill, reported as `enemy_destroyed`) |
 

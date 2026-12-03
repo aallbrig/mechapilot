@@ -65,6 +65,7 @@ func run_command(command: DevCommand.Command) -> bool:
 	elif _in_play():
 		done = _run_command(command)
 	if done:
+		_events.dev.announce_dev_command_applied(command)
 		_announce_status()
 	return done
 

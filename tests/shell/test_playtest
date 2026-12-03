@@ -1,0 +1,164 @@
+#!/bin/sh
+# The playtest tool (#141): task game:playtest and tests/e2e/playtest/. The
+# tests play a stand-in page (no Godot export) with the scenario in
+# tests/fixtures/playtest/, in software GL, so they run anywhere the web smoke
+# tests do. Each test removes its temp dir on exit.
+
+scratch() {
+  d="$(mktemp -d)"
+  trap 'rm -rf "${d}"' EXIT
+}
+
+# A stand-in page: prints the boot marker, then the play marker on the first
+# key press. $1 is extra script run at load.
+stand_in_page() {
+  mkdir -p "${d}/web"
+  printf '<!doctype html><title>x</title><canvas id="canvas" width="320" height="180" style="background:#246"></canvas><script>console.log("mechapilot: boot ok"); document.addEventListener("keydown", () => console.log("mechapilot: level 1 in play"), { once: true }); %s</script>\n' "$1" >"${d}/web/index.html"
+}
+
+# Plays the fixture scenario on ${d}/web into ${d}/out.
+play_stand_in() {
+  PLAYTEST_GL=software scripts/run-with-timeout 120 node tests/e2e/playtest/run.mjs \
+    --scenarios tests/fixtures/playtest/scenarios.mjs "${d}/web" stand-in "${d}/out"
+}
+
+# The first $2 bytes of file $1, as lowercase hex.
+magic() {
+  od -An -tx1 -N "$2" "$1" >"${d}/magic"
+  tr -d ' \n' <"${d}/magic"
+}
+
+test_playtest_writes_every_artifact() {
+  scratch
+  stand_in_page ''
+  play_stand_in || return 1
+  # The contact sheet is a PNG; the video is a WebM (EBML).
+  png="$(magic "${d}/out/sheet.png" 8)"
+  [ "${png}" = 89504e470d0a1a0a ] || return 1
+  webm="$(magic "${d}/out/video.webm" 4)"
+  [ "${webm}" = 1a45dfa3 ] || return 1
+  grep -Fq '[console.log] mechapilot: boot ok' "${d}/out/console.log" || return 1
+  # One frame per capture step, in order: a PNG file and a label on the sheet.
+  names="$(jq -r '.frames[].name' "${d}/out/moments.json")"
+  [ "${names}" = "$(printf 'boot\nin-play\nafter-hold')" ] || return 1
+  find "${d}/out/frames" -name '*.png' >"${d}/frames"
+  count="$(wc -l <"${d}/frames")"
+  [ "${count}" -eq 3 ] || return 1
+  n=0
+  for name in ${names}; do
+    n=$((n + 1))
+    [ -s "${d}/out/frames/0${n}-${name}.png" ] || return 1
+    grep -Eq "<figcaption>0${n} ${name}  [0-9]+\.[0-9] s</figcaption>" "${d}/out/sheet.html" || return 1
+  done
+  # The game's markers, timed, and no problems.
+  jq -e '[.markers[].text] == ["mechapilot: boot ok", "mechapilot: level 1 in play"]' "${d}/out/moments.json" >/dev/null || return 1
+  jq -e '.problems == [] and .gl == "software" and (.markers | all(.t_ms >= 0))' "${d}/out/moments.json" >/dev/null || return 1
+}
+
+test_playtest_scenarios_are_valid() {
+  scratch
+  out="$(node tests/e2e/playtest/run.mjs --validate 2>&1)" || {
+    printf '%s\n' "${out}"
+    return 1
+  }
+  [ "${out}" = 'playtest: 4 scenarios valid: first-minute, every-level, game-over, touch' ] || {
+    printf '%s\n' "${out}"
+    return 1
+  }
+  # The validator refuses each fault in the invalid fixture.
+  out="$(node tests/e2e/playtest/run.mjs --scenarios tests/fixtures/playtest/invalid-scenarios.mjs --validate 2>&1)" && return 1
+  for want in \
+    'FAIL no-captures: needs at least one capture' \
+    'FAIL duplicate-capture: step 3: capture "a" is not unique' \
+    'FAIL two-actions: step 2: needs exactly one of' \
+    'FAIL unconfirmed-command: step 3: the command FILL_BOSS_GAUGE at step 2 needs its marker "mechapilot: dev command FILL_BOSS_GAUGE applied" before this capture' \
+    'FAIL wrong-command-marker: step 3: the command SKIP_LEVEL at step 2 needs its marker "mechapilot: dev command SKIP_LEVEL applied" as the next marker step' \
+    'FAIL digit-press: step 2: Digit3 runs a console command: use a command step' \
+    'FAIL touch-on-desktop: step 2: touch steps need a touch scenario'; do
+    case "${out}" in
+    *"${want}"*) ;;
+    *)
+      printf 'missing: %s\n%s\n' "${want}" "${out}"
+      return 1
+      ;;
+    esac
+  done
+  # The command keys follow the Developer console's own COMMANDS order: key N
+  # runs the Nth entry there.
+  sed -n '/^const COMMANDS: Array\[Array\] = \[/,/^\]/p' godot/ui/dev/dev_console.gd >"${d}/console-commands"
+  console="$(sed -n 's/.*DevCommand\.Command\.\([A-Z_]*\)\].*/\1/p' "${d}/console-commands")"
+  ours="$(node --input-type=module -e 'import { DEV_COMMANDS } from "./tests/e2e/playtest/scenarios.mjs"; console.log(DEV_COMMANDS.join("\n"));')"
+  [ -n "${console}" ] && [ "${console}" = "${ours}" ] || {
+    printf 'console commands:\n%s\nplaytest commands:\n%s\n' "${console}" "${ours}"
+    return 1
+  }
+}
+
+# A stand-in Developer console: Backquote opens and closes it, and while it is
+# open the key Digit3 prints the marker the game prints when the rules apply
+# FILL_BOSS_GAUGE. Closed, the key does nothing, as in the game.
+console_page() {
+  mkdir -p "${d}/web"
+  printf '<!doctype html><title>x</title><canvas id="canvas" width="320" height="180"></canvas><script>console.log("mechapilot: boot ok"); let open = false; document.addEventListener("keydown", (e) => { if (e.code === "Backquote") open = !open; else if (open && e.code === "Digit3") console.log("mechapilot: dev command FILL_BOSS_GAUGE applied"); });</script>\n' >"${d}/web/index.html"
+}
+
+# Plays fixture scenario $1 on the stand-in console.
+play_console() {
+  PLAYTEST_GL=software scripts/run-with-timeout 120 node tests/e2e/playtest/run.mjs \
+    --scenarios tests/fixtures/playtest/scenarios.mjs "${d}/web" "$1" "${d}/out"
+}
+
+test_playtest_fails_when_a_dev_command_never_applies() {
+  scratch
+  console_page
+  # Console open: the command's key applies it, and the marker proves it.
+  play_console console-command || return 1
+  jq -e '[.frames[].name] == ["after-command"]' "${d}/out/moments.json" >/dev/null || return 1
+  # Console closed: the same key applies nothing, and the scenario fails at
+  # the marker before it captures a frame of the wrong moment.
+  out="$(play_console closed-console-command 2>&1)" && return 1
+  case "${out}" in
+  *'FAIL step 3 ('*'): no "mechapilot: dev command FILL_BOSS_GAUGE applied" within 3000 ms'*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  jq -e '.frames == []' "${d}/out/moments.json" >/dev/null || return 1
+}
+
+test_playtest_fails_on_console_error() {
+  scratch
+  stand_in_page 'console.error("boom");'
+  out="$(play_stand_in 2>&1)" && return 1
+  case "${out}" in
+  *'FAIL console error: boom'*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  # The evidence is still written, with the problem in it.
+  [ -s "${d}/out/sheet.png" ] || return 1
+  jq -e '.problems | index("console error: boom") != null' "${d}/out/moments.json" >/dev/null || return 1
+}
+
+test_game_playtest_refuses_ci() {
+  for var in CI GITHUB_ACTIONS; do
+    rc=0
+    out="$(env "${var}=true" task game:playtest -- first-minute 2>&1)" || rc=$?
+    [ "${rc}" -ne 0 ] || return 1
+    case "${out}" in
+    *'game-playtest: refused under CI: the playtest runs locally only'*) ;;
+    *)
+      printf '%s\n' "${out}"
+      return 1
+      ;;
+    esac
+    # Refused before it served or played anything.
+    case "${out}" in
+    *'playtest: serving'* | *'node '*) return 1 ;;
+    *) ;;
+    esac
+  done
+}

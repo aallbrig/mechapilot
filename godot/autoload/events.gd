@@ -450,6 +450,8 @@ class DevChannel:
 	## The Developer console asks for `command` (core/ ignores it unless
 	## Developer mode is on).
 	signal dev_command_requested(command: DevCommand.Command)
+	## core/DevCommands carried out `command`, and it changed the game.
+	signal dev_command_applied(command: DevCommand.Command)
 	## Developer invulnerability is `invulnerable`; the current Run is
 	## `dev_assisted` (it will never be saved to the Scoreboard).
 	signal dev_status_changed(invulnerable: bool, dev_assisted: bool)
@@ -459,6 +461,9 @@ class DevChannel:
 
 	func announce_dev_command_requested(command: DevCommand.Command) -> void:
 		dev_command_requested.emit(command)
+
+	func announce_dev_command_applied(command: DevCommand.Command) -> void:
+		dev_command_applied.emit(command)
 
 	func announce_dev_status_changed(invulnerable: bool, dev_assisted: bool) -> void:
 		dev_status_changed.emit(invulnerable, dev_assisted)
