@@ -96,10 +96,16 @@ func meshes() -> Array[MeshInstance3D]:
 
 ## Draw every piece white (the hit flash) or normally.
 func set_flash(on: bool) -> void:
-	if on == _flashing:
+	set_flash_amount(1.0 if on else 0.0)
+
+
+## The hit flash, faded: 0 the look, 1 white (an instance uniform, MaterialFx).
+func set_flash_amount(amount: float) -> void:
+	var flashing: bool = amount > 0.0
+	if not flashing and not _flashing:
 		return
-	_flashing = on
-	_visual.set_flash(on)
+	_flashing = flashing
+	_visual.set_flash_amount(amount)
 
 
 func is_flashing() -> bool:

@@ -177,6 +177,8 @@ func test_full_wave_with_boss_stays_within_draw_budget() -> void:
 		MechModel.FOOT_FLAME_SIZE,
 		model.eyes
 	)
+	# The player's respawn shield up (#196): one more draw while it shows.
+	_h.mech.shield().raise()
 	# Worst case: every telegraph glows at once.
 	for enemy: Enemy in wave:
 		enemy.look().set_charge(1.0)

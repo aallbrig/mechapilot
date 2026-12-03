@@ -4,7 +4,9 @@ extends Node3D
 ## hits from player shots, and attacks on its AttackCycle, so every shot is
 ## telegraphed by its look's charge glow first. It knows nothing of the bus:
 ## EnemyField spawns it, steps it, resolves its contacts and reports its facts.
-## Pooled: activate() puts it in play, park() takes it out.
+## Pooled: activate() puts it in play, park() takes it out. A destroyed enemy
+## dissolves first (dissolve(), #196): out of play at once, so nothing hits
+## it or is hit by it, while its model burns away for DISSOLVE_TIME.
 ##
 ## A Squadron member (#143) flies its SquadronFlight's shared velocity, and
 ## holds its fire, until the formation breaks; then it steers on its own.
@@ -14,8 +16,12 @@ signal telegraphed(enemy: Enemy)
 ## A shot (or volley, or bomb) left the muzzle.
 signal fired(enemy: Enemy)
 
-## Seconds the white hit flash shows.
-const FLASH_TIME: float = 0.07
+## Seconds the white hit flash shows: full white, then fading (MaterialFx).
+const FLASH_TIME: float = 0.1
+## Seconds a destroyed enemy's model takes to dissolve, and how much of its
+## speed it keeps meanwhile (it drifts on, slowing, inside its explosion).
+const DISSOLVE_TIME: float = 0.4
+const DISSOLVE_DRIFT: float = 0.35
 ## Shot hits push the enemy along the shot (units/s), as in the prototype.
 const HIT_PUSH: float = 6.0 * Pace.GAME_SPEED
 ## The muzzle sits this far ahead of the centre, in units of the contact radius.
@@ -47,6 +53,7 @@ var _cycle: AttackCycle
 var _age: float = 0.0
 var _side: float = 1.0
 var _flash_left: float = 0.0
+var _dissolve_left: float = 0.0
 var _active: bool = false
 var _leader: bool = false
 var _in_formation: bool = false
@@ -101,7 +108,9 @@ func activate(
 		/ (1.0 + aggression * EnemyProfile.AGGRESSION_FIRE_GAIN)
 	)
 	_cycle = AttackCycle.new(interval, RunRules.MIN_TELEGRAPH, interval * FIRST_SHOT_SHARE)
+	_dissolve_left = 0.0
 	_look.set_flash(false)
+	_look.set_dissolve(0.0)
 	_look.set_charge(0.0)
 	_look.scale = Vector3.ONE * profile.look_scale * SPAWN_SCALE
 	visible = true
@@ -111,12 +120,50 @@ func activate(
 ## Out of play: hidden and inert until the field reuses it.
 func park() -> void:
 	_active = false
+	_dissolve_left = 0.0
 	visible = false
 	velocity = Vector3.ZERO
 
 
 func is_active() -> bool:
 	return _active
+
+
+## Destroyed: out of play now, its model dissolving for DISSOLVE_TIME (see
+## fade()), then parked.
+func dissolve() -> void:
+	if not _active:
+		return
+	_active = false
+	_dissolve_left = DISSOLVE_TIME
+	velocity *= DISSOLVE_DRIFT
+	_look.set_charge(0.0)
+	_look.set_dissolve(0.0)
+
+
+## True while a destroyed enemy's model is still dissolving.
+func is_dissolving() -> bool:
+	return _dissolve_left > 0.0
+
+
+## How far the dissolve has gone (0 whole, 1 gone; 0 unless dissolving).
+func dissolve_progress() -> float:
+	if _dissolve_left <= 0.0:
+		return 0.0
+	return 1.0 - _dissolve_left / DISSOLVE_TIME
+
+
+## Move the dissolve on by `delta` seconds; it parks itself at the end.
+func fade(delta: float) -> void:
+	if _dissolve_left <= 0.0 or delta <= 0.0:
+		return
+	_dissolve_left -= delta
+	if _dissolve_left <= 0.0:
+		park()
+		return
+	position += velocity * delta
+	_step_flash(delta)
+	_look.set_dissolve(dissolve_progress())
 
 
 ## Makes it a member of Squadron `id`; `leader` marks the lead craft, whose
@@ -189,10 +236,7 @@ func step(delta: float, target: CombatTarget, shots: EnemyShotPool, bullet_scale
 	_look.face(velocity, delta)
 	var grow: float = minf(_age / EnemyProfile.SPAWN_GROW_TIME, 1.0)
 	_look.scale = Vector3.ONE * profile.look_scale * maxf(grow, SPAWN_SCALE)
-	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_look.set_flash(false)
+	_step_flash(delta)
 	if profile.attack == EnemyProfile.Attack.NONE:
 		return
 	match _cycle.tick(delta, _may_attack(target, bullet_scale)):
@@ -212,12 +256,20 @@ func take_hits(hits: int, direction: Vector3) -> bool:
 	if not _active:
 		return false
 	hit_points -= hits
+	# Every hit flashes white, the killing one too: its dissolve starts white.
+	_flash_left = FLASH_TIME
+	_look.set_flash(true)
 	if hit_points <= 0:
 		return true
 	velocity += Vector3(direction.x, direction.y, 0.0).normalized() * HIT_PUSH
-	_flash_left = FLASH_TIME
-	_look.set_flash(true)
 	return false
+
+
+func _step_flash(delta: float) -> void:
+	if _flash_left <= 0.0:
+		return
+	_flash_left = maxf(_flash_left - delta, 0.0)
+	_look.set_flash_amount(MaterialFx.flash_fade(_flash_left, FLASH_TIME))
 
 
 func _may_attack(target: CombatTarget, bullet_scale: float) -> bool:

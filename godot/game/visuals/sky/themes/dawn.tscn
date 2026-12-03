@@ -52,6 +52,9 @@ shader_parameter/softness = null
 script = ExtResource("1_sky_environm")
 sky_id = &"dawn"
 hostile_accent = Color(1, 0.9, 0.1, 1)
+hostile_rim_glow = 0.5
+mech_rim_color = Color(0.45, 0.85, 1, 1)
+mech_rim_energy = 1.6
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")

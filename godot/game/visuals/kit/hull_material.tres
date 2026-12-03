@@ -5,8 +5,24 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_hull")
+shader_parameter/flash_scale = null
+shader_parameter/burn_color = null
+shader_parameter/burn_width = null
+shader_parameter/burn_energy = null
+shader_parameter/dissolve_frequency = null
 shader_parameter/glow_energy = null
 shader_parameter/rim_amount = null
 shader_parameter/rim_tint = null
 shader_parameter/roughness_value = null
 shader_parameter/metallic_value = null
+shader_parameter/rim_color = null
+shader_parameter/rim_energy = null
+shader_parameter/rim_power = null
+shader_parameter/shield_color = null
+shader_parameter/shield_energy = null
+shader_parameter/shield_cells = null
+shader_parameter/shield_scroll = null
+shader_parameter/shield_ripple_speed = null
+shader_parameter/shield_ripple_width = null
+shader_parameter/shield_ripple_life = null
+shader_parameter/flare_scale = null

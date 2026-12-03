@@ -20,7 +20,8 @@ extends Node3D
 ## Enemy and Boss builds its own model, so the visual pass swaps models there.
 ##
 ## Listens: flow.game_state_changed (indicators and the Evade ring show in play
-## only).
+## only) and profile.settings_changed (how strong the models' hit flash and the
+## shields' break flare are, MaterialFx, #196).
 
 ## The off-screen arrows draw above the world and below the screens (UI layer 10).
 const INDICATOR_LAYER: int = 5
@@ -78,6 +79,8 @@ func setup(
 	_markers.setup(events, mech)
 	if events.flow.game_state_changed.connect(_on_game_state_changed) != OK:
 		push_error("RunDirector: could not hear game_state_changed")
+	if events.profile.settings_changed.connect(_on_settings_changed) != OK:
+		push_error("RunDirector: could not hear settings_changed")
 
 
 func _physics_process(delta: float) -> void:
@@ -122,6 +125,12 @@ func _show_indicators(on: bool) -> void:
 	_indicators.set_process(on)
 	_evade_gauge.visible = on
 	_evade_gauge.set_process(on)
+
+
+## A bound method, so the connection ends with this director; a static
+## callable would outlive it and refuse the next Run's connect.
+func _on_settings_changed(settings: GameSettings) -> void:
+	MaterialFx.apply_settings(settings)
 
 
 func _on_game_state_changed(_from: GameState.Phase, to: GameState.Phase) -> void:

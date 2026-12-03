@@ -119,10 +119,35 @@ func pieces() -> Array[VisualPiece]:
 	return _pieces.duplicate()
 
 
-## Swap every piece to the shared hit-flash material, or back.
+## Show the white hit flash on every piece (true), or the look (false).
 func set_flash(on: bool) -> void:
+	set_flash_amount(1.0 if on else 0.0)
+
+
+## The hit flash on every piece: 0 the look, 1 white, faded in between. It
+## stays on the shared material (an instance uniform, MaterialFx).
+func set_flash_amount(amount: float) -> void:
 	for piece: VisualPiece in _pieces:
-		piece.show_flash(on)
+		piece.set_flash(amount)
+
+
+## Show `life` (a boss's energy shield, #196) over every piece except those
+## at or below an `exposed` node (the Leviathan's launch bays stay bare).
+func set_shield(life: ShieldState, exposed: Array[Node3D] = []) -> void:
+	var strength: float = life.strength() if life.is_shown() else 0.0
+	for piece: VisualPiece in _pieces:
+		var bare: bool = false
+		for node: Node3D in exposed:
+			bare = bare or node == piece or node.is_ancestor_of(piece)
+		piece.set_shield(
+			0.0 if bare else strength, life.break_progress(), life.ripple_at(), life.ripple_age()
+		)
+
+
+## The kill dissolve on every piece: 0 whole, 1 gone (MaterialFx).
+func set_dissolve(amount: float) -> void:
+	for piece: VisualPiece in _pieces:
+		piece.set_dissolve(amount)
 
 
 ## Show only the parts of the given phase (1-based); parts outside any

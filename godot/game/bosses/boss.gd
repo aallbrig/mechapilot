@@ -5,10 +5,15 @@ extends Node3D
 ## told its phase changed, and plays its sequences.
 ##
 ##   Entering  it flies in from off screen to its station; shots glance off.
+##             Its energy shield shows it (#196) and breaks as the fight
+##             starts, or, for a boss shielded in its first phase (the
+##             Leviathan), when that phase ends. A shot that glances off
+##             ripples the shield where it struck.
 ##   Fighting  it holds station on the player (weaving), and runs every attack
 ##             of its phase on its own AttackCycle, so each is telegraphed by
 ##             the turret glow first (at least RunRules.MIN_TELEGRAPH).
-##   Defeated  no attacks; it falls, flashing, in a chain of explosions.
+##   Defeated  no attacks; it falls, flashing, in a chain of explosions, and
+##             its model burns away over the last DISSOLVE_TIME.
 ##   Gone      the sequence is over; BossArena frees it.
 ##
 ## Touching it hurts: its body counts as an enemy collision, and a dash or a
@@ -26,8 +31,10 @@ signal gone(boss: Boss)
 
 enum State { ENTERING, FIGHTING, DEFEATED, GONE }
 
-## Seconds the white hit flash shows.
-const FLASH_TIME: float = 0.05
+## Seconds the white hit flash shows: full white, then fading (MaterialFx).
+const FLASH_TIME: float = 0.08
+## The defeat's last seconds, in which the model dissolves.
+const DISSOLVE_TIME: float = 0.5
 ## Seconds before the first attack of a phase, and the stagger between attacks.
 const FIRST_ATTACK_DELAY: float = 0.8
 const ATTACK_STAGGER: float = 0.6
@@ -89,6 +96,7 @@ func begin(
 	_entry_left = BossProfile.ENTRY_TIME
 	position = _station(player_at) + BossProfile.ENTRY_OFFSET
 	enter_phase(0)
+	_look.set_shield_up(true)
 
 
 func state() -> State:
@@ -145,6 +153,8 @@ func enter_phase(phase_index: int) -> void:
 	_look.set_bays_destroyed(
 		profile.shielded_until_phase > 0 and _phase >= profile.shielded_until_phase
 	)
+	if _state == State.FIGHTING and not is_shielded():
+		_look.set_shield_up(false)
 
 
 ## Start the defeat sequence (BossHealth announced the defeat).
@@ -158,6 +168,7 @@ func begin_defeat() -> void:
 	_dash_left = 0.0
 	_fall = Vector3.ZERO
 	_look.set_charge(0.0)
+	_look.set_shield_up(false)
 
 
 ## A player shot of `shot_radius` at `at`. Returns true when it struck the
@@ -177,7 +188,9 @@ func resolve_shot(at: Vector3, shot_radius: float) -> bool:
 	if _state == State.FIGHTING and (on_bay or not is_shielded()):
 		_events.boss.announce_boss_hit(_shot_damage, Vector3(at.x, at.y, 0.0))
 		_flash_left = FLASH_TIME
-		_look.set_flash(true)
+		_look.set_flash_amount(1.0)
+	else:
+		_look.ripple_shield(Vector3(at.x, at.y, 0.0))
 	return true
 
 
@@ -206,10 +219,10 @@ func step(
 	if delta <= 0.0 or _state == State.GONE:
 		return
 	_clock += delta
+	_look.advance_shield(delta)
 	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_look.set_flash(false)
+		_flash_left = maxf(_flash_left - delta, 0.0)
+		_look.set_flash_amount(MaterialFx.flash_fade(_flash_left, FLASH_TIME))
 	match _state:
 		State.ENTERING:
 			_step_entry(delta, target)
@@ -229,6 +242,8 @@ func _step_entry(delta: float, target: CombatTarget) -> void:
 	)
 	if _entry_left <= 0.0:
 		_state = State.FIGHTING
+		if not is_shielded():
+			_look.set_shield_up(false)
 		entered.emit(self)
 
 
@@ -268,7 +283,9 @@ func _step_defeat(delta: float) -> void:
 	_burst_left -= delta
 	_fall = Ballistics.fall(_fall, BossProfile.DEFEAT_FALL, delta)
 	position += _fall * delta
-	_look.set_flash(fposmod(_defeat_left, BossProfile.DEFEAT_BURST_GAP) < FLASH_TIME)
+	var burst_flash: bool = fposmod(_defeat_left, BossProfile.DEFEAT_BURST_GAP) < FLASH_TIME
+	_look.set_flash_amount(1.0 if burst_flash else 0.0)
+	_look.set_dissolve(1.0 - clampf(_defeat_left / DISSOLVE_TIME, 0.0, 1.0))
 	if _burst_left <= 0.0:
 		_burst_left += BossProfile.DEFEAT_BURST_GAP
 		var walk: Vector2 = BURST_WALK[_bursts % BURST_WALK.size()]

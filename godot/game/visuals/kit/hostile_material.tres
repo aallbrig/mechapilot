@@ -5,6 +5,11 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_hostile")
+shader_parameter/flash_scale = null
+shader_parameter/burn_color = null
+shader_parameter/burn_width = null
+shader_parameter/burn_energy = null
+shader_parameter/dissolve_frequency = null
 shader_parameter/hostile_accent = null
 shader_parameter/accent_amount = null
 shader_parameter/dark_accent_amount = null
@@ -16,3 +21,4 @@ shader_parameter/probe_radius = null
 shader_parameter/facet_amount = null
 shader_parameter/rim_amount = null
 shader_parameter/glow_energy = null
+shader_parameter/rim_glow = null

@@ -2,6 +2,9 @@ extends GdUnitTestSuite
 ## Hit-stop and slow-mo (#26): a kill freezes time for about 40 ms, a death or a
 ## boss kill slows it, and the time scale always comes back to exactly 1.
 
+## What lands at once, for the hit-stop of a landed shot (#196).
+enum Landed { ENEMY_HIT, BOSS_HIT, KILLING_HIT }
+
 const STEP: float = 1.0 / 120.0
 
 ## Physics ticks run by the real main loop for the in-engine hit-stop test.
@@ -157,3 +160,93 @@ func test_hitstop_frame_length_correct_under_fixed_fps() -> void:
 	var _at_least: GdUnitAssert = assert_int(frozen_frames).is_greater_equal(floori(hitstop_frames))
 	var _at_most: GdUnitAssert = assert_int(frozen_frames).is_less_equal(ceili(hitstop_frames))
 	var _restored: GdUnitAssert = assert_float(_time.time_scale()).is_equal(1.0)
+
+
+## Hit flash's hit-stop (#196): a shot that lands freezes two to three frames.
+
+
+func _hit() -> void:
+	_bus.enemy.announce_enemy_hit(1, Vector3.ZERO)
+
+
+func _land(what: Landed) -> void:
+	match what:
+		Landed.ENEMY_HIT:
+			_hit()
+		Landed.BOSS_HIT:
+			_bus.boss.announce_boss_hit(1, Vector3.ZERO)
+		Landed.KILLING_HIT:
+			# A killing shot is enemy_hit, then enemy_destroyed.
+			_hit()
+			_kill()
+
+
+## Frames frozen under a fixed-FPS render after `what` lands at frame 0.
+func _frozen_frames_after(what: Landed) -> int:
+	_time.fixed_frames = true
+	var frozen_frames: int = 0
+	var frames: int = 0
+	while frames < FRAME_LIMIT:
+		var scale_at_start: float = _time.time_scale()
+		if frames > 0 and scale_at_start >= 1.0:
+			break
+		if scale_at_start < 1.0:
+			frozen_frames += 1
+		if frames == 0:
+			_land(what)
+		_time.frame(scale_at_start / FIXED_FPS)
+		frames += 1
+	return frozen_frames
+
+
+func test_hit_hitstop_lasts_two_to_three_frames() -> void:
+	var frozen: int = _frozen_frames_after(Landed.ENEMY_HIT)
+	var _two: GdUnitAssert = assert_int(frozen).is_between(2, 3)
+	var _shorter: GdUnitAssert = assert_float(TimeScaleDirector.HIT_HITSTOP_SECONDS).is_less(
+		TimeScaleDirector.HITSTOP_SECONDS
+	)
+	var _restored: GdUnitAssert = assert_float(_time.time_scale()).is_equal(1.0)
+
+
+func test_boss_hit_freezes_like_an_enemy_hit() -> void:
+	var frozen: int = _frozen_frames_after(Landed.BOSS_HIT)
+	var _two: GdUnitAssert = assert_int(frozen).is_between(2, 3)
+
+
+func test_killing_hit_does_not_stack_hitstop() -> void:
+	# One freeze, the kill's: never the hit's and then the kill's.
+	var frozen: int = _frozen_frames_after(Landed.KILLING_HIT)
+	var kill_frames: float = TimeScaleDirector.HITSTOP_SECONDS * FIXED_FPS
+	var _kill_only: GdUnitAssert = assert_int(frozen).is_less_equal(ceili(kill_frames))
+	var _at_least: GdUnitAssert = assert_int(frozen).is_greater_equal(floori(kill_frames))
+
+
+func test_rapid_hits_hitstop_at_most_once_per_gap() -> void:
+	# A hit every tick for one second: freezes start at most once per gap.
+	var starts: int = 0
+	var was_frozen: bool = false
+	var elapsed: float = 0.0
+	while elapsed < 1.0:
+		_hit()
+		var frozen: bool = _time.time_scale() < 1.0
+		if frozen and not was_frozen:
+			starts += 1
+		was_frozen = frozen
+		_time.advance(STEP)
+		elapsed += STEP
+	var most: int = ceili(1.0 / TimeScaleDirector.HIT_HITSTOP_GAP)
+	var _capped: GdUnitAssert = assert_int(starts).is_between(1, most)
+	var _restored: GdUnitAssert = assert_float(_settle()).is_equal(1.0)
+
+
+func test_reduced_motion_turns_hit_hitstop_off() -> void:
+	var settings: GameSettings = GameSettings.new()
+	settings.reduced_motion = true
+	_bus.profile.announce_settings_changed(settings)
+	_hit()
+	var _running: GdUnitAssert = assert_float(_time.time_scale()).is_equal(1.0)
+
+
+func _settle() -> float:
+	_advance(TimeScaleDirector.MAX_HITSTOP + TimeScaleDirector.HIT_HITSTOP_GAP)
+	return _time.time_scale()

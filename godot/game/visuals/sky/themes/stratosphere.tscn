@@ -54,6 +54,9 @@ shader_parameter/softness = null
 script = ExtResource("1_sky_environm")
 sky_id = &"stratosphere"
 hostile_accent = Color(1, 0.95, 0.2, 1)
+hostile_rim_glow = 0.6
+mech_rim_color = Color(0.5, 0.85, 1, 1)
+mech_rim_energy = 1.2
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_3")

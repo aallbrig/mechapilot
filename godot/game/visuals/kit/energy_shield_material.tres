@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://game/visuals/kit/energy_shield.gdshader" id="1_shield"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_shield")
+shader_parameter/flare_scale = null
+shader_parameter/hex_cells = null
+shader_parameter/scroll_speed = null
+shader_parameter/fresnel_power = null
+shader_parameter/fill = null
+shader_parameter/ripple_speed = null
+shader_parameter/ripple_life = null
+shader_parameter/break_swell = null

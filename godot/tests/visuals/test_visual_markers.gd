@@ -149,20 +149,33 @@ func test_muzzles_and_exhausts_point_the_right_way() -> void:
 	var _ok: GdUnitAssert = assert_array(wrong).is_empty()
 
 
-func test_flash_swaps_every_piece_to_the_shared_flash_material() -> void:
+func test_hit_flash_keeps_the_shared_material() -> void:
+	# The flash and the dissolve are instance uniforms (#196): every piece keeps
+	# the one shared hull material while flashing, fading and dissolving.
 	var boss: BossVisual = VisualLibrary.boss(&"leviathan")
 	add_child(boss)
+	var wrong: Array[String] = []
 	boss.set_flash(true)
-	var flashed: bool = true
 	for piece: VisualPiece in boss.pieces():
-		flashed = flashed and piece.material_override == VisualPiece.FLASH_MATERIAL
+		if piece.material_override != VisualPiece.HULL_MATERIAL:
+			wrong.append("%s swapped its material to flash" % piece.name)
+		if piece.flash() != 1.0:
+			wrong.append("%s does not flash white" % piece.name)
+	boss.set_flash_amount(0.5)
+	for piece: VisualPiece in boss.pieces():
+		if not is_equal_approx(piece.flash(), 0.5):
+			wrong.append("%s does not fade its flash" % piece.name)
 	boss.set_flash(false)
-	var restored: bool = true
+	boss.set_dissolve(0.25)
 	for piece: VisualPiece in boss.pieces():
-		restored = restored and piece.material_override == VisualPiece.HULL_MATERIAL
+		if piece.flash() != 0.0:
+			wrong.append("%s still flashes" % piece.name)
+		if not is_equal_approx(piece.dissolve(), 0.25):
+			wrong.append("%s does not dissolve" % piece.name)
+		if piece.material_override != VisualPiece.HULL_MATERIAL:
+			wrong.append("%s swapped its material to dissolve" % piece.name)
 	boss.free()
-	var _flashed: GdUnitAssert = assert_bool(flashed).is_true()
-	var _restored: GdUnitAssert = assert_bool(restored).is_true()
+	var _shared: GdUnitAssert = assert_array(wrong).is_empty()
 
 
 func test_baked_pieces_are_shared_between_instances() -> void:
