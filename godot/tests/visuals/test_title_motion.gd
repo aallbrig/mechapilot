@@ -9,9 +9,9 @@ const LOGO: PackedScene = preload("res://ui/title/title_logo.tscn")
 ## takes to settle.
 const BOOT_FRAMES: int = 30
 const INTRO_SETTLE_MS: int = 1200
-## Simulated title time: long enough to show nothing drifts.
-const LONG_RUN_SECONDS: int = 2000
-const STEP_SECONDS: float = 1.0
+## Simulated title time, long enough to show nothing drifts, on the physics step.
+const LONG_RUN_SECONDS: int = 300
+const STEP_SECONDS: float = 1.0 / 60.0
 
 
 func test_title_logo_follows_the_reduced_motion_setting() -> void:
@@ -68,16 +68,16 @@ func test_attract_flight_stays_bounded() -> void:
 	var attract: AttractDogfight = AttractDogfight.new()
 	add_child(attract)
 	var farthest: float = 0.0
-	for _step: int in LONG_RUN_SECONDS:
+	for _step: int in roundi(LONG_RUN_SECONDS / STEP_SECONDS):
 		attract.step(STEP_SECONDS)
 		farthest = maxf(farthest, attract.mech().position.length())
-		for enemy: EnemyVisual in attract.enemies():
-			farthest = maxf(farthest, enemy.position.length())
+		for craft: AttractCraft in attract.crafts():
+			farthest = maxf(farthest, craft.position.length())
 	attract.free()
-	# The dogfight orbits the origin, so however long the Title runs, nothing
-	# drifts away from it (coordinates stay small; no re-origin is needed).
-	var bound: float = AttractDogfight.ORBIT_RADIUS + absf(AttractDogfight.ENEMY_DEPTH)
-	var _bounded: GdUnitAssert = assert_float(farthest).is_less_equal(bound)
+	# The mech fights on a leash round the origin and every craft is retired
+	# off-screen, so however long the Title runs, nothing drifts away from it
+	# (coordinates stay small; no re-origin is needed).
+	var _bounded: GdUnitAssert = assert_float(farthest).is_less_equal(AttractDogfight.WORLD_BOUND)
 
 
 func test_attract_owns_the_title_view_and_hands_it_back() -> void:
@@ -88,8 +88,8 @@ func test_attract_owns_the_title_view_and_hands_it_back() -> void:
 	var looks: bool = (
 		attract.sky().sky_id == &"dawn"
 		and attract.view_environment() == attract.sky().environment()
-		and attract.mech() is PlayerMechVisual
-		and attract.enemies().size() == AttractDogfight.ENEMY_IDS.size()
+		and attract.mech().model().visual() is PlayerMechVisual
+		and not attract.crafts().is_empty()
 	)
 	# Its camera renders only the attract layer: the resting flight stage
 	# (default layer 1) never shows behind the Title.
