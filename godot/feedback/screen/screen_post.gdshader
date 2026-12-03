@@ -85,7 +85,7 @@ void fragment() {
 	}
 
 	if (vignette > 0.0) {
-		float v = smoothstep(0.5, 1.1, reach) * clamp(vignette, 0.0, 1.0);
+		float v = smoothstep(0.4, 1.05, reach) * clamp(vignette, 0.0, 1.0);
 		float grey = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(c, vec3(grey), v * 0.7);
 		c = mix(c, vignette_tint.rgb, v * 0.6);

@@ -4,6 +4,10 @@ extends GdUnitTestSuite
 ## setting and reduced motion.
 
 const STEP: float = 1.0 / 60.0
+## A main thump jumps the vignette by at least this share of its beat range.
+const THUMP_SHARE: float = 0.63
+## Near-empty Armor beats at least this much quicker (period ratio).
+const QUICKER: float = 0.75
 
 var _bus: EventBus
 var _post: ScreenPost
@@ -102,26 +106,58 @@ func test_boss_gauge_quarters_ring_once() -> void:
 	var _fresh: GdUnitAssert = assert_int(after_new_run).is_equal(1)
 
 
+## The live rings' pulls, weakest first.
+func _live_pulls() -> Array[float]:
+	var pulls: Array[float] = []
+	for ring: Vector4 in _post.rings():
+		if ring.w > 0.0:
+			pulls.append(ring.w)
+	pulls.sort()
+	return pulls
+
+
+## True when `pulls` holds exactly `wanted`, to float precision.
+func _same_pulls(pulls: Array[float], wanted: Array[float]) -> bool:
+	if pulls.size() != wanted.size():
+		return false
+	for i: int in wanted.size():
+		if not is_equal_approx(pulls[i], wanted[i]):
+			return false
+	return true
+
+
 func test_rings_are_pooled_and_capped() -> void:
 	var burst: Array[int] = []
 	for _i: int in 3:
 		_bus.boss.announce_boss_hit(1, Vector3.ZERO)
 		burst.append(_post.ring_count())
-	for _i: int in ScreenPost.MAX_RINGS * 3:
-		_bus.boss.announce_boss_hit(1, Vector3.ZERO)
-		_advance(ScreenPost.HIT_RING_GAP)
-	var capped: int = _post.ring_count()
+	# Fill every slot with live rings at once: a hit, a gauge quarter, two phases.
+	_bus.run.announce_boss_gauge_changed(30, 100)
+	_bus.boss.announce_boss_phase_changed(1, 3)
+	_bus.boss.announce_boss_phase_changed(2, 3)
+	var full: int = _post.ring_count()
+	# The defeat is stronger than the weakest ring (the hit): it takes that slot.
 	_bus.boss.announce_boss_defeated(&"albatross", Vector3.ZERO)
-	var strongest: float = 0.0
-	for ring: Vector4 in _post.rings():
-		strongest = maxf(strongest, ring.w)
+	var after_defeat: Array[float] = _live_pulls()
+	# Another phase takes the gauge ring's slot, the weakest now.
+	_bus.boss.announce_boss_phase_changed(3, 4)
+	var after_phase: Array[float] = _live_pulls()
+	# A gauge quarter is weaker than every ring left: it takes no slot.
+	_bus.run.announce_boss_gauge_changed(60, 100)
+	var after_gauge: Array[float] = _live_pulls()
+	var gauge: float = ScreenPost.GAUGE_POWER
+	var phase: float = ScreenPost.PHASE_POWER
+	var defeat: float = ScreenPost.DEFEAT_POWER
 	var _rate_limited: GdUnitAssert = assert_array(burst).is_equal([1, 1, 1])
-	var _cap: GdUnitAssert = assert_int(capped).is_less_equal(ScreenPost.MAX_RINGS)
-	var _still_cap: GdUnitAssert = assert_int(_post.ring_count()).is_less_equal(
-		ScreenPost.MAX_RINGS
+	var _full: GdUnitAssert = assert_int(full).is_equal(ScreenPost.MAX_RINGS)
+	var _evicts_weakest: GdUnitAssert = (
+		assert_bool(_same_pulls(after_defeat, [gauge, phase, phase, defeat])).is_true()
 	)
-	var _defeat_wins_a_slot: GdUnitAssert = assert_float(strongest).is_equal_approx(
-		ScreenPost.DEFEAT_POWER, 0.0001
+	var _evicts_next_weakest: GdUnitAssert = (
+		assert_bool(_same_pulls(after_phase, [phase, phase, phase, defeat])).is_true()
+	)
+	var _weaker_stays_out: GdUnitAssert = (
+		assert_bool(_same_pulls(after_gauge, [phase, phase, phase, defeat])).is_true()
 	)
 
 
@@ -176,33 +212,35 @@ func _vignette_range(seconds: float) -> Vector2:
 	return Vector2(low, high)
 
 
-## How many beats (rises after a fall) the vignette makes in `seconds`.
-func _beats(seconds: float) -> int:
-	var beats: int = 0
+## Seconds between the heartbeat's main thumps, averaged over `seconds`. A
+## main thump is the beat's big jump (the whole beat range); the second, softer
+## thump jumps less than THUMP_SHARE of it, so it is never counted.
+func _beat_period(seconds: float) -> float:
+	var span: Vector2 = _vignette_range(2.0)
+	var jump: float = THUMP_SHARE * (span.y - span.x)
+	var thumps: Array[float] = []
+	var clock: float = 0.0
 	var last: float = _post.low_armor_vignette()
-	var falling: bool = false
-	var left: float = seconds
-	while left > 0.0:
+	while clock < seconds:
 		_post.advance(STEP)
-		left -= STEP
+		clock += STEP
 		var now: float = _post.low_armor_vignette()
-		if now < last:
-			falling = true
-		elif now > last and falling:
-			beats += 1
-			falling = false
+		if now - last > jump:
+			thumps.append(clock)
 		last = now
-	return beats
+	if thumps.size() < 2:
+		return INF
+	return (thumps[-1] - thumps[0]) / float(thumps.size() - 1)
 
 
 func test_low_armor_heartbeat_vignette_is_dark_and_beats() -> void:
 	var healthy: float = _post.low_armor_vignette()
 	_bus.player.announce_armor_changed(25, 100, -10)
 	var mild: Vector2 = _vignette_range(2.0)
-	var slow_beats: int = _beats(4.0)
+	var slow_period: float = _beat_period(8.0)
 	_bus.player.announce_armor_changed(5, 100, -20)
 	var severe: Vector2 = _vignette_range(2.0)
-	var fast_beats: int = _beats(4.0)
+	var fast_period: float = _beat_period(8.0)
 	var tint: Color = _post.vignette_tint()
 	_bus.player.announce_armor_changed(60, 100, 55)
 	var repaired: float = _post.low_armor_vignette()
@@ -215,7 +253,11 @@ func test_low_armor_heartbeat_vignette_is_dark_and_beats() -> void:
 	var _shows: GdUnitAssert = assert_float(mild.x).is_greater(0.0)
 	var _pulses: GdUnitAssert = assert_float(mild.y - mild.x).is_greater(0.1)
 	var _stronger: GdUnitAssert = assert_float(severe.y).is_greater(mild.y)
-	var _quicker: GdUnitAssert = assert_int(fast_beats).is_greater(slow_beats)
+	var _quicker: GdUnitAssert = assert_float(fast_period).is_less(slow_period * QUICKER)
+	var _slow_rate: GdUnitAssert = assert_float(1.0 / slow_period).is_equal_approx(
+		lerpf(ScreenPost.BEAT_SLOW, ScreenPost.BEAT_FAST, 1.0 - 0.25 / ScreenPost.LOW_ARMOR_SHARE),
+		0.05
+	)
 	var _dark: GdUnitAssert = assert_float(tint.get_luminance()).is_less(0.1)
 	var _not_red: GdUnitAssert = assert_float(tint.r - tint.b).is_less_equal(0.02)
 	var _repaired: GdUnitAssert = assert_float(repaired).is_equal(0.0)

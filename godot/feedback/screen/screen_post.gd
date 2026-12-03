@@ -69,8 +69,8 @@ const DEFAULT_EVADE_WINDOW: float = 0.35
 ## runs from BEAT_SLOW to BEAT_FAST beats per second and dips the level to
 ## BEAT_FLOOR of itself between beats.
 const LOW_ARMOR_SHARE: float = 0.3
-const LOW_ARMOR_BASE: float = 0.55
-const LOW_ARMOR_PEAK: float = 0.9
+const LOW_ARMOR_BASE: float = 0.7
+const LOW_ARMOR_PEAK: float = 1.0
 const BEAT_SLOW: float = 1.1
 const BEAT_FAST: float = 2.2
 const BEAT_FLOOR: float = 0.7
@@ -237,6 +237,11 @@ func low_armor_vignette() -> float:
 	if _motion:
 		level *= lerpf(BEAT_FLOOR, 1.0, _heartbeat(lerpf(BEAT_SLOW, BEAT_FAST, severity)))
 	return level * _scale
+
+
+## The camera shockwave centres are projected through (null before attach_camera).
+func attached_camera() -> Camera3D:
+	return _camera
 
 
 ## The low-Armor vignette's colour.

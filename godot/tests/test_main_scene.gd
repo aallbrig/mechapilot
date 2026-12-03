@@ -201,6 +201,20 @@ func test_main_camera_hands_off_between_attract_and_flight() -> void:
 	var _again: GdUnitAssert = assert_bool(replay).is_true()
 
 
+func test_main_wires_the_screen_post_pass() -> void:
+	add_child(_main)
+	var post: ScreenPost = (_main.get_node("Feedback") as FeedbackRig).post
+	Events.player.announce_evade_started(Vector3.ZERO, Vector3.RIGHT)
+	var lines: float = post.speed_lines()
+	var _bound: GdUnitAssert = assert_float(lines).is_greater(0.0)
+	var _camera: GdUnitAssert = assert_object(post.attached_camera()).is_same(
+		_stage().camera_rig().camera()
+	)
+	var _window: GdUnitAssert = assert_float(post.evade_window).is_equal(
+		_stage().player().tuning.evade_window
+	)
+
+
 func test_main_fights_the_stage_mech() -> void:
 	add_child(_main)
 	var player: PlayerMech = _stage().player()
