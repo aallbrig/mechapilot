@@ -196,3 +196,79 @@ test_shaders_compile_accepts_uid_includes_and_global_uniforms() {
   *) return 1 ;;
   esac
 }
+
+test_shaders_compile_names_paths_with_spaces_parens_and_colons() {
+  shader_project
+  mkdir -p "${d}/sub dir (x)" "${d}/lib (v2)"
+  printf '%s\n' 'shader_type fog;' 'void fog() {' '	DENSITY = 1.0;' '}' >"${d}/sub dir (x)/m m.gdshader"
+  printf '%s\n' 'vec3 helper() {' '	return vec3(1.0)' '}' >"${d}/lib (v2)/a:b.gdshaderinc"
+  printf '%s\n' 'shader_type canvas_item;' '#include "res://lib (v2)/a:b.gdshaderinc"' 'void fragment() {' \
+    '	COLOR = vec4(helper(), 1.0);' '}' >"${d}/fx/user.gdshader"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/sub dir (x)/m m.gdshader: fog shaders need the Forward+ renderer"*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  case "${out}" in
+  *"shaders-compile: ${d}/lib (v2)/a:b.gdshaderinc:3: Expected a ';' after 'return'. (included by ${d}/fx/user.gdshader)"*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+}
+
+test_shaders_compile_fails_closed_on_an_unreadable_resource() {
+  shader_project
+  printf '%s\n' '[gd_scene format=3]' '' '[sub_resource type="Shader" id="Shader_x"]' \
+    'code = "shader_type canvas_item;"' '' '[node name="Root" type="Node2D"]' >"${d}/fx/locked.tscn"
+  chmod 000 "${d}/fx/locked.tscn"
+  # A user that can read anything (root) cannot show the unreadable case: fail
+  # rather than pass without testing it.
+  if [ -r "${d}/fx/locked.tscn" ]; then
+    chmod 644 "${d}/fx/locked.tscn"
+    printf 'cannot make a file unreadable as this user\n'
+    return 1
+  fi
+  rc=0
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" || rc=$?
+  chmod 644 "${d}/fx/locked.tscn"
+  [ "${rc}" -ne 0 ] || return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/locked.tscn: could not be read"*) ;;
+  *) return 1 ;;
+  esac
+}
+
+test_godot_safe_api_rejects_binary_shader_resources() {
+  # A Shader saved by Godot itself as a binary .res and .scn: shaders-compile
+  # cannot read them, so godot-safe-api must keep rejecting binary resources.
+  d="$(mktemp -d)"
+  printf '%s\n' 'config_version=5' >"${d}/project.godot"
+  mkdir -p "${d}/fx" "${d}/maker" "${d}/box"
+  # The .scn is a scene whose node carries the broken shader in its material.
+  printf '%s\n' 'extends SceneTree' '' '' 'func _initialize() -> void:' '	var s: Shader = Shader.new()' \
+    '	s.code = "shader_type canvas_item; void fragment() { COLOR = nope; }"' \
+    '	var a: int = ResourceSaver.save(s, "res://fx/bin.res")' \
+    '	var m: ShaderMaterial = ShaderMaterial.new()' '	m.shader = s' \
+    '	var n: Node2D = Node2D.new()' '	n.material = m' '	var p: PackedScene = PackedScene.new()' \
+    '	var c: int = p.pack(n)' '	var b: int = ResourceSaver.save(p, "res://fx/bin.scn")' '	n.free()' \
+    '	quit(a + b + c)' >"${d}/maker/make.gd"
+  scripts/godot-run "${d}/box" "${d}" -- -s res://maker/make.gd >/dev/null 2>&1 || return 1
+  # Under the sandbox Godot wrote into the box's copy of the project.
+  if [ -d "${d}/box/project/fx" ]; then cp "${d}/box/project/fx/"bin.* "${d}/fx/"; fi
+  rm -r "${d}/maker" "${d}/box"
+  [ -s "${d}/fx/bin.res" ] && [ -s "${d}/fx/bin.scn" ] || return 1
+  out="$(scripts/checks/godot-safe-api "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"fx/bin.res: binary packs, archives, binary resources and native code are not allowed"*) ;;
+  *) return 1 ;;
+  esac
+  case "${out}" in
+  *"fx/bin.scn: binary packs, archives, binary resources and native code are not allowed"*) ;;
+  *) return 1 ;;
+  esac
+}

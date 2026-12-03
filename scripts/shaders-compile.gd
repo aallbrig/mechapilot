@@ -27,10 +27,11 @@ func _initialize() -> void:
 			# Loading compiles; reading the uniforms makes sure it has.
 			shader.get_shader_uniform_list()
 			# Compatibility has no FogVolume, so a fog shader compiles but never draws.
+			# A tab, which no project path holds, ends the path.
 			if shader.get_mode() == Shader.MODE_FOG:
 				printerr(
 					(
-						"shaders-compile: forward-plus-only %s fog shaders need the Forward+ renderer"
+						"shaders-compile: forward-plus-only %s\tfog shaders need the Forward+ renderer"
 						% path
 					)
 				)

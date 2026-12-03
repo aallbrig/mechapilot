@@ -118,14 +118,19 @@ awk -v root="${root}" -v framed="${work}/framed" '
   /^shaders-compile: unloadable res:\/\// { flush_pending(); report(show(substr($0, 29)), "could not be loaded as a shader"); next }
   /^shaders-compile: forward-plus-only res:\/\// {
     flush_pending()
-    rest = substr($0, 36); sp = index(rest, " ")
+    rest = substr($0, 36); sp = index(rest, "\t")
+    if (sp == 0) { report(show(rest), "fog shaders need the Forward+ renderer"); next }
     report(show(substr(rest, 1, sp - 1)), substr(rest, sp + 1))
     next
   }
   /SHADER ERROR: / { flush_pending(); pending = substr($0, index($0, "SHADER ERROR: ") + 14); failed = 1; next }
   pending != "" && /^[[:space:]]*at: / {
     # "at: (null) (<include>:<line>)", the include empty for the shader itself.
-    loc = $0; sub(/^.*\(/, "", loc); sub(/\)[[:space:]]*$/, "", loc)
+    # Strip the fixed prefix and the final ")" only, so a path holding "(", ")"
+    # or ":" stays whole; the line number follows the last ":".
+    loc = $0
+    if (!sub(/^[[:space:]]*at: \(null\) \(/, "", loc)) sub(/^.*\(/, "", loc)
+    sub(/\)[[:space:]]*$/, "", loc)
     n = split(loc, part, ":"); line = part[n]; file = substr(loc, 1, length(loc) - length(line) - 1)
     if (cur == "") where = "(outside any shader)"
     else if (file == "") where = show(cur)
@@ -160,17 +165,23 @@ touch "${work}/framed"
 # GDScript (custom nodes, or one built at run time).
 (cd "${root_abs}" && find . -path ./.godot -prune -o -type f \( -iname '*.tscn' -o -iname '*.tres' -o -iname '*.escn' -o -iname '*.gd' \) -print) |
   sed 's|^\./||' | sort | while IFS= read -r f; do
+  # grep exits 0 on a match, 1 on none and 2 when it cannot read the file: an
+  # unreadable file fails closed instead of counting as clean.
+  hit=0
   case "${f}" in
     *.[gG][dD])
-      if grep -Eq '(^|[^A-Za-z0-9_])VisualShader' "${root_abs}/${f}"; then
-        printf 'shaders-compile: %s/%s: uses a VisualShader class; write the shader as a .gdshader file\n' "${root}" "${f}"
-      fi
+      grep -Eq '(^|[^A-Za-z0-9_])VisualShader' "${root_abs}/${f}" || hit=$?
+      why='uses a VisualShader class; write the shader as a .gdshader file'
       ;;
     *)
-      if grep -Eq '^\[(sub_resource|gd_resource)( [^]]*)? type="(Shader|ShaderInclude|VisualShader[A-Za-z0-9_]*)"' "${root_abs}/${f}"; then
-        printf 'shaders-compile: %s/%s: embedded shader code or a VisualShader; move it to a .gdshader or .gdshaderinc file\n' "${root}" "${f}"
-      fi
+      grep -Eq '^\[(sub_resource|gd_resource)( [^]]*)? type="(Shader|ShaderInclude|VisualShader[A-Za-z0-9_]*)"' "${root_abs}/${f}" || hit=$?
+      why='embedded shader code or a VisualShader; move it to a .gdshader or .gdshaderinc file'
       ;;
+  esac
+  case "${hit}" in
+    0) printf 'shaders-compile: %s/%s: %s\n' "${root}" "${f}" "${why}" ;;
+    1) ;;
+    *) printf 'shaders-compile: %s/%s: could not be read\n' "${root}" "${f}" ;;
   esac
 done >>"${work}/report"
 
