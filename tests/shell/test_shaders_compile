@@ -197,6 +197,43 @@ test_shaders_compile_accepts_uid_includes_and_global_uniforms() {
   esac
 }
 
+test_shaders_compile_rejects_a_uid_claimed_twice() {
+  # The gate-bypass reproduction on #203: a script claims the shader include's
+  # UID, so in the game `uid://` resolves to the script and the shader fails,
+  # while the shaders-only copy resolved it to the include.
+  shader_project
+  printf '%s\n' 'vec4 tint() { return vec4(1.0); }' >"${d}/fx/lib.gdshaderinc"
+  printf '%s\n' 'uid://bq7xk2m4n5p6r' >"${d}/fx/lib.gdshaderinc.uid"
+  printf '%s\n' 'shader_type canvas_item;' '#include "uid://bq7xk2m4n5p6r"' 'void fragment() { COLOR = tint(); }' \
+    >"${d}/fx/u.gdshader"
+  printf '%s\n' 'extends Node' '' '' 'func _ready() -> void:' '	var m: ShaderMaterial = ShaderMaterial.new()' \
+    '	m.shader = load("res://fx/u.gdshader")' >"${d}/fx/z.gd"
+  printf '%s\n' 'uid://bq7xk2m4n5p6r' >"${d}/fx/z.gd.uid"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"shaders-compile: ${d}/fx/z.gd.uid: claims uid://bq7xk2m4n5p6r, already claimed by ${d}/fx/lib.gdshaderinc.uid"*) ;;
+  *)
+    printf '%s\n' "${out}"
+    return 1
+    ;;
+  esac
+  # A scene header or an .import file claiming it fails the same way.
+  rm "${d}/fx/z.gd.uid"
+  printf '%s\n' '[gd_scene format=3 uid="uid://bq7xk2m4n5p6r"]' '' '[node name="n" type="Node"]' >"${d}/fx/s.tscn"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"${d}/fx/s.tscn: claims uid://bq7xk2m4n5p6r"*) ;;
+  *) return 1 ;;
+  esac
+  rm "${d}/fx/s.tscn"
+  printf '%s\n' '[remap]' '' 'importer="texture"' 'uid="uid://bq7xk2m4n5p6r"' >"${d}/fx/i.png.import"
+  out="$(scripts/checks/shaders-compile "${d}" 2>&1)" && return 1
+  case "${out}" in
+  *"claims uid://bq7xk2m4n5p6r, already claimed by ${d}/fx/i.png.import"*) ;;
+  *) return 1 ;;
+  esac
+}
+
 test_shaders_compile_names_paths_with_spaces_parens_and_colons() {
   shader_project
   mkdir -p "${d}/sub dir (x)" "${d}/lib (v2)"
