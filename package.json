@@ -11,6 +11,6 @@
     "@lhci/cli": "0.16.1",
     "@puppeteer/browsers": "3.2.7",
     "html-validate": "11.21.1",
-    "playwright": "1.65.0"
+    "playwright": "1.65.2"
   }
 }
