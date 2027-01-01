@@ -6,8 +6,11 @@
 #   /new/       the Marketing Site, built with baseURL /new/
 #   /new/game/  the Godot web export (task godot:export:web), or a placeholder
 #
-# Usage: scripts/dev/lan build            assemble <out>/www (atomically replaced)
+# Usage: scripts/dev/lan build            assemble <out>/www, swapped in with no downtime
 #        scripts/dev/lan up [--foreground] build, make or reuse the cert, start nginx
+#        scripts/dev/lan follow           serve origin/main and keep following it (#172)
+#        scripts/dev/lan sync [--startup] one follow step: fetch origin/main and,
+#                                         if it moved, build it in its own worktree
 #        scripts/dev/lan down             stop and remove the container
 #        scripts/dev/lan url              print the preview URLs
 #        scripts/dev/lan doctor           exit 0 if Docker is usable, else 69 and why
@@ -21,7 +24,16 @@
 #   MECHAFIGHTER_LAN_GAME  auto (default): the Godot export when the task exists,
 #                          else the placeholder; "placeholder"; or a directory
 #                          holding an existing web export (index.html at its top)
+#   MECHAFIGHTER_LAN_WORKTREE  where follow checks out origin/main (default: a
+#                          sibling of the checkout, <checkout>.lan-follow, so no
+#                          whole-tree check of the checkout sees a second copy of
+#                          the repo); only a worktree it added is reused
+#   MECHAFIGHTER_LAN_FOLLOW_SECONDS  seconds between fetches (default and minimum 120)
 #   COMPOSE_PROJECT_NAME   compose project (default mechafighter-lan, from compose.yaml)
+#
+# Every build names its commit in <out>/www/commit.txt and in the index footer,
+# with -dirty for uncommitted changes. The previous build stays in
+# <out>/www.previous, which nginx serves only while <out>/www is being swapped.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -34,6 +46,7 @@ port="${MECHAFIGHTER_LAN_PORT:-8471}"
 out="${MECHAFIGHTER_LAN_OUT:-${repo_root}/build/lan}"
 tls="${MECHAFIGHTER_LAN_TLS:-${repo_root}/build/lan-tls}"
 game="${MECHAFIGHTER_LAN_GAME:-auto}"
+worktree="${MECHAFIGHTER_LAN_WORKTREE:-${repo_root}.lan-follow}"
 
 # The legacy site: GitHub Pages serves branch github-pages, folder /docs, and
 # the playable page is docs/WebGL/. Pinned to the branch's last deploy (2022-12-02),
@@ -57,6 +70,7 @@ absolute() {
 }
 out="$(absolute "${out}")"
 tls="$(absolute "${tls}")"
+worktree="$(absolute "${worktree}")"
 
 case "${port}" in
   "" | *[!0-9]*) die "MECHAFIGHTER_LAN_PORT must be a port number, got: ${port}" ;;
@@ -86,8 +100,10 @@ lan_ip() {
   ip="$("${repo_root}/scripts/dev/lan-cert" ip)" || die "set MECHAFIGHTER_LAN_IP to this machine's LAN address"
 }
 
+# $1: the checkout whose compose.yaml and docker/lan/ (nginx.conf) run nginx
+# (default: this one).
 compose_env() {
-  COMPOSE_FILE="${repo_root}/compose.yaml" # the project directory is its directory
+  COMPOSE_FILE="${1:-${repo_root}}/compose.yaml" # the project directory is its directory
   MECHAFIGHTER_LAN_UID="$(id -u)"
   MECHAFIGHTER_LAN_GID="$(id -g)"
   MECHAFIGHTER_LAN_PORT="${port}"
@@ -139,9 +155,22 @@ assemble_game() {
   cp -R "${src}/." "${dest}/"
 }
 
+# Prints the commit of the checkout being built, with -dirty when it has
+# uncommitted changes.
+source_commit() {
+  head="$(git -C "${repo_root}" rev-parse --verify --quiet 'HEAD^{commit}')" || die "the checkout has no commit"
+  changes="$(git -C "${repo_root}" status --porcelain)" || die "git status failed"
+  if [ -n "${changes}" ]; then head="${head}-dirty"; fi
+  printf '%s\n' "${head}"
+}
+
 build() {
   [ ! -L "${out}" ] || die "refusing a symlinked output directory: ${out}"
+  for tree in www www.previous; do
+    [ ! -L "${out}/${tree}" ] || die "refusing a symlinked ${out}/${tree}"
+  done
   mkdir -p "${out}"
+  commit="$(source_commit)"
   stage="$(mktemp -d "${out}/.stage.XXXXXX")"
   trap 'rm -rf "${stage}"' EXIT
   www="${stage}/www"
@@ -166,7 +195,10 @@ build() {
   [ ! -e "${www}/new/game" ] || die "the Marketing Site build already has a game/ directory"
   mkdir "${www}/new/game"
   assemble_game "${www}/new/game"
-  cp "${repo_root}/docker/lan/index.html" "${www}/index.html"
+  # The served build names its commit (#172).
+  sed "s/LAN_PREVIEW_COMMIT/${commit}/" "${repo_root}/docker/lan/index.html" >"${www}/index.html"
+  grep -qF "<code>${commit}</code>" "${www}/index.html" || die "docker/lan/index.html has no LAN_PREVIEW_COMMIT footer"
+  printf '%s\n' "${commit}" >"${www}/commit.txt"
 
   for page in index.html current/index.html new/index.html new/game/index.html; do
     [ -f "${www}/${page}" ] || die "the assembled tree has no ${page}"
@@ -174,17 +206,220 @@ build() {
   links="$(find "${www}" -type l | head -n 5)"
   [ -z "${links}" ] || die "the assembled tree contains symlinks: ${links}"
 
-  rm -rf "${out}/www"
+  # Swap: the served tree becomes www.previous, then the new one becomes www.
+  # Two renames, never a copy. nginx serves www.previous while www is absent
+  # (docker/lan/nginx.conf), so no request fails. Docker Desktop's file
+  # sharing sees renamed directories at once; a replaced symlink goes stale.
+  rm -rf "${out}/www.previous"
+  if [ -e "${out}/www" ]; then mv "${out}/www" "${out}/www.previous"; fi
   mv "${www}" "${out}/www"
   rm -rf "${stage}"
   trap - EXIT
-  printf 'lan: assembled %s/www\n' "${out}"
+  printf 'lan: assembled %s/www (%s)\n' "${out}" "${commit}"
+}
+
+# Prints the commit the preview serves, or nothing.
+served_commit() {
+  if [ -f "${out}/www/commit.txt" ]; then
+    sed -n '1p' "${out}/www/commit.txt"
+  fi
+}
+
+# Says which commit is served, and titles the tmux pane with it.
+announce() {
+  printf 'lan: serving %s\n' "$1"
+  if [ -n "${TMUX:-}" ]; then
+    short="$(printf '%s\n' "$1" | cut -c 1-12)"
+    printf '\033]2;lan %s\033\134' "${short}"
+  fi
+}
+
+# Sets owned to yes when the follow worktree exists and is one this script
+# added: its own top level, sharing this repository, not the main checkout, and
+# marked in its git dir (outside the working tree, so no checked-out file can
+# fake it); else to no. Sets here to its physical path.
+check_worktree() {
+  owned=no
+  here=""
+  if [ ! -d "${worktree}" ] || [ -L "${worktree}" ]; then return 0; fi
+  common="$(git -C "${repo_root}" rev-parse --path-format=absolute --git-common-dir)" || return 0
+  here="$(cd "${worktree}" && pwd -P)" || return 0
+  top="$(git -C "${here}" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  gitdir="$(git -C "${here}" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  theirs="$(git -C "${here}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  if [ "${top}" = "${here}" ] && [ "${theirs}" = "${common}" ] && [ "${gitdir}" != "${common}" ] &&
+    [ -f "${gitdir}/mechafighter-lan-follow" ]; then
+    owned=yes
+  fi
+}
+
+# Checks out commit $1 in the follow worktree, adding it the first time. Only
+# a worktree this script added is ever reset or cleaned.
+prepare_worktree() {
+  [ ! -L "${worktree}" ] || die "refusing a symlinked worktree: ${worktree}"
+  if [ ! -e "${worktree}" ]; then
+    mkdir -p "$(dirname "${worktree}")"
+    git -C "${repo_root}" worktree add --quiet --force --detach "${worktree}" "$1" ||
+      die "could not add the follow worktree ${worktree}"
+    gitdir="$(git -C "${worktree}" rev-parse --absolute-git-dir)"
+    : >"${gitdir}/mechafighter-lan-follow"
+    return 0
+  fi
+  check_worktree
+  [ "${owned}" = yes ] ||
+    die "refusing ${worktree}: not a follow worktree this script added (move it, or set MECHAFIGHTER_LAN_WORKTREE)"
+  git -C "${here}" checkout --quiet --force --detach "$1" || die "could not check out $1 in ${worktree}"
+  # Ignored files (the Godot import cache, build/) stay; everything else goes.
+  git -C "${here}" clean -ffdq || die "could not clean ${worktree}"
+}
+
+# One follow step: fetch origin/main and, if it moved, build it from its own
+# worktree and swap it in. A failed build leaves the last good one serving.
+# <out>/follow-last names the last commit tried, so none is built twice.
+# --startup also says what is served when nothing new was built.
+sync() {
+  startup=""
+  case "${1:-}" in
+    --startup) startup=1 ;;
+    "") ;;
+    *) die "usage: lan sync [--startup]" ;;
+  esac
+  [ ! -L "${out}" ] || die "refusing a symlinked output directory: ${out}"
+  mkdir -p "${out}"
+  served="$(served_commit)"
+  git -C "${repo_root}" fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' ||
+    die "git fetch origin main failed; still serving ${served:-nothing}"
+  target="$(git -C "${repo_root}" rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}')" ||
+    die "origin/main is not a commit"
+  last=""
+  if [ -f "${out}/follow-last" ]; then last="$(sed -n '1p' "${out}/follow-last")"; fi
+  if [ "${target}" = "${served}" ] || [ "${target}" = "${last}" ]; then
+    if [ -z "${startup}" ]; then return 0; fi
+    if [ -n "${served}" ]; then
+      announce "${served}"
+    else
+      printf 'lan: nothing is built yet; nginx answers 404 until a build succeeds\n'
+    fi
+    return 0
+  fi
+  printf 'lan: origin/main is %s; building it in %s\n' "${target}" "${worktree}"
+  prepare_worktree "${target}"
+  rc=0
+  MECHAFIGHTER_LAN_OUT="${out}" MECHAFIGHTER_LAN_GAME="${game}" "${worktree}/scripts/dev/lan" build || rc=$?
+  printf '%s\n' "${target}" >"${out}/follow-last"
+  [ "${rc}" -eq 0 ] || die "the build of ${target} failed; still serving ${served:-nothing}"
+  now="$(served_commit)"
+  if [ "${now}" != "${target}" ]; then
+    # A commit from before #172: its build swaps in a tree without commit.txt.
+    printf 'lan: serving %s (its build does not write commit.txt)\n' "${target}"
+    return 0
+  fi
+  announce "${target}"
+}
+
+# Prints the checkout nginx runs from: the follow worktree once there is one,
+# so main's compose.yaml and nginx.conf reach the preview, else this checkout.
+config_root() {
+  check_worktree
+  if [ "${owned}" = yes ] && [ -f "${here}/compose.yaml" ] && [ -f "${here}/docker/lan/nginx.conf" ]; then
+    printf '%s\n' "${here}"
+  else
+    printf '%s\n' "${repo_root}"
+  fi
+}
+
+# A checksum of the nginx config in checkout $1.
+config_sum() {
+  cat "$1/compose.yaml" "$1/docker/lan/nginx.conf" | cksum
+}
+
+start_nginx() {
+  config="$(config_root)"
+  config_was="$(config_sum "${config}")"
+  compose_env "${config}"
+  printf 'lan: nginx runs %s/compose.yaml\n' "${config}"
+  docker compose up --force-recreate --remove-orphans --abort-on-container-exit &
+  nginx_pid=$!
+}
+
+stop_nginx() {
+  if [ -n "${nginx_pid}" ]; then
+    kill -TERM "${nginx_pid}" 2>/dev/null || true
+    wait "${nginx_pid}" || true
+  fi
+}
+
+# Waits $1 seconds in short steps and dies as soon as nginx exits. Each step
+# is a background sleep and a wait, so a signal runs the trap at once (POSIX
+# sh runs a trap only after a foreground command finishes).
+pause() {
+  left="$1"
+  while [ "${left}" -gt 0 ]; do
+    step=2
+    if [ "${left}" -lt "${step}" ]; then step="${left}"; fi
+    sleep "${step}" &
+    sleep_pid=$!
+    wait "${sleep_pid}" || true
+    sleep_pid=""
+    left=$((left - step))
+    if ! kill -0 "${nginx_pid}" 2>/dev/null; then
+      rc=0
+      wait "${nginx_pid}" || rc=$?
+      die "nginx exited (status ${rc})"
+    fi
+  done
+}
+
+# Serves origin/main and follows it: one sync now, then one every interval,
+# while nginx runs in this terminal. Works the same inside tmux or not.
+follow() {
+  interval="${MECHAFIGHTER_LAN_FOLLOW_SECONDS:-120}"
+  case "${interval}" in
+    "" | *[!0-9]*) die "MECHAFIGHTER_LAN_FOLLOW_SECONDS must be a number of seconds, got: ${interval}" ;;
+    *) ;;
+  esac
+  [ "${interval}" -ge 120 ] ||
+    die "MECHAFIGHTER_LAN_FOLLOW_SECONDS must be at least 120 (fetch at most every 2 minutes), got: ${interval}"
+  require_docker
+  lan_ip
+  case "${ip}" in
+    127.*) die "MECHAFIGHTER_LAN_IP must be a LAN address, not loopback (localhost is always published)" ;;
+    *) ;;
+  esac
+  self="${repo_root}/scripts/dev/lan"
+  # Each step is its own process, so a failing step never stops the loop.
+  "${self}" sync --startup || true
+  "${repo_root}/scripts/dev/lan-cert" "${tls}"
+  sleep_pid=""
+  nginx_pid=""
+  trap 'if [ -n "${sleep_pid}" ]; then kill "${sleep_pid}" 2>/dev/null || true; fi; stop_nginx; exit 130' INT TERM HUP
+  start_nginx
+  print_urls
+  while :; do
+    pause "${interval}"
+    before="$(served_commit)"
+    "${self}" sync || true
+    after="$(served_commit)"
+    # main changed compose.yaml or nginx.conf: restart nginx on it (a brief
+    # outage, only when the config itself changed).
+    if [ "${after}" != "${before}" ]; then
+      next="$(config_root)"
+      sum="$(config_sum "${next}")"
+      if [ "${next}" != "${config}" ] || [ "${sum}" != "${config_was}" ]; then
+        printf 'lan: the nginx config changed; restarting nginx\n'
+        stop_nginx
+        start_nginx
+      fi
+    fi
+  done
 }
 
 cmd="${1:-}"
 [ "$#" -eq 0 ] || shift
 case "${cmd}" in
   build) build ;;
+  sync) sync "$@" ;;
+  follow) follow ;;
   up)
     foreground=""
     case "${1:-}" in
@@ -236,7 +471,7 @@ case "${cmd}" in
     docker compose "$@"
     ;;
   *)
-    printf 'usage: %s build|up [--foreground]|down|url|doctor|compose <args>\n' "$0" >&2
+    printf 'usage: %s build|up [--foreground]|follow|sync|down|url|doctor|compose <args>\n' "$0" >&2
     exit 64
     ;;
 esac

@@ -30,7 +30,8 @@ windows:
       panes:
         - game: scripts/dev/serve game
         - site: scripts/dev/serve site
-        # The HTTPS LAN preview (task lan:up); waits, saying why, while Docker is absent.
+        # The HTTPS LAN preview following origin/main (task lan:follow); waits,
+        # saying why, while Docker is absent.
         - lan: scripts/dev/serve lan
   - ci:
       layout: even-vertical
