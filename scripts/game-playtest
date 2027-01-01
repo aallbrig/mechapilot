@@ -1,0 +1,46 @@
+#!/bin/sh
+# Playtest the exported Web build: play a scenario from
+# tests/e2e/playtest/scenarios.mjs in headless Chromium and write what a player
+# sees to build/playtest/<scenario>/ (sheet.png, video.webm, console.log,
+# moments.json). See .claude/skills/playtest/SKILL.md.
+#
+# Local only: it refuses CI, like the readability capture. The evidence is for
+# a person or an agent to look at, not a gate. The page is served with the
+# production Game Site's Content-Security-Policy (scripts/game-site-csp);
+# E2E_CSP overrides it.
+#
+# Usage: scripts/game-playtest <scenario> [export-dir]   (default: build/web)
+set -eu
+
+if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+  printf 'game-playtest: refused under CI: the playtest runs locally only\n' >&2
+  exit 2
+fi
+if [ "$#" -lt 1 ] || [ -z "$1" ]; then
+  printf 'usage: game-playtest <scenario> [export-dir]\n' >&2
+  exit 64
+fi
+scenario="$1"
+dir="${2:-build/web}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+case "${scenario}" in
+  *[!a-z0-9-]* | -*)
+    printf 'game-playtest: a scenario name is lowercase kebab-case, not %s\n' "${scenario}" >&2
+    exit 64
+    ;;
+  *) ;;
+esac
+if [ ! -f "${dir}/index.html" ]; then
+  printf 'game-playtest: no exported page at %s/index.html (run: task godot:export:web)\n' "${dir}" >&2
+  exit 1
+fi
+if [ ! -d "${root}/node_modules/playwright" ]; then
+  printf 'game-playtest: Playwright is not installed (run: task setup)\n' >&2
+  exit 1
+fi
+if [ -z "${E2E_CSP:-}" ]; then
+  E2E_CSP="$("${root}/scripts/game-site-csp")"
+fi
+export E2E_CSP
+exec "${root}/scripts/run-with-timeout" "${PLAYTEST_TIMEOUT:-900}" \
+  node "${root}/tests/e2e/playtest/run.mjs" "${dir}" "${scenario}" "${root}/build/playtest/${scenario}"

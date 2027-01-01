@@ -9,6 +9,7 @@ var _dev: DevCommands
 var _statuses: Array[Array] = []
 var _scores: Array[int] = []
 var _qualified: Array[int] = []
+var _applied: Array[DevCommand.Command] = []
 
 
 func before_test() -> void:
@@ -17,6 +18,7 @@ func before_test() -> void:
 	_statuses.clear()
 	_scores.clear()
 	_qualified.clear()
+	_applied.clear()
 	var subscribed: Array[int] = [
 		_run.bus.dev.dev_status_changed.connect(_on_status),
 		_run.bus.run.score_changed.connect(_on_score),
@@ -246,7 +248,7 @@ func test_dev_channel_is_typed_announced_and_unique() -> void:
 			problems.append("no %s" % announcer)
 		if others.has(sig_name):
 			problems.append("duplicate %s" % sig_name)
-	var _three: GdUnitAssert = assert_int(signals.size()).is_equal(3)
+	var _four: GdUnitAssert = assert_int(signals.size()).is_equal(4)
 	var _clean: GdUnitAssert = assert_array(problems).is_empty()
 
 
@@ -347,3 +349,35 @@ func test_dev_invulnerability_holds_through_the_strike_path() -> void:
 	var _unharmed: GdUnitAssert = assert_int(armor).is_equal(RunRules.MAX_ARMOR)
 	var _window: GdUnitAssert = assert_bool(windowed).is_true()
 	var _alive: GdUnitAssert = assert_bool(alive).is_true()
+
+
+func _on_applied(command: DevCommand.Command) -> void:
+	_applied.append(command)
+
+
+func test_dev_commands_announce_each_command_they_applied() -> void:
+	var heard: Error = _run.bus.dev.dev_command_applied.connect(_on_applied) as Error
+	# Developer mode off: nothing applies, so nothing is announced.
+	_run.reach_skirmish()
+	_command(DevCommand.Command.ADD_SCORE)
+	var off: Array[DevCommand.Command] = _applied.duplicate()
+	_developer_mode(true)
+	_command(DevCommand.Command.TOGGLE_INVULNERABILITY)
+	_command(DevCommand.Command.ADD_SCORE)
+	_command(DevCommand.Command.FILL_BOSS_GAUGE)
+	# Full armor: Repair changes nothing, so it is not announced.
+	_command(DevCommand.Command.RESTORE_ARMOR)
+	_command(DevCommand.Command.SKIP_LEVEL)
+	var _heard: GdUnitAssert = assert_int(heard).is_equal(OK)
+	var _off: GdUnitAssert = assert_array(off).is_empty()
+	var _announced: GdUnitAssert = (
+		assert_array(_applied)
+		. is_equal(
+			[
+				DevCommand.Command.TOGGLE_INVULNERABILITY,
+				DevCommand.Command.ADD_SCORE,
+				DevCommand.Command.FILL_BOSS_GAUGE,
+				DevCommand.Command.SKIP_LEVEL,
+			]
+		)
+	)

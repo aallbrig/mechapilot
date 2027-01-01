@@ -359,6 +359,7 @@ func _log_profile(c: EventBus.ProfileChannel) -> Array[int]:
 func _log_dev(c: EventBus.DevChannel) -> Array[int]:
 	return [
 		c.dev_command_requested.connect(_on_command_logged),
+		c.dev_command_applied.connect(_on_applied_logged),
 		c.dev_status_changed.connect(_on_two.bind("dev.dev_status_changed")),
 		c.enemies_purge_ordered.connect(_log.bind("dev.enemies_purge_ordered", [])),
 	]
@@ -377,6 +378,10 @@ func _on_device_logged(device: InputDevice.Kind) -> void:
 
 func _on_command_logged(command: DevCommand.Command) -> void:
 	_log("dev.dev_command_requested", [DevCommand.Command.keys()[command]])
+
+
+func _on_applied_logged(command: DevCommand.Command) -> void:
+	_log("dev.dev_command_applied", [DevCommand.Command.keys()[command]])
 
 
 func _on_one(a: Variant, event_name: String) -> void:

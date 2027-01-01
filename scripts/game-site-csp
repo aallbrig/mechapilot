@@ -1,0 +1,22 @@
+#!/bin/sh
+# Print the production Game Site's Content-Security-Policy, read from the
+# game_site module in infra/stacks/prod/main.tf. Used by scripts/e2e-web and
+# scripts/game-playtest, so the browser tests serve the game under it.
+#
+# Usage: scripts/game-site-csp
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+stack="${root}/infra/stacks/prod/main.tf"
+csp="$(awk '
+  /^module "game_site"/ { inside = 1; next }
+  inside && /^}/ { inside = 0 }
+  inside && /^[[:space:]]*content_security_policy[[:space:]]*=/ {
+    sub(/^[^"]*"/, ""); sub(/"[[:space:]]*$/, ""); print
+  }
+' "${stack}")"
+if [ -z "${csp}" ]; then
+  printf 'game-site-csp: no game_site content_security_policy in %s\n' "${stack}" >&2
+  exit 1
+fi
+printf '%s\n' "${csp}"
